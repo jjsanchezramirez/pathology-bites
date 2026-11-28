@@ -86,6 +86,43 @@ interface AskTable {
 // An active quiz must not get an answer button, and Anki owns its full screen.
 const HIDDEN = [/^\/dashboard\/quiz\/(?!new$)[^/]+$/, /^\/dashboard\/anki$/];
 
+/** Touch-first device: no autofocus (it pops the keyboard over the card), bigger tap targets. */
+const isCoarsePointer = () =>
+  typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+
+/**
+ * The part of the screen actually visible while the card is open. On phones
+ * `vh` ignores the browser toolbars (Dr. Albright's head went off the top) and
+ * the on-screen keyboard covers fixed elements instead of resizing the page;
+ * the visual viewport knows both. `keyboard` is how far its bottom sits above
+ * the layout viewport's, i.e. how far to lift the card to clear the keyboard.
+ */
+function useVisibleViewport(active: boolean) {
+  const [vp, setVp] = useState<{ height: number; keyboard: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv) return;
+    const update = () =>
+      // Pinch-zoomed: the visual viewport shrinks for the zoom, not a keyboard.
+      setVp(
+        vv.scale > 1.01
+          ? { height: window.innerHeight, keyboard: 0 }
+          : {
+              height: vv.height,
+              keyboard: Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)),
+            }
+      );
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [active]);
+  return active ? vp : null;
+}
+
 /**
  * Colour a cell by what it says, ignoring citations and bold: positive green,
  * negative grey, partial (rare/focal/weak/variable/±) amber, "not stated" muted.
@@ -494,7 +531,7 @@ function Feedback({
       aria-pressed={value === rating}
       onClick={() => onRate(value === rating ? 0 : rating)}
       className={cn(
-        "rounded p-1 transition-colors hover:bg-muted hover:text-foreground",
+        "rounded p-2 transition-colors hover:bg-muted hover:text-foreground sm:p-1",
         value === rating ? "text-primary" : "text-muted-foreground"
       )}
     >
@@ -539,14 +576,14 @@ function RecentQuestions({
                 setConfirming(false);
                 onClear();
               }}
-              className="font-medium text-destructive hover:underline"
+              className="-my-1 py-1 font-medium text-destructive hover:underline"
             >
               Clear
             </button>
             <button
               type="button"
               onClick={() => setConfirming(false)}
-              className="text-muted-foreground hover:underline"
+              className="-my-1 py-1 text-muted-foreground hover:underline"
             >
               Keep
             </button>
@@ -555,19 +592,19 @@ function RecentQuestions({
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+            className="-my-1 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
             Clear history
           </button>
         )}
       </div>
-      <ul className="max-h-48 space-y-0.5 overflow-y-auto">
+      <ul className="max-h-48 space-y-0.5 overflow-y-auto overscroll-contain">
         {entries.map((e) => (
           <li key={e.id}>
             <button
               type="button"
               onClick={() => onPick(e)}
-              className="w-full truncate rounded-md px-2 py-1 text-left text-sm hover:bg-muted"
+              className="w-full truncate rounded-md px-2 py-2 text-left text-sm hover:bg-muted sm:py-1"
               title={e.question}
             >
               {e.question}
@@ -637,9 +674,17 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const [answeredQuestion, setAnsweredQuestion] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const close = useCallback(() => setOpen(false), []);
+  const viewport = useVisibleViewport(open);
+  // Keyboard up: drop the seated figure (~140px) so the answer keeps the room.
+  const keyboardUp = (viewport?.keyboard ?? 0) > 80;
+  // Room for the scrolling body: the visible height less the pill, the edge
+  // gaps and, while shown, the figure above the card.
+  const bodyMaxHeight = viewport
+    ? `min(70vh, 640px, ${Math.max(160, viewport.height - (keyboardUp ? 88 : 224))}px)`
+    : undefined;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isCoarsePointer()) return;
     const t = setTimeout(() => inputRef.current?.focus(), 150);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
@@ -810,7 +855,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
     setQuestion("");
     setResult(null);
     setError(null);
-    inputRef.current?.focus();
+    if (!isCoarsePointer()) inputRef.current?.focus();
   }
 
   // Tables need room: widen the card for them, up to ~600px. Long lines
@@ -835,6 +880,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       style={{
         marginBottom: "env(safe-area-inset-bottom)",
         marginRight: "env(safe-area-inset-right)",
+        // Sit on top of the on-screen keyboard instead of behind it.
+        transform: keyboardUp ? `translateY(-${viewport!.keyboard}px)` : undefined,
       }}
     >
       {/* Seated on the card's top edge (AlbrightAvatar, inline seated figure);
@@ -846,7 +893,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         aria-label={open ? "Close Ask Dr. Albright" : "Ask Dr. Albright"}
         className={cn(
           "relative z-0 -mb-[10px] transition-[margin,transform] duration-300 ease-out focus-visible:outline-none",
-          open ? "mr-8" : "mr-[44px]" // (160 pill - 72 avatar) / 2: centred
+          open ? "mr-8" : "mr-[44px]", // (160 pill - 72 avatar) / 2: centred
+          keyboardUp && "hidden"
         )}
       >
         <AlbrightAvatar
@@ -888,7 +936,10 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           inert={!open}
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="flex max-h-[min(70vh,640px)] flex-col gap-3 overflow-y-auto px-4 pb-2 pt-6">
+            <div
+              className="flex max-h-[min(70vh,640px)] flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-2 pt-6"
+              style={bodyMaxHeight ? { maxHeight: bodyMaxHeight } : undefined}
+            >
               {/* Title row, then the subtitle on its own full-width line (it
                   must stay one line; beside the close button it wouldn't fit). */}
               <div>
@@ -898,12 +949,12 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                     type="button"
                     onClick={close}
                     aria-label="Close"
-                    className="-mt-0.5 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="-mr-1.5 -mt-1.5 rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground sm:-mr-0 sm:-mt-0.5 sm:p-1"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <p className="truncate text-[11px] text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground sm:truncate">
                   Cited answers from PathOutlines, PubMed, WHO &amp; Pathology Bites
                 </p>
                 {anon && remaining !== null && !result && remaining > 0 && (
@@ -958,15 +1009,16 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                   }}
                   placeholder="Which stains separate chromophobe RCC from oncocytoma?"
                   rows={2}
+                  enterKeyHint="send"
                   maxLength={MAX_QUESTION_CHARS}
                   aria-label="Your question"
-                  className="w-full resize-none rounded-2xl border bg-muted/40 py-2.5 pl-3 pr-11 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="w-full resize-none rounded-2xl border bg-muted/40 py-2.5 pl-3 pr-12 text-base placeholder:text-sm sm:text-sm:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
                 <button
                   type="submit"
                   disabled={loading || question.trim().length < 5 || isShowing(question)}
                   aria-label="Ask"
-                  className="absolute bottom-3 right-2 rounded-full bg-primary p-1.5 text-primary-foreground transition-opacity disabled:opacity-40"
+                  className="absolute bottom-3 right-2 rounded-full bg-primary p-2 text-primary-foreground sm:p-1.5 transition-opacity disabled:opacity-40"
                 >
                   {loading ? (
                     <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -1045,7 +1097,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                           key={f}
                           type="button"
                           onClick={() => void ask(f)}
-                          className="rounded-full border bg-background px-2.5 py-1 text-left text-xs text-foreground/80 transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+                          className="rounded-full border bg-background px-3 py-1.5 text-left text-xs sm:px-2.5 sm:py-1 text-foreground/80 transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
                         >
                           {f}
                         </button>

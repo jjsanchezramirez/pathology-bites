@@ -34,7 +34,8 @@ export function LandingPage() {
         <FinalCTASection />
       </ScrollReveal>
       {/* Dr. Albright owns the bottom-right corner; scroll-to-top moves left. */}
-      <ScrollToTopButton className={ASK_ALBRIGHT_ENABLED ? "left-8 right-auto" : undefined} />
+      {/* z-30: under the open card, which spans the width on phones. */}
+      <ScrollToTopButton className={ASK_ALBRIGHT_ENABLED ? "left-8 right-auto z-30" : undefined} />
       <HomepageAskAlbright />
     </>
   );
