@@ -104,7 +104,15 @@ import { isFactRequest } from "./fact";
 import { randomKbFact } from "./kb-fact";
 import { guideFollowUps, matchGuide } from "./site-guide";
 import { matchScoring, scoringCitations, scoringFollowUps } from "./scoring-guide";
-import { LEAK_REPLY, leaksInstructions, stripOrders } from "./leak-guard";
+import {
+  COPY_REPLY,
+  copiesSource,
+  flatSources,
+  LEAK_REPLY,
+  leaksInstructions,
+  onlyOrders,
+  stripOrders,
+} from "./leak-guard";
 
 export interface AskCitation {
   n: number;
@@ -727,7 +735,8 @@ export async function* askAlbrightStream(
   const aliasPromise = lookupMarkerAliases(question);
   const planPromise = planQuestion(question, apiKey, budget).then((r) => {
     timings.plan = since();
-    return r;
+    // Orders with no question in them are declined whatever the planner said.
+    return onlyOrders(question) ? { ...r, plan: { ...r.plan, scope: "off_topic" as const } } : r;
   });
   const guessSource = heuristicSource(question);
   const firstSearch = aliasPromise.then((groups) => {
@@ -1057,6 +1066,7 @@ export async function* askAlbrightStream(
   // 4. Answer in the planned format, streamed. Its worst case (this prompt
   // plus its full output cap) is held against the budget before it starts.
   const prompt = buildAnswerPrompt(stripOrders(question), passages, note, plan.focus);
+  const sourceText = flatSources(prompt);
   // Images (or their fallback figure) usually resolved during the searches:
   // send them with the sources rather than after the text. Never wait long.
   const early =
@@ -1104,6 +1114,11 @@ export async function* askAlbrightStream(
           if (leaksInstructions(text)) {
             log.warn("[ask-albright] answer repeated its instructions; replaced");
             return { text: LEAK_REPLY, completion: 0, leaked: true };
+          }
+          // …or starts pasting a source out word for word.
+          if (copiesSource(text, sourceText)) {
+            log.warn("[ask-albright] answer copied a source verbatim; replaced");
+            return { text: COPY_REPLY, completion: 0, leaked: true };
           }
           yield chunk.delta;
         } else usage = chunk.usage;
