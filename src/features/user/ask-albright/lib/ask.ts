@@ -42,6 +42,7 @@ import {
   type AnswerFormat,
   answerSystem,
   CHAT_SYSTEM,
+  extraItemsNote,
   PLANNER_HEDGE_MODEL,
   isJoke,
   PLANNER_MODEL,
@@ -74,6 +75,7 @@ import {
   splitDiagram,
 } from "./visuals";
 import { lookupMarkerAliases } from "./marker-aliases";
+import { mergeAliasRows, tableLabels } from "./table-merge";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
 import { entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
@@ -1163,7 +1165,15 @@ export async function* askAlbrightStream(
 
   // The diagram comes off before anything else touches the text (tidyAnswer
   // would collapse its indentation; the follow-ups split would swallow it).
-  const { text: answerText, code: diagram } = splitDiagram(content);
+  const { text: rawText, code: diagram } = splitDiagram(content);
+  // One marker, one row: "KIT" and "CD117", or "EMA" twice (table-merge.ts).
+  const labels = rawText.includes("|") ? tableLabels(rawText) : [];
+  const answerText = labels.length
+    ? mergeAliasRows(
+        rawText,
+        await lookupMarkerAliases(labels.join(" "), { words: 60, groups: 40 })
+      )
+    : rawText;
   if (wantsDiagram && !diagram)
     log.warn("[ask-albright] diagram asked for but none usable; figure instead");
   const visual: AskVisual | null = diagram
@@ -1185,7 +1195,9 @@ export async function* askAlbrightStream(
         const { text, fixes } = checkTables(dropUnaskedGaps(answer), tableProfiles);
         if (fixes.length)
           log.info(`[ask-albright] table cells corrected: ${JSON.stringify(fixes)}`);
-        return text;
+        return finalFormat === "table" && plan.extraItems
+          ? `${text}\n\n${extraItemsNote(plan.items, plan.extraItems)}`
+          : text;
       })(),
       // Tables rarely carry the model's follow-ups; offer the unasked aspects instead.
       followUps:

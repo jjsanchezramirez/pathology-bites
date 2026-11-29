@@ -43,7 +43,16 @@ export interface Plan {
   items: string[];
   /** Which visual, if any (see PlanVisual). */
   visual: PlanVisual;
+  /**
+   * Diagnoses compared beyond the MAX_ITEMS that get their own search. Their
+   * rows can still fill from an overview page, or read "not stated"; the
+   * answer says so (set only when > 0).
+   */
+  extraItems?: number;
 }
+
+/** Diagnoses in a comparison that each get a targeted search (COMPARE_MAX_SEARCHES). */
+const MAX_ITEMS = 4;
 
 /**
  * Planner model. gpt-oss-20b (Nov 2026): 0.6–1.1 s against mistral-small's
@@ -57,7 +66,7 @@ export const PLANNER_HEDGE_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct
 
 export const PLANNER_SYSTEM = `You plan answers for a pathology Q&A tool. Reply with JSON only:
 {"scope":"ok"|"chat"|"off_topic"|"too_broad","source":"who"|"outlines"|"pubmed"|"literature","fallback":"who"|"outlines"|"pubmed"|"literature","query":"...","focus":"...","format":"sentence"|"bullets"|"paragraph"|"table"|"marker","items":["..."],"visual":"diagram"|"images"|"none"}
-- scope: chat only for greetings, thanks or small talk with no pathology in it; any question about a disease, finding, stain or test is ok. off_topic only if clearly not about pathology or medicine and not small talk. A bare term, eponym, named algorithm, score, classification or test (a person's name followed by "algorithm", "criteria", "classification") is ok: assume the pathology meaning. too_broad only if it asks about 5 or more diagnoses at once, or for a whole organ system or field (\"explain all of soft tissue pathology\"). Comparing 2-4 diagnoses (e.g. a three-way IHC table) is ok.
+- scope: chat only for greetings, thanks or small talk with no pathology in it; any question about a disease, finding, stain or test is ok. off_topic only if clearly not about pathology or medicine and not small talk. A bare term, eponym, named algorithm, score, classification or test (a person's name followed by "algorithm", "criteria", "classification") is ok: assume the pathology meaning. too_broad only if it asks for a whole organ system or field rather than named diagnoses (\"explain all of soft tissue pathology\", \"all bone tumours\"). Comparing any list of named diagnoses is ok, however long (e.g. an IHC table of eight lymphomas).
 - source: who = WHO classification, definitions, grading, diagnostic criteria; outlines = textbook morphology, immunostains, differentials, IHC panels; pubmed = study results, sensitivity/specificity, percentages, outcomes; literature = newer or detailed findings. fallback: the next best, different from source.
 - query: 3-8 search words: diagnosis, marker, gene or feature names (expand abbreviations, correct misspellings, keep marker names). For a marker question: the marker name plus \"immunostain\".
 - focus: what to look for in the sources, under 12 words. Never state an answer or a fact. A bare comparison that names no aspect ("A vs B vs C", "difference between A and B") needs the features that tell the items apart across clinical setting, morphology, immunophenotype and genetics, not immunostains alone; when the question names an aspect (IHC, stains, genetics, morphology), focus on that aspect.
@@ -199,13 +208,14 @@ export function parsePlan(raw: string, question: string): Plan {
       ? j.query.trim().slice(0, 120)
       : question;
   const focus = typeof j.focus === "string" ? j.focus.trim().slice(0, 120) : "";
-  const items = Array.isArray(j.items)
+  const allItems = Array.isArray(j.items)
     ? j.items
         .filter((x): x is string => typeof x === "string")
         .map((x) => x.trim())
         .filter((x) => x.length >= 3 && x.length <= 80)
-        .slice(0, 4)
     : [];
+  const items = allItems.slice(0, MAX_ITEMS);
+  const extraItems = allItems.length - items.length;
   let format = pick(j.format, FORMATS, base.format);
   // A table only for real comparisons. With `items` in the schema the planner
   // started tabulating yes/no questions ("Is CD117 positive in oncocytoma?" →
@@ -254,7 +264,22 @@ export function parsePlan(raw: string, question: string): Plan {
     if (COMPARES.test(question)) visual = "none";
     else format = "bullets";
   }
-  return { scope, source, fallback, query, focus, format, items, visual };
+  return {
+    scope,
+    source,
+    fallback,
+    query,
+    focus,
+    format,
+    items,
+    visual,
+    ...(extraItems > 0 ? { extraItems } : {}),
+  };
+}
+
+/** The line under a comparison with more diagnoses than got their own search. */
+export function extraItemsNote(items: string[], extra: number): string {
+  return `I searched sources for the first ${items.length} (${items.join(", ")}); the other ${extra} rely on whatever those sources say, so ask about them separately for fuller rows.`;
 }
 
 /** What Dr. Albright says instead of searching, for out-of-scope questions. */
@@ -262,7 +287,7 @@ export const SCOPE_REPLY: Record<Exclude<PlanScope, "ok" | "chat">, string> = {
   off_topic:
     "I can help with pathology questions and with using Pathology Bites. Try asking about a diagnosis, stain or finding — or say “tell me something”.",
   too_broad:
-    "That covers a lot at once. Try up to four diagnoses at a time, e.g. a specific differential or IHC panel.",
+    "That covers a lot at once. Ask about specific diagnoses instead — a differential or an IHC panel — and I'll compare them.",
 };
 
 /**

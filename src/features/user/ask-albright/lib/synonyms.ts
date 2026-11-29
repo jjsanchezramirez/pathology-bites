@@ -69,14 +69,14 @@ export function aliasGroup(row: {
 }
 
 /** Candidate marker words in a question: "CD117", "TTF-1", "D2-40", "podoplanin"… */
-export function markerCandidates(question: string): string[] {
+export function markerCandidates(question: string, limit = 24): string[] {
   const words = question.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) ?? [];
   const out = new Set<string>();
   for (const w of words) {
     const n = normalizeTerm(w);
     if (n.length >= 2 && !/^\d+$/.test(n)) out.add(n);
   }
-  return [...out].slice(0, 24);
+  return [...out].slice(0, limit);
 }
 
 /** A regex fragment matching an alias however it is punctuated: "ttf 1" → ttf-1 / ttf1 / ttf 1. */

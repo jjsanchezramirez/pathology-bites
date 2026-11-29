@@ -158,13 +158,13 @@ function columnProfiles(headers: string[], profiles: TableProfile[]): Array<Tabl
   });
 }
 
-const splitRow = (line: string) =>
+export const splitRow = (line: string) =>
   line
     .trim()
     .replace(/^\||\|$/g, "")
     .split("|")
     .map((c) => c.trim());
-const isSeparator = (l: string) => /^\|(\s*:?-{3,}:?\s*\|)+$/.test(l.trim());
+export const isSeparator = (l: string) => /^\|(\s*:?-{3,}:?\s*\|)+$/.test(l.trim());
 const MOLECULAR =
   /\b(mutation|fusion|amplification|deletion|rearrangement|translocation|v600e|methylation)\b/i;
 
