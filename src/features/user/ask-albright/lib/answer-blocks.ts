@@ -67,6 +67,37 @@ export function dropEmptyRows(rows: string[][]): string[][] {
   return rows.filter((r) => r.slice(1).some((c) => !EMPTY_CELL.test(plain(c))));
 }
 
+/** The table prompt asks for at most 8 rows; the model ignores it (25 for chromophobe vs oncocytoma). */
+const MAX_TABLE_ROWS = 8;
+
+/** A cell with no finding. Unlike EMPTY_CELL, a bare "-" or "none" is a finding here (negative). */
+const UNSTATED_CELL =
+  /^(?:not stated|not reported|not mentioned|not covered|n\/a|na|unknown|\?|)\.?$/i;
+
+/**
+ * At most eight rows, the best-filled first. A row is "full" when fewer than
+ * half its item cells are empty ("not stated" on one side of a two-item
+ * comparison is not). Full rows show as they stream, up to eight; when the
+ * table is complete, half-empty rows fill any places left, in their own
+ * order. Rows are only ever added at the end, never taken away, so nothing
+ * on screen disappears.
+ */
+export function capRows(rows: string[][], { streaming = false } = {}): string[][] {
+  const full = (r: string[]) =>
+    r.slice(1).filter((c) => UNSTATED_CELL.test(plain(c))).length * 2 < r.length - 1;
+  const keep = new Set(rows.filter(full).slice(0, MAX_TABLE_ROWS));
+  if (!streaming) for (const r of rows) if (keep.size < MAX_TABLE_ROWS) keep.add(r);
+  return rows.filter((r) => keep.has(r));
+}
+
+/** Every citation number the text uses: [2], [1, 3], [2][4]. */
+export function citedNumbers(text: string): Set<number> {
+  const out = new Set<number>();
+  for (const m of text.matchAll(/\[(\d{1,2}(?:,\s*\d{1,2})*)\]/g))
+    for (const n of m[1].split(/,\s*/)) out.add(Number(n));
+  return out;
+}
+
 /** Placeholder bullets the model writes for empty groups ("- None"). */
 const EMPTY_ITEM = /^(none|not stated|n\/a|nil|none reported|none mentioned)\.?$/i;
 
@@ -174,8 +205,12 @@ export function parseAnswerBlocks(
       // A real table has a header and at least one row; otherwise keep the text.
       // While streaming, the header alone is enough: the rows are on their way.
       const width = rows[0]?.length ?? 0;
-      const body = dropEmptyRows(
-        rows.slice(1).map((r) => Array.from({ length: width }, (_, k) => r[k] ?? ""))
+      const body = capRows(
+        dropEmptyRows(
+          rows.slice(1).map((r) => Array.from({ length: width }, (_, k) => r[k] ?? ""))
+        ),
+        // A table followed by more lines is complete even mid-stream.
+        { streaming: streaming && i === lines.length }
       );
       if (body.length >= 1 || (streaming && rows.length >= 1 && width >= 2)) {
         blocks.push({ kind: "table", header: rows[0], rows: body });

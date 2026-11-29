@@ -117,7 +117,10 @@ const PLAN: PlanShape = {
 };
 
 /** The planner call is the one in JSON mode; everything else is the answer. */
-function mockAi(plan: PlanShape | string = PLAN, answer = "CK7 is diffuse in chromophobe [2].") {
+function mockAi(
+  plan: PlanShape | string = PLAN,
+  answer = "CK7 is diffuse in chromophobe [2]; oncocytoma differs [1][3][4]."
+) {
   ai.mockImplementation(async (_p, _m, _k, _prompt, opts) =>
     opts?.jsonMode
       ? {
@@ -210,6 +213,21 @@ describe("POST /api/user/ask-albright", () => {
     vi.mocked(getApiKey).mockReturnValue("");
     const { POST } = await loadRoute();
     expect((await POST(ask("What stains for oncocytoma?"))).status).toBe(503);
+  });
+
+  it("lists only the sources the answer cites, or all of them when it cites none", async () => {
+    mockAi({ format: "table" }, "CK7 is diffuse in chromophobe [2].");
+    const { POST } = await loadRoute();
+    const body = await getResponseJson(
+      await POST(ask("Compare CK7 in chromophobe RCC and oncocytoma"))
+    );
+    expect(body.citations.map((c: { n: number }) => c.n)).toEqual([2]);
+
+    mockAi({ format: "table" }, "The sources do not cover this.");
+    const none = await getResponseJson(
+      await POST(ask("Compare CK20 in chromophobe RCC and oncocytoma"))
+    );
+    expect(none.citations).toHaveLength(3);
   });
 
   it("plans, searches one corpus, reads 3 whole passages, answers in the planned format", async () => {

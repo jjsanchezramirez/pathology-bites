@@ -82,6 +82,11 @@ describe("parsePlan", () => {
     ).toBe("paragraph");
     expect(parsePlan(marker, "SOX10 expression in desmoplastic melanoma").format).toBe("paragraph");
     expect(parsePlan(marker, "What is p16 positive in?").format).toBe("marker");
+    // A diagnosis written as an abbreviation, but not a marker or a method.
+    expect(parsePlan(marker, "Where does CD117 stain in GIST?").format).toBe("paragraph");
+    expect(parsePlan(marker, "CD30 staining pattern in CHL").format).toBe("paragraph");
+    expect(parsePlan(marker, "What is the sensitivity of CD117 in IHC?").format).toBe("marker");
+    expect(parsePlan(marker, "Tumours positive for CD34 of CD117").format).toBe("marker");
     expect(parsePlan(marker, "Which tumours are TTF-1 positive in the lung?").format).toBe(
       "marker"
     );

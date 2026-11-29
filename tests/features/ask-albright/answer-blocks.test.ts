@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  capRows,
+  citedNumbers,
   hasLongLines,
   inlineLinks,
   mergeLeadIns,
@@ -270,5 +272,54 @@ describe("hasLongLines", () => {
     expect(hasLongLines(parseAnswerBlocks("- CD30 [1]\n- CD15 [1]\n- PAX5 weak [1]"))).toBe(false);
     expect(hasLongLines(parseAnswerBlocks("CHL is CD30 positive [1]."))).toBe(false);
     expect(hasLongLines(parseAnswerBlocks("word ".repeat(100)))).toBe(true);
+  });
+});
+
+describe("capRows", () => {
+  const row = (name: string, a: string, b: string) => [name, a, b];
+  const full = Array.from({ length: 10 }, (_, i) => row(`F${i}`, "yes [1]", "no [2]"));
+  const half = Array.from({ length: 10 }, (_, i) => row(`H${i}`, "yes [1]", "not stated"));
+
+  it("keeps the first eight well-filled rows, in their own order", () => {
+    const rows = [half[0], full[0], half[1], ...full.slice(1)];
+    expect(capRows(rows).map((r) => r[0])).toEqual(full.slice(0, 8).map((r) => r[0]));
+  });
+
+  it("fills spare places with half-empty rows once the table is complete", () => {
+    const rows = [half[0], full[0], half[1], full[1]];
+    expect(capRows(rows).map((r) => r[0])).toEqual(["H0", "F0", "H1", "F1"]);
+    // While it streams, half-empty rows wait: rows are only ever added.
+    expect(capRows(rows, { streaming: true }).map((r) => r[0])).toEqual(["F0", "F1"]);
+  });
+
+  it("caps the 25-row chromophobe-vs-oncocytoma shape at eight", () => {
+    const rows = [...half.slice(0, 5), full[0], full[1], ...half.slice(5), ...full.slice(2, 10)];
+    const kept = capRows(rows);
+    expect(kept).toHaveLength(8);
+    expect(kept.every((r) => r[0].startsWith("F"))).toBe(true);
+  });
+
+  it("caps a rendered table and lets streaming show only full rows", () => {
+    const table = [
+      "| Feature | A | B |",
+      "| --- | --- | --- |",
+      ...[...half.slice(0, 3), ...full].map((r) => `| ${r.join(" | ")} |`),
+      "",
+    ].join("\n");
+    const t = parseAnswerBlocks(table)[0];
+    expect(t.kind === "table" && t.rows.length).toBe(8);
+    const streamed = parseAnswerBlocks(table, { streaming: true })[0];
+    expect(streamed.kind === "table" && streamed.rows.map((r) => r[0])).toEqual(
+      full.slice(0, 8).map((r) => r[0])
+    );
+  });
+});
+
+describe("citedNumbers", () => {
+  it("reads single, comma and run-together citations", () => {
+    expect([...citedNumbers("A [1]. B [2, 4][5]. C [12]")].sort((a, b) => a - b)).toEqual([
+      1, 2, 4, 5, 12,
+    ]);
+    expect(citedNumbers("No sources cover this.").size).toBe(0);
   });
 });

@@ -79,6 +79,7 @@ import {
 } from "./visuals";
 import { lookupMarkerAliases } from "./marker-aliases";
 import { mergeAliasRows, tableLabels } from "./table-merge";
+import { citedNumbers } from "./answer-blocks";
 import { collapseRepeats, dropPartialSentence } from "./repeats";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
@@ -1237,6 +1238,12 @@ export async function* askAlbrightStream(
     costUsd: budget.spent,
     ...(visual ? { visual } : {}),
   };
+  // Only the sources the answer cites (or a shown table comes from) are
+  // listed: a kidney-only LOT answer kept the thyroid page it never used. An
+  // answer that cites nothing ("the sources do not cover…") keeps them all.
+  const cited = citedNumbers(result.answer);
+  if (cited.size)
+    result.citations = citations.filter((c) => cited.has(c.n) || tables.some((t) => t.n === c.n));
   // A degraded answer (a search errored) must not be served for 24h: next ask retries.
   if (!noCache && !anyFailed) cacheSet(key, result);
   yield { type: "done", result };
