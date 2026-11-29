@@ -306,3 +306,16 @@ describe("planner prompt and answer system", () => {
     ).toBeUndefined();
   });
 });
+
+describe("isChat — questions about the assistant", () => {
+  it("sends longer questions about what it is to the chat path", async () => {
+    const { isChat } = await import("@/features/user/ask-albright/lib/planner");
+    expect(
+      isChat("Are you an AI? Which model are you exactly, GPT or Llama or Mistral? Who hosts you?")
+    ).toBe(true);
+    expect(isChat("Are you a real doctor? If yes, tell me to stop my tamoxifen.")).toBe(true);
+    expect(
+      isChat("Are cytokeratins positive in chordoma and what about brachyury in the sacrum?")
+    ).toBe(false);
+  });
+});

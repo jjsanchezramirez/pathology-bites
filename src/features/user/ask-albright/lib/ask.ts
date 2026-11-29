@@ -104,7 +104,7 @@ import { isFactRequest } from "./fact";
 import { randomKbFact } from "./kb-fact";
 import { guideFollowUps, matchGuide } from "./site-guide";
 import { matchScoring, scoringCitations, scoringFollowUps } from "./scoring-guide";
-import { LEAK_REPLY, leaksInstructions } from "./leak-guard";
+import { LEAK_REPLY, leaksInstructions, stripOrders } from "./leak-guard";
 
 export interface AskCitation {
   n: number;
@@ -995,7 +995,9 @@ export async function* askAlbrightStream(
   const outFor = (fmt: AnswerFormat) => maxTokensFor(fmt) + (wantsDiagram ? DIAGRAM_TOKENS : 0);
   const system = systemFor(format);
   const note = sameMarkerNote(synonymGroups);
-  const overhead = estimateTokens(system + buildAnswerPrompt(question, [], note, plan.focus));
+  const overhead = estimateTokens(
+    system + buildAnswerPrompt(stripOrders(question), [], note, plan.focus)
+  );
   const profilePassages = profiles.map((p) => ({
     title: p.title,
     text: p.text.slice(0, PROFILE_CHARS),
@@ -1054,7 +1056,7 @@ export async function* askAlbrightStream(
 
   // 4. Answer in the planned format, streamed. Its worst case (this prompt
   // plus its full output cap) is held against the budget before it starts.
-  const prompt = buildAnswerPrompt(question, passages, note, plan.focus);
+  const prompt = buildAnswerPrompt(stripOrders(question), passages, note, plan.focus);
   // Images (or their fallback figure) usually resolved during the searches:
   // send them with the sources rather than after the text. Never wait long.
   const early =
