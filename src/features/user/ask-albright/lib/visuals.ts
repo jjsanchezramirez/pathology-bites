@@ -28,14 +28,14 @@ export type AskVisual =
 
 export const MAX_IMAGES = 3;
 /** Output room the diagram may add to the answer (held against the cost cap). */
-export const DIAGRAM_TOKENS = 260;
+export const DIAGRAM_TOKENS = 420;
 
 /**
  * Appended to the answer's system prompt for diagram questions. Generic on
  * purpose: concrete markers or numbers in instructions leak into answers.
  */
 export const DIAGRAM_INSTRUCTION =
-  'After the answer, always add a Mermaid flowchart of it in a ```mermaid code block: first line "flowchart TD"; at most 10 nodes; every label in double quotes and under 8 words; decisions as {"...?"} with labelled edges such as -->|Yes| and -->|No|. Draw exactly the steps and outcomes your answer states and nothing else; when the answer gives only part of a scheme, draw only that part. No citations in the diagram. Put the Follow-ups line after the code block.';
+  'Keep the text to at most four short sentences: the diagram carries the steps. After the text, always add a Mermaid flowchart of it in a ```mermaid code block: first line "flowchart TD"; at most 14 nodes; every label in double quotes and under 8 words; decisions as {"...?"} with labelled edges such as -->|Yes| and -->|No|. Draw exactly the steps and outcomes your answer states and nothing else, as one tree from a single start (no loops back); for a classification, draw the group branching to its members; when the answer gives only part of a scheme, draw only that part. No citations in the diagram. Put the Follow-ups line after the code block.';
 
 const FENCE = /```\s*mermaid\s*\n([\s\S]*?)(```|$)/i;
 
@@ -61,12 +61,16 @@ const ARROW =
 
 /** Label text safe for a quoted Mermaid label: no quotes, brackets, pipes or markup. */
 function cleanLabel(raw: string): string {
-  return raw
+  const flat = raw
     .replace(/<[^>]*>/g, " ")
     .replace(/["`|[\]{}()<>#;]/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 60);
+    .trim();
+  if (flat.length <= 60) return flat;
+  // Cut at a word end: "…homozygous deletion of CD" read as a different gene.
+  const cut = flat.slice(0, 58);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 30 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
 /**
@@ -88,7 +92,7 @@ export function validDiagram(raw: string): string | null {
 
   const ids = new Map<string, string>(); // model id or label key → our id
   const nodes = new Map<string, { label: string; decision: boolean }>();
-  const edges: string[] = [];
+  const edges: Array<{ from: string; to: string; label: string }> = [];
   const node = (token: string): string | null => {
     const m = token.match(NODE);
     if (!m) return null;
@@ -132,14 +136,68 @@ export function validDiagram(raw: string): string | null {
     const chain = parts.map(node);
     if (chain.some((x) => x === null)) continue;
     for (let i = 0; i < labels.length; i++) {
-      edges.push(`  ${chain[i]} --${labels[i] ? `>|${labels[i]}|` : ">"} ${chain[i + 1]}`);
+      edges.push({ from: chain[i]!, to: chain[i + 1]!, label: labels[i] });
     }
   }
-  if (edges.length < 2 || nodes.size > 16) return null;
-  const defs = [...nodes].map(([id, n]) =>
-    n.decision ? `  ${id}{"${n.label}"}` : `  ${id}["${n.label}"]`
-  );
-  return ["flowchart TD", ...defs, ...edges].join("\n");
+  const decisions = new Set([...nodes].filter(([, n]) => n.decision).map(([id]) => id));
+  const kept = treeEdges(edges, decisions);
+  const used = new Set(kept.flatMap((e) => [e.from, e.to]));
+  if (kept.length < 2 || used.size > 16) return null;
+  const defs = [...nodes]
+    .filter(([id]) => used.has(id))
+    .map(([id, n]) => (n.decision ? `  ${id}{"${n.label}"}` : `  ${id}["${n.label}"]`));
+  const lines2 = kept.map((e) => `  ${e.from} --${e.label ? `>|${e.label}|` : ">"} ${e.to}`);
+  return ["flowchart TD", ...defs, ...lines2].join("\n");
+}
+
+/**
+ * The model's edges as a tree a reader can follow from one start, or none.
+ * Seen in Nov 2026: a spindle-cell workup in two disconnected pieces, and a
+ * pleural-effusion flowchart that looped back ("Mesothelioma" → "BAP1 loss?"
+ * → "Mesothelioma" on both branches). Self-loops, repeats and edges back to
+ * an earlier step are dropped; then exactly one start must reach every node.
+ */
+function treeEdges(
+  edges: Array<{ from: string; to: string; label: string }>,
+  decisions: Set<string>
+): Array<{ from: string; to: string; label: string }> {
+  const seen = new Set<string>();
+  const unique = edges.filter((e) => {
+    const k = `${e.from}>${e.to}`;
+    if (e.from === e.to || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const targets = new Set(unique.map((e) => e.to));
+  const roots = [...new Set(unique.map((e) => e.from))].filter((n) => !targets.has(n));
+  if (roots.length !== 1) return [];
+  // Walk from the start, keeping only edges that go forward (no cycles).
+  const out = new Map<string, typeof unique>();
+  for (const e of unique) out.set(e.from, [...(out.get(e.from) ?? []), e]);
+  const kept: typeof unique = [];
+  const onPath = new Set<string>();
+  const reached = new Set<string>();
+  const walk = (n: string) => {
+    onPath.add(n);
+    reached.add(n);
+    for (const e of out.get(n) ?? []) {
+      if (onPath.has(e.to)) continue; // back to an earlier step
+      kept.push(e);
+      if (!reached.has(e.to)) walk(e.to);
+    }
+    onPath.delete(n);
+  };
+  walk(roots[0]);
+  const all = new Set(unique.flatMap((e) => [e.from, e.to]));
+  if (reached.size !== all.size) return [];
+  // A question left with no answers once its loops are gone is a dead end.
+  let tree = kept;
+  for (;;) {
+    const hasOut = new Set(tree.map((e) => e.from));
+    const next = tree.filter((e) => !decisions.has(e.to) || hasOut.has(e.to));
+    if (next.length === tree.length) return tree;
+    tree = next;
+  }
 }
 
 /**

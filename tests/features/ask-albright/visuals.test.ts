@@ -143,3 +143,47 @@ describe("shortCredit", () => {
     expect(shortCredit(null)).toBeNull();
   });
 });
+
+describe("validDiagram — one tree from one start", () => {
+  it("rejects a flowchart in disconnected pieces (the Nov 2026 spindle-cell workup)", () => {
+    const raw = [
+      "flowchart TD",
+      '  n1["Spindle cell lesion"]',
+      '  n2{"CD117+?"}',
+      '  n3{"CD117+"}',
+      '  n4{"DOG1+"}',
+      '  n5["GIST"]',
+      "  n1 --> n2",
+      "  n3 --> n4",
+      "  n4 --> n5",
+    ].join("\n");
+    expect(validDiagram(raw)).toBeNull();
+  });
+
+  it("drops edges that loop back to an earlier step (the pleural-effusion flowchart)", () => {
+    const raw = [
+      "flowchart TD",
+      '  A["Effusion"] --> B{"Uniform population?"}',
+      '  B -->|Yes| C["Mesothelioma"]',
+      '  B -->|No| D["Adenocarcinoma"]',
+      '  C --> E{"BAP1 loss?"}',
+      "  E -->|Yes| C",
+      "  E -->|No| C",
+    ].join("\n");
+    const out = validDiagram(raw)!;
+    expect(out).not.toBeNull();
+    expect(out).not.toMatch(/n5 -->.* n3/);
+    expect(out.match(/-->/g)).toHaveLength(3);
+  });
+
+  it("cuts a long label at a word end", () => {
+    const raw = [
+      "flowchart TD",
+      '  A["Start"] --> B{"Loss of BAP1 or MTAP expression or homozygous deletion of CDKN2A?"}',
+      '  B -->|Yes| C["Mesothelioma"]',
+    ].join("\n");
+    expect(validDiagram(raw)).toContain(
+      '"Loss of BAP1 or MTAP expression or homozygous deletion of…"'
+    );
+  });
+});

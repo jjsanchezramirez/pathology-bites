@@ -66,7 +66,7 @@ export const PLANNER_HEDGE_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct
 
 export const PLANNER_SYSTEM = `You plan answers for a pathology Q&A tool. Reply with JSON only:
 {"scope":"ok"|"chat"|"off_topic"|"too_broad","source":"who"|"outlines"|"pubmed"|"literature","fallback":"who"|"outlines"|"pubmed"|"literature","query":"...","focus":"...","format":"sentence"|"bullets"|"paragraph"|"table"|"marker","items":["..."],"visual":"diagram"|"images"|"none"}
-- scope: chat only for greetings, thanks or small talk with no pathology in it; any question about a disease, finding, stain or test is ok. off_topic only if clearly not about pathology or medicine and not small talk. A bare term, eponym, named algorithm, score, classification or test (a person's name followed by "algorithm", "criteria", "classification") is ok: assume the pathology meaning. too_broad only if it asks for a whole organ system or field rather than named diagnoses (\"explain all of soft tissue pathology\", \"all bone tumours\"). Comparing any list of named diagnoses is ok, however long (e.g. an IHC table of eight lymphomas).
+- scope: chat only for greetings, thanks or small talk with no pathology in it; any question about a disease, finding, stain or test is ok. off_topic only if clearly not about pathology or medicine and not small talk. A request for a picture, image, figure or diagram of a pathology subject is ok. A bare term, eponym, named algorithm, score, classification or test (a person's name followed by "algorithm", "criteria", "classification") is ok: assume the pathology meaning. too_broad only if it asks for a whole organ system or field rather than named diagnoses (\"explain all of soft tissue pathology\", \"all bone tumours\"). Comparing any list of named diagnoses is ok, however long (e.g. an IHC table of eight lymphomas).
 - source: who = WHO classification, definitions, grading, diagnostic criteria; outlines = textbook morphology, immunostains, differentials, IHC panels; pubmed = study results, sensitivity/specificity, percentages, outcomes; literature = newer or detailed findings. fallback: the next best, different from source.
 - query: 3-8 search words: diagnosis, marker, gene or feature names (expand abbreviations, correct misspellings, keep marker names). For a marker question: the marker name plus \"immunostain\".
 - focus: what to look for in the sources, under 12 words. Never state an answer or a fact. A bare comparison that names no aspect ("A vs B vs C", "difference between A and B") needs the features that tell the items apart across clinical setting, morphology, immunophenotype and genetics, not immunostains alone; when the question names an aspect (IHC, stains, genetics, morphology), focus on that aspect.
@@ -78,15 +78,48 @@ const VISUALS: PlanVisual[] = ["diagram", "images", "none"];
 
 /** The visual clear wording asks for (it overrides the planner); none when the wording isn't clear. */
 function heuristicVisual(question: string): PlanVisual {
-  if (/\b(algorithm|work-?up|flow ?chart|decision tree|approach to|stepwise)\b/i.test(question))
+  if (
+    /\b(algorithm|work-?up|flow ?chart|decision tree|approach to|stepwise|diagram|schematic|schema)\b/i.test(
+      question
+    )
+  )
     return "diagram";
   if (
-    /\b(look(s)? like|appearance|histolog(y|ic)|morpholog(y|ic)|gross|cytolog(y|ic))\b/i.test(
+    /\b(look(s)? like|appearance|histolog(y|ic)|morpholog(y|ic)|gross|cytolog(y|ic)|pictures?|images?|photos?|photomicrographs?|micrographs?|figures?)\b/i.test(
       question
     )
   )
     return "images";
   return "none";
+}
+
+/** The request for a picture or diagram, as opposed to its subject ("Picture of …", "Show an image."). */
+const VISUAL_NOUN =
+  "(?:diagram|flow ?chart|schematic|schema|picture|image|photo|photomicrograph|micrograph|figure|illustration)s?";
+const VISUAL_LEAD = new RegExp(
+  `^\\s*(?:(?:please\\s+)?(?:can you\\s+|could you\\s+)?(?:draw|make|give|show|create|sketch)(?:\\s+(?:me|us))?\\s+)?(?:an?\\s+|the\\s+)?${VISUAL_NOUN}\\s+(?:of|for|showing|on|with)\\s+(?:an?\\s+|the\\s+)?`,
+  "i"
+);
+const VISUAL_TAIL = new RegExp(
+  `(?:[.,;]?\\s*(?:please\\s+)?(?:(?:draw|show|give|include|add)(?:\\s+(?:me|us))?\\s+)?(?:an?\\s+|the\\s+)?${VISUAL_NOUN}(?:\\s+(?:of\\s+it|too|please))?|\\s+(?:with|as)\\s+an?\\s+${VISUAL_NOUN})\\s*[.!?]?\\s*$`,
+  "i"
+);
+
+/**
+ * The question without its request for a visual: "Picture of a granular cell
+ * tumor" was declined as off-topic, and "Show me a figure of Reed-Sternberg
+ * cells" was answered "The sources do not show a figure of Reed-Sternberg
+ * cells" (Nov 2026). The planner, the search and the answer model get the
+ * subject; the visual is still chosen from the words as asked.
+ */
+export function withoutVisualRequest(question: string): string {
+  const out = question
+    .replace(VISUAL_LEAD, "")
+    .replace(VISUAL_TAIL, "")
+    .replace(/[\s,;:]+$/, "")
+    .trim();
+  // Never empty it, and keep a bare "Hans algorithm" whole.
+  return out.length >= 3 ? out.replace(/^[a-z]/, (c) => c.toUpperCase()) : question;
 }
 
 const COMPARES = /\b(compare|comparison|versus|vs\.?|table|differ|difference|distinguish)\b/i;
@@ -286,6 +319,15 @@ export function parsePlan(raw: string, question: string): Plan {
   // "none" for "Hans algorithm for DLBCL". It only adds a visual for wording
   // the keywords miss.
   let visual = base.visual !== "none" ? base.visual : pick(j.visual, VISUALS, "none");
+  // "List the stains for a melanoma workup" asks for a list, not a flowchart.
+  if (
+    visual === "diagram" &&
+    /^\s*(?:list|name|which|what)\b.{0,30}\b(?:stains?|markers?|immunostains?|panel|tests?)\b/i.test(
+      question
+    ) &&
+    !/\b(diagram|flow ?chart|schematic|algorithm|decision tree)\b/i.test(question)
+  )
+    visual = "none";
   // One visual per answer: a table, or a diagram, images or a figure — never
   // two. A question that asks for a table or a comparison keeps its table;
   // otherwise the visual wins and the table becomes bullets.
