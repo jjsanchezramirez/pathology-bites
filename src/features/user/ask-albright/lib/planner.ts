@@ -319,6 +319,10 @@ export const FORMAT_INSTRUCTION: Record<AnswerFormat, string> = {
 };
 
 /** The answer model's system prompt: shared rules plus the planned format. */
-export function answerSystem(format: AnswerFormat): string {
-  return `${ANSWER_RULES} ${FORMAT_INSTRUCTION[format]}`;
+export function answerSystem(
+  format: AnswerFormat,
+  /** Rules sent only when they apply (router.ts PATIENT_RULE, ONE_DIAGNOSIS_RULE). */
+  extra: string[] = []
+): string {
+  return [ANSWER_RULES, ...extra, FORMAT_INSTRUCTION[format]].join(" ");
 }

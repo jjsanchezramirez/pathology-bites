@@ -37,6 +37,9 @@ import {
   questionTerms,
   relevantExcerpt,
   heuristicSource,
+  ONE_DIAGNOSIS_RULE,
+  PATIENT_RULE,
+  isPersonalQuestion,
 } from "./router";
 import {
   type AnswerFormat,
@@ -978,8 +981,15 @@ export async function* askAlbrightStream(
   const format: AnswerFormat =
     plan.format === "criteria" && !whoCriteria ? "paragraph" : plan.format;
   const wantsDiagram = plan.visual === "diagram";
+  // Rules that only fit some questions go only to those (each misfired as a standing rule).
+  const extraRules = (fmt: AnswerFormat) => [
+    ...(isPersonalQuestion(question) ? [PATIENT_RULE] : []),
+    ...(plan.items.length < 2 && fmt !== "marker" && fmt !== "table" ? [ONE_DIAGNOSIS_RULE] : []),
+  ];
   const systemFor = (fmt: AnswerFormat) =>
-    wantsDiagram ? `${answerSystem(fmt)} ${DIAGRAM_INSTRUCTION}` : answerSystem(fmt);
+    wantsDiagram
+      ? `${answerSystem(fmt, extraRules(fmt))} ${DIAGRAM_INSTRUCTION}`
+      : answerSystem(fmt, extraRules(fmt));
   const outFor = (fmt: AnswerFormat) => maxTokensFor(fmt) + (wantsDiagram ? DIAGRAM_TOKENS : 0);
   const system = systemFor(format);
   const note = sameMarkerNote(synonymGroups);
