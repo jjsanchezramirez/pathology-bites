@@ -143,6 +143,26 @@ export function warmEntityIndex(): void {
  * Profiles for the diagnoses named in `text` (the question plus the planner's
  * spelled-out items), at most `max`, longest name first.
  */
+/**
+ * The knowledge-base names of the diagnoses a text names, spelled out
+ * ("chromophobe RCC" → "Chromophobe renal cell carcinoma"). No query: the
+ * index is in memory; empty while it is still loading.
+ */
+export async function entityNamesIn(text: string, max = 2): Promise<string[]> {
+  try {
+    const idx = await Promise.race([
+      loadIndex(),
+      new Promise<null>((r) => setTimeout(() => r(null), QUERY_TIMEOUT_MS)),
+    ]);
+    if (!idx) return [];
+    return findEntities(idx, text)
+      .slice(0, max)
+      .flatMap((f) => f.entities.map((e) => e.name));
+  } catch {
+    return [];
+  }
+}
+
 export async function entityProfiles(text: string, max: number): Promise<EntityProfile[]> {
   if (max <= 0) return [];
   try {

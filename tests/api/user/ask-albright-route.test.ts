@@ -36,6 +36,7 @@ vi.mock("@/features/user/ask-albright/lib/usage", async (importOriginal) => ({
 // index. namesakeQuestion defaults to "nothing ambiguous".
 vi.mock("@/features/user/ask-albright/lib/kb-entity", () => ({
   entityProfiles: vi.fn(async () => []),
+  entityNamesIn: vi.fn(async () => []),
   namesakeQuestion: vi.fn(async () => null),
   warmEntityIndex: vi.fn(),
 }));

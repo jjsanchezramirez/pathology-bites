@@ -319,3 +319,27 @@ describe("isChat — questions about the assistant", () => {
     ).toBe(false);
   });
 });
+
+describe("withoutVisualRequest", () => {
+  it("keeps the subject and drops the request for a picture or diagram", async () => {
+    const { withoutVisualRequest: w } = await import("@/features/user/ask-albright/lib/planner");
+    expect(w("Picture of a granular cell tumor")).toBe("Granular cell tumor");
+    expect(w("Show me a figure of Reed-Sternberg cells")).toBe("Reed-Sternberg cells");
+    expect(w("What does chromophobe RCC look like? Show an image")).toBe(
+      "What does chromophobe RCC look like?"
+    );
+    expect(w("Draw a diagram of the workup of a spindle cell lesion in the stomach")).toBe(
+      "Workup of a spindle cell lesion in the stomach"
+    );
+    expect(w("Explain the Gleason grading, with a diagram")).toBe("Explain the Gleason grading");
+    expect(w("Hans algorithm")).toBe("Hans algorithm");
+  });
+
+  it("asks for a diagram or images from the wording as asked", () => {
+    const plan = (q: string) => parsePlan(JSON.stringify({ query: "x y z" }), q).visual;
+    expect(plan("Schematic of the MMR protein pairs")).toBe("diagram");
+    expect(plan("Picture of a granular cell tumor")).toBe("images");
+    expect(plan("Image of psammoma bodies")).toBe("images");
+    expect(plan("List the stains for a melanoma workup")).toBe("none");
+  });
+});

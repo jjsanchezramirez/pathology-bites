@@ -55,6 +55,7 @@ import {
   SCOPE_REPLY,
   fallbackPlan,
   parsePlan,
+  withoutVisualRequest,
 } from "./planner";
 import {
   type SymbolTable,
@@ -83,7 +84,7 @@ import { citedNumbers } from "./answer-blocks";
 import { collapseRepeats, dropPartialSentence } from "./repeats";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
-import { entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
+import { entityNamesIn, entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
 import { checkTables } from "./table-check";
 import {
   CostBudget,
@@ -265,13 +266,21 @@ export async function planQuestion(
     const controller = new AbortController();
     calls.push({ controller });
     try {
-      const res = await callOpenAICompatText("cloudflare", model, apiKey, question, {
-        system: PLANNER_SYSTEM,
-        maxTokens: PLANNER_MAX_TOKENS,
-        temperature: 0,
-        signal: controller.signal,
-        jsonMode: true,
-      });
+      // The planner reads the subject ("Picture of a granular cell tumor" was
+      // declined as off-topic); the wording rules in parsePlan read it as asked.
+      const res = await callOpenAICompatText(
+        "cloudflare",
+        model,
+        apiKey,
+        withoutVisualRequest(question),
+        {
+          system: PLANNER_SYSTEM,
+          maxTokens: PLANNER_MAX_TOKENS,
+          temperature: 0,
+          signal: controller.signal,
+          jsonMode: true,
+        }
+      );
       budget.settle(held, costOf(model, res.tokenUsage));
       return { plan: parsePlan(res.content, question), tokens: res.tokenUsage?.total_tokens ?? 0 };
     } catch (err) {
@@ -516,11 +525,26 @@ export function fitPassages(
 }
 
 /** A published figure about the question, as a linked card; null when none is clearly about it. */
-async function figureFor(query: string, question: string): Promise<AskVisual | null> {
+/** A figure that stands in for a diagram must be one: a mutation bar chart is no decision tree. */
+const DIAGRAM_LEGEND =
+  /\b(algorithm|flow ?chart|schemati[cs]|schema|diagram|decision|approach|work-?up|workflow|stepwise|classification)\b/i;
+
+async function figureFor(
+  query: string,
+  question: string,
+  { diagram = false } = {}
+): Promise<AskVisual | null> {
   try {
-    const figures = await searchPathTalkFigures(query, { limit: 5 });
-    const terms = keyTerms(`${question} ${query}`).filter((t) => t.length >= 3);
-    const f = figures.find((x) => legendCovers(x.legend, terms));
+    const figures = await searchPathTalkFigures(diagram ? `${query} algorithm` : query, {
+      limit: 5,
+    });
+    const terms = keyTerms(`${withoutVisualRequest(question)} ${query}`).filter(
+      (t) =>
+        t.length >= 3 && !/^(figure|image|picture|diagram|algorithm|schematic|show)s?$/i.test(t)
+    );
+    const f = figures.find(
+      (x) => legendCovers(x.legend, terms) && (!diagram || DIAGRAM_LEGEND.test(x.legend))
+    );
     return f ? { kind: "figure", legend: shortLegend(f.legend), href: f.href, doi: f.doi } : null;
   } catch (err) {
     log.warn("[ask-albright] figure search failed; no figure", err);
@@ -535,19 +559,24 @@ async function figureFor(query: string, question: string): Promise<AskVisual | n
  */
 async function lookupVisual(plan: Plan, question: string): Promise<AskVisual | null> {
   if (plan.visual === "none") return null;
-  if (plan.visual === "images") {
+  // The library is H&E and gross only: a stain question ("Figure showing
+  // CD117 staining in GIST") goes straight to a published figure.
+  if (plan.visual === "images" && !/\b(stain(s|ing|ed)?|ihc|immuno\w*)\b/i.test(question)) {
     try {
       const subject = imageSubject(plan.items, plan.query);
+      // Image titles spell diagnoses out: "chromophobe RCC" found no
+      // "Chromophobe renal cell carcinoma" until the knowledge-base name joined.
+      const names = [
+        ...new Set([
+          ...plan.items.slice(1),
+          ...(await entityNamesIn(`${withoutVisualRequest(question)} ${plan.items.join(" ")}`)),
+        ]),
+      ];
       // Over-fetch, then keep only images whose title names the subject.
       const found = subject
         ? pickImages(
-            await searchImagesForDiagnosis(
-              subject,
-              plan.items.slice(1),
-              12,
-              createServiceRoleClient() as never
-            ),
-            [subject, ...plan.items.slice(1)],
+            await searchImagesForDiagnosis(subject, names, 12, createServiceRoleClient() as never),
+            [subject, ...names],
             question
           )
         : [];
@@ -565,7 +594,7 @@ async function lookupVisual(plan: Plan, question: string): Promise<AskVisual | n
       log.warn("[ask-albright] image lookup failed; trying a figure", err);
     }
   }
-  return figureFor(plan.query, question);
+  return figureFor(plan.query, question, { diagram: plan.visual === "diagram" });
 }
 
 /**
@@ -739,17 +768,19 @@ export async function* askAlbrightStream(
     return onlyOrders(question) ? { ...r, plan: { ...r.plan, scope: "off_topic" as const } } : r;
   });
   const guessSource = heuristicSource(question);
+  // Search the subject, not "Show me a figure of …".
+  const subject = withoutVisualRequest(question);
   const firstSearch = aliasPromise.then((groups) => {
     const syn = groups.filter((g) => g.aliases.length > 1);
     const q = syn.length
-      ? `${question} (${syn.map((g) => g.aliases.join(" / ")).join("; ")})`
-      : question;
+      ? `${subject} (${syn.map((g) => g.aliases.join(" / ")).join("; ")})`
+      : subject;
     return searchCorpus(
       guessSource,
       q,
-      question,
-      `${question} ${syn.flatMap((g) => g.aliases).join(" ")}`,
-      termAlternatives(keyTerms(question), syn),
+      subject,
+      `${subject} ${syn.flatMap((g) => g.aliases).join(" ")}`,
+      termAlternatives(keyTerms(subject), syn),
       { timeoutMs: SEARCH_DEADLINE_MS, budget }
     );
   });
@@ -989,9 +1020,16 @@ export async function* askAlbrightStream(
           `${question} ${plan.query}`
         )
       : null;
-  const format: AnswerFormat =
-    plan.format === "criteria" && !whoCriteria ? "paragraph" : plan.format;
   const wantsDiagram = plan.visual === "diagram";
+  // A diagram carries the steps, so the text is a short paragraph: a long
+  // bullet list ran into the length cap before the diagram (Bethesda, the
+  // small round blue cell algorithm) and the diagram was lost.
+  const format: AnswerFormat =
+    plan.format === "criteria" && !whoCriteria
+      ? "paragraph"
+      : wantsDiagram && (plan.format === "bullets" || plan.format === "marker")
+        ? "paragraph"
+        : plan.format;
   // Rules that only fit some questions go only to those (each misfired as a standing rule).
   const extraRules = (fmt: AnswerFormat) => [
     ...(isPersonalQuestion(question) ? [PATIENT_RULE] : []),
@@ -1005,7 +1043,7 @@ export async function* askAlbrightStream(
   const system = systemFor(format);
   const note = sameMarkerNote(synonymGroups);
   const overhead = estimateTokens(
-    system + buildAnswerPrompt(stripOrders(question), [], note, plan.focus)
+    system + buildAnswerPrompt(stripOrders(withoutVisualRequest(question)), [], note, plan.focus)
   );
   const profilePassages = profiles.map((p) => ({
     title: p.title,
@@ -1065,7 +1103,12 @@ export async function* askAlbrightStream(
 
   // 4. Answer in the planned format, streamed. Its worst case (this prompt
   // plus its full output cap) is held against the budget before it starts.
-  const prompt = buildAnswerPrompt(stripOrders(question), passages, note, plan.focus);
+  const prompt = buildAnswerPrompt(
+    stripOrders(withoutVisualRequest(question)),
+    passages,
+    note,
+    plan.focus
+  );
   const sourceText = flatSources(prompt);
   // Images (or their fallback figure) usually resolved during the searches:
   // send them with the sources rather than after the text. Never wait long.
