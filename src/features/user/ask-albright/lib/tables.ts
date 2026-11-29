@@ -63,6 +63,28 @@ export const KNOWN_STAINS = new Set(
     "reticulin",
     "congo",
     "iron",
+    // Letters-only abbreviations: the planner's namesMarker() needs a digit or
+    // this list, so "What does EMA stain?" lost the marker format and answered
+    // from mucin pages. Upper-case words in general can't count — GIST, CHL.
+    "ema",
+    "alk",
+    "cea",
+    "kit",
+    "amacr",
+    "erg",
+    "mpo",
+    "tdt",
+    "gfap",
+    "psa",
+    "psap",
+    "plap",
+    "afp",
+    "hcg",
+    "glypican",
+    "eber",
+    "er",
+    "pr",
+    "ar",
   ].map((s) => s.toLowerCase())
 );
 

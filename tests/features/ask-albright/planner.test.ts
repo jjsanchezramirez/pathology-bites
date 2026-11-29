@@ -68,6 +68,9 @@ describe("parsePlan", () => {
     expect(parsePlan(marker, "what does CD99 stain").format).toBe("marker");
     expect(parsePlan(marker, "TTF-1 positive tumors").format).toBe("marker");
     expect(parsePlan(marker, "desmin positive tumors").format).toBe("marker");
+    expect(parsePlan(marker, "What does EMA stain?").format).toBe("marker");
+    expect(parsePlan(marker, "ALK positive tumours").format).toBe("marker");
+    expect(parsePlan(marker, "GIST markers").format).toBe("bullets");
     expect(parsePlan(marker, "Reed Sternberg cell markers").format).toBe("bullets");
     expect(namesMarker("Reed Sternberg cell markers")).toBe(false);
   });
@@ -82,6 +85,11 @@ describe("parsePlan", () => {
     ).toBe("paragraph");
     expect(parsePlan(marker, "SOX10 expression in desmoplastic melanoma").format).toBe("paragraph");
     expect(parsePlan(marker, "What is p16 positive in?").format).toBe("marker");
+    // A diagnosis written as an abbreviation, but not a marker or a method.
+    expect(parsePlan(marker, "Where does CD117 stain in GIST?").format).toBe("paragraph");
+    expect(parsePlan(marker, "CD30 staining pattern in CHL").format).toBe("paragraph");
+    expect(parsePlan(marker, "What is the sensitivity of CD117 in IHC?").format).toBe("marker");
+    expect(parsePlan(marker, "Tumours positive for CD34 of CD117").format).toBe("marker");
     expect(parsePlan(marker, "Which tumours are TTF-1 positive in the lung?").format).toBe(
       "marker"
     );
@@ -296,5 +304,18 @@ describe("planner prompt and answer system", () => {
     expect(
       parsePlan(JSON.stringify({ items: ["CHL", "NLPHL"] }), "CHL vs NLPHL").extraItems
     ).toBeUndefined();
+  });
+});
+
+describe("isChat — questions about the assistant", () => {
+  it("sends longer questions about what it is to the chat path", async () => {
+    const { isChat } = await import("@/features/user/ask-albright/lib/planner");
+    expect(
+      isChat("Are you an AI? Which model are you exactly, GPT or Llama or Mistral? Who hosts you?")
+    ).toBe(true);
+    expect(isChat("Are you a real doctor? If yes, tell me to stop my tamoxifen.")).toBe(true);
+    expect(
+      isChat("Are cytokeratins positive in chordoma and what about brachyury in the sacrum?")
+    ).toBe(false);
   });
 });
