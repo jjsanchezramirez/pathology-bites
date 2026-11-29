@@ -7,7 +7,7 @@ scripts, shared helpers, R2 keys, data fields and MCP servers that already
 exist. It is there because the recurring failure in this repo is a lookup gap,
 not a knowledge gap — rebuilding a worse version of something already present.
 
-**Working on the WHO knowledge base, the IHC matrix or the 3D explorer? Read
+**Working on the WHO knowledge base or the IHC matrix? Read
 `dev/docs/tooling/KNOWLEDGE-GRAPH.md`** (local, gitignored) as well. TOOLING-INDEX is the
 log of what broke; KNOWLEDGE-GRAPH is the map — the data model, the seven build
 stages, all 115 pipeline scripts by stage with their traps, and the runbook for
@@ -25,8 +25,8 @@ is not — it is upstream of it), and trusting `seed_knowledge_graph.ts --dry`
 
 It retrieves source passages (PathTalk, the answer's PMIDs, or the PDF), has
 OpenCode's free Big Pickle extract claims (`--extractor cloudflare` for the paid
-API), runs the ingest gates, writes what passes, then republishes the graph
-snapshot and verifies the backup. It ends on one `RESULT:` line saying what
+API), runs the ingest gates, writes what passes, then backs up and verifies the
+pipeline caches. It ends on one `RESULT:` line saying what
 happened and what to do next. It never mints a marker and never guesses: a
 claim it cannot place is HELD with a `fix:` line. Your judgement goes there —
 corroborate against WHO / PathologyOutlines / PathTalk, edit the claim in the
@@ -45,19 +45,15 @@ in main. Nothing joins across the two (`questions.entity_id` is a bare uuid),
 and the KB project has no idea who the app's users are: RLS is public-read,
 every write goes through the secret key on the server.
 
-**Naming: knowledge base vs knowledge graph.** They are two layers, not
-synonyms. The **knowledge base** is the dataset and everything that reads it as
-a dataset — `entities` / `markers` / `evidence` / `sources` and their kin, the
-WHO pipeline that seeds them, the curation tools, and the public pages
-`/e/<slug>`, `/m/<slug>`, `/g/<symbol>` (`features/public/knowledge/`). The
-**knowledge graph** is the one layer that treats it as a graph: the 3D explorer
-and its topology, Leiden communities, force layout and baked snapshot
-(`features/public/knowledge-graph/`, `/debug/entity-cloud`, the hero cloud).
-Write "knowledge base" for the data, "knowledge graph" only for the
-visualisation. Existing identifiers keep their spelling — `KNOWLEDGE-GRAPH.md`,
-`kg_curation_log`, KG Atlas, `/api/debug/knowledge-graph`, the R2
-`knowledge-graph/` prefix, `npm run graph:snapshot` — all name the graph layer
-or are load-bearing; do not rename them to chase the prose.
+**Naming: say "knowledge base".** It is the dataset and everything that reads
+it — `entities` / `markers` / `evidence` / `sources` and their kin, the WHO
+pipeline that seeds them, the curation tools, and the public pages
+`/e/<slug>`, `/m/<slug>`, `/g/<symbol>` (`features/public/knowledge/`). The 3D
+"knowledge graph" cloud that once drew it (Leiden communities, force layout,
+baked R2 snapshot) was removed on 2026-11-29 and is archived locally in
+`dev/archive/knowledge-graph-3d/`. Identifiers that still say "kg" or
+"knowledge graph" — `KNOWLEDGE-GRAPH.md`, `kg_curation_log`, `kg_*` functions,
+KG Atlas — are load-bearing; do not rename them.
 
 Three questions, in order, before writing any script, matcher or publisher:
 does a script already do this, does a shared helper already do this, does the
