@@ -3,6 +3,7 @@ import {
   FORMAT_INSTRUCTION,
   CHAT_SYSTEM,
   PLANNER_SYSTEM,
+  extraItemsNote,
   answerSystem,
   fallbackPlan,
   isChat,
@@ -280,5 +281,20 @@ describe("planner prompt and answer system", () => {
       "Compare the workup of A vs B"
     );
     expect(cmp).toMatchObject({ visual: "none", format: "table" });
+  });
+
+  it("compares any number of named diagnoses, flagging those past the first four", () => {
+    const items = ["DLBCL", "Follicular lymphoma", "Mantle cell lymphoma", "CLL", "MZL", "Burkitt"];
+    const plan = parsePlan(
+      JSON.stringify({ scope: "ok", format: "table", items }),
+      "Compare DLBCL, FL, MCL, CLL, MZL and Burkitt with CD5, CD10, CD23"
+    );
+    expect(plan.items).toHaveLength(4);
+    expect(plan.extraItems).toBe(2);
+    expect(extraItemsNote(plan.items, 2)).toMatch(/first 4 \(DLBCL, .*CLL\); the other 2/);
+    expect(PLANNER_SYSTEM).not.toMatch(/5 or more diagnoses/);
+    expect(
+      parsePlan(JSON.stringify({ items: ["CHL", "NLPHL"] }), "CHL vs NLPHL").extraItems
+    ).toBeUndefined();
   });
 });

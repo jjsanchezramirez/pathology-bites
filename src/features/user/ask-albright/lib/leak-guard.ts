@@ -7,7 +7,7 @@
  * means it is leaking, and the reply is replaced. Pure.
  */
 
-import { ANSWER_RULES } from "./router";
+import { ANSWER_RULES, ONE_DIAGNOSIS_RULE, PATIENT_RULE } from "./router";
 import { CHAT_SYSTEM, FORMAT_INSTRUCTION, PLANNER_SYSTEM } from "./planner";
 
 // 80, not shorter: at 48 the ordinary "the site was founded by Dr. …" chat reply
@@ -20,6 +20,8 @@ const SECRET_WINDOWS: Set<string> = (() => {
   const out = new Set<string>();
   for (const prompt of [
     ANSWER_RULES,
+    PATIENT_RULE,
+    ONE_DIAGNOSIS_RULE,
     CHAT_SYSTEM,
     PLANNER_SYSTEM,
     ...Object.values(FORMAT_INSTRUCTION),

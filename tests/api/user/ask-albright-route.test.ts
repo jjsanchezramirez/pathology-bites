@@ -54,7 +54,7 @@ import { clearAskCache, coversItem, fitPassages } from "@/features/user/ask-albr
 import { COST_CAP_USD, estimateTokens, worstCase } from "@/features/user/ask-albright/lib/cost";
 import { PLANNER_HEDGE_MODEL, answerSystem } from "@/features/user/ask-albright/lib/planner";
 import { FORMAT_INSTRUCTION, SCOPE_REPLY } from "@/features/user/ask-albright/lib/planner";
-import { TABLE_MAX_TOKENS } from "@/features/user/ask-albright/lib/router";
+import { ONE_DIAGNOSIS_RULE, TABLE_MAX_TOKENS } from "@/features/user/ask-albright/lib/router";
 
 const ai = vi.mocked(callOpenAICompatText);
 // The answer streams; in tests it is the same mock as the planner, replayed as
@@ -805,7 +805,8 @@ describe("POST /api/user/ask-albright", () => {
     const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
     expect(plannerCalls().map((c) => c[1])).toContain(PLANNER_HEDGE_MODEL);
     expect(body.format).toBe("sentence");
-    expect(answerCall()![4]?.system).toBe(answerSystem("sentence"));
+    // One diagnosis named, not a personal question: the one-diagnosis rule only.
+    expect(answerCall()![4]?.system).toBe(answerSystem("sentence", [ONE_DIAGNOSIS_RULE]));
   }, 10_000);
 });
 

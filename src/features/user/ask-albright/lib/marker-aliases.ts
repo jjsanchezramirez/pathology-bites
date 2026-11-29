@@ -30,10 +30,18 @@ const CACHE_MAX = 500;
  * marker_synonyms.term_normalized (both public-read). Never throws: synonyms
  * are an improvement, so a failed lookup just means none.
  */
-export async function lookupMarkerAliases(question: string): Promise<AliasGroup[]> {
-  const candidates = markerCandidates(question);
+export async function lookupMarkerAliases(
+  question: string,
+  /**
+   * Words and groups looked at. A question names a few markers; an answer
+   * table's labels (table-merge.ts) can name twenty, and a capped lookup
+   * would miss the very pair (CD117 / KIT) the merge is for.
+   */
+  { words: wordLimit = 24, groups: groupLimit = MAX_GROUPS } = {}
+): Promise<AliasGroup[]> {
+  const candidates = markerCandidates(question, wordLimit);
   if (candidates.length === 0) return [];
-  const key = candidates.join("|");
+  const key = `${groupLimit}:${candidates.join("|")}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -41,14 +49,17 @@ export async function lookupMarkerAliases(question: string): Promise<AliasGroup[
     const sb = createKbClient();
     // Names are matched case-insensitively on the question's own spelling
     // ("TTF-1"); synonyms on the normalised form ("ttf 1").
-    const words = [...new Set(question.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) ?? [])].slice(0, 24);
+    const words = [...new Set(question.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) ?? [])].slice(
+      0,
+      wordLimit
+    );
     const [byName, bySynonym] = await Promise.all([
       sb
         .from("markers")
         .select(SELECT)
         .eq("kind", "protein")
         .or(words.map((w) => `name.ilike.${w}`).join(","))
-        .limit(20)
+        .limit(Math.max(20, groupLimit))
         .abortSignal(AbortSignal.timeout(LOOKUP_TIMEOUT_MS)),
       sb
         .from("marker_synonyms")
@@ -82,7 +93,7 @@ export async function lookupMarkerAliases(question: string): Promise<AliasGroup[
       .map(aliasGroup)
       // Single-name markers are kept too: marker questions need their id for
       // the knowledge-base profile (callers filter to >1 name for synonyms).
-      .slice(0, MAX_GROUPS);
+      .slice(0, groupLimit);
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
     cache.set(key, groups);
     return groups;

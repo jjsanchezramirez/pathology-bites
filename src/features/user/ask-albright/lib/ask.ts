@@ -37,11 +37,15 @@ import {
   questionTerms,
   relevantExcerpt,
   heuristicSource,
+  ONE_DIAGNOSIS_RULE,
+  PATIENT_RULE,
+  isPersonalQuestion,
 } from "./router";
 import {
   type AnswerFormat,
   answerSystem,
   CHAT_SYSTEM,
+  extraItemsNote,
   PLANNER_HEDGE_MODEL,
   isJoke,
   PLANNER_MODEL,
@@ -74,6 +78,8 @@ import {
   splitDiagram,
 } from "./visuals";
 import { lookupMarkerAliases } from "./marker-aliases";
+import { mergeAliasRows, tableLabels } from "./table-merge";
+import { collapseRepeats, dropPartialSentence } from "./repeats";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
 import { entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
@@ -976,8 +982,15 @@ export async function* askAlbrightStream(
   const format: AnswerFormat =
     plan.format === "criteria" && !whoCriteria ? "paragraph" : plan.format;
   const wantsDiagram = plan.visual === "diagram";
+  // Rules that only fit some questions go only to those (each misfired as a standing rule).
+  const extraRules = (fmt: AnswerFormat) => [
+    ...(isPersonalQuestion(question) ? [PATIENT_RULE] : []),
+    ...(plan.items.length < 2 && fmt !== "marker" && fmt !== "table" ? [ONE_DIAGNOSIS_RULE] : []),
+  ];
   const systemFor = (fmt: AnswerFormat) =>
-    wantsDiagram ? `${answerSystem(fmt)} ${DIAGRAM_INSTRUCTION}` : answerSystem(fmt);
+    wantsDiagram
+      ? `${answerSystem(fmt, extraRules(fmt))} ${DIAGRAM_INSTRUCTION}`
+      : answerSystem(fmt, extraRules(fmt));
   const outFor = (fmt: AnswerFormat) => maxTokensFor(fmt) + (wantsDiagram ? DIAGRAM_TOKENS : 0);
   const system = systemFor(format);
   const note = sameMarkerNote(synonymGroups);
@@ -1127,6 +1140,14 @@ export async function* askAlbrightStream(
   // mostly fine — keep it minus the partial last line. Only when nothing
   // usable came back (the model once padded a table header with spaces to the
   // cap and wrote no row) retry once as a paragraph, if the budget allows.
+  // A prose answer that ran into the cap was usually looping ("…GISTs of the
+  // rect"): drop the half-written last sentence (repeats.ts folds the loop).
+  if (
+    hitTokenCap(completion, maxOut) &&
+    !wantsDiagram &&
+    (format === "paragraph" || format === "sentence")
+  )
+    content = dropPartialSentence(content);
   if (hitTokenCap(completion, maxOut) && format !== "paragraph") {
     const kept = keepCutOff(tidyAnswer(content));
     if (kept) {
@@ -1163,7 +1184,15 @@ export async function* askAlbrightStream(
 
   // The diagram comes off before anything else touches the text (tidyAnswer
   // would collapse its indentation; the follow-ups split would swallow it).
-  const { text: answerText, code: diagram } = splitDiagram(content);
+  const { text: rawText, code: diagram } = splitDiagram(content);
+  // One marker, one row: "KIT" and "CD117", or "EMA" twice (table-merge.ts).
+  const labels = rawText.includes("|") ? tableLabels(rawText) : [];
+  const answerText = labels.length
+    ? mergeAliasRows(
+        rawText,
+        await lookupMarkerAliases(labels.join(" "), { words: 60, groups: 40 })
+      )
+    : rawText;
   if (wantsDiagram && !diagram)
     log.warn("[ask-albright] diagram asked for but none usable; figure instead");
   const visual: AskVisual | null = diagram
@@ -1182,10 +1211,15 @@ export async function* askAlbrightStream(
   const result: AskResult = {
     ...(({ answer, followUps }) => ({
       answer: (() => {
-        const { text, fixes } = checkTables(dropUnaskedGaps(answer), tableProfiles);
+        const { text, fixes } = checkTables(
+          dropUnaskedGaps(collapseRepeats(answer)),
+          tableProfiles
+        );
         if (fixes.length)
           log.info(`[ask-albright] table cells corrected: ${JSON.stringify(fixes)}`);
-        return text;
+        return finalFormat === "table" && plan.extraItems
+          ? `${text}\n\n${extraItemsNote(plan.items, plan.extraItems)}`
+          : text;
       })(),
       // Tables rarely carry the model's follow-ups; offer the unasked aspects instead.
       followUps:
