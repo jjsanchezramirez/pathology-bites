@@ -68,6 +68,9 @@ describe("parsePlan", () => {
     expect(parsePlan(marker, "what does CD99 stain").format).toBe("marker");
     expect(parsePlan(marker, "TTF-1 positive tumors").format).toBe("marker");
     expect(parsePlan(marker, "desmin positive tumors").format).toBe("marker");
+    expect(parsePlan(marker, "What does EMA stain?").format).toBe("marker");
+    expect(parsePlan(marker, "ALK positive tumours").format).toBe("marker");
+    expect(parsePlan(marker, "GIST markers").format).toBe("bullets");
     expect(parsePlan(marker, "Reed Sternberg cell markers").format).toBe("bullets");
     expect(namesMarker("Reed Sternberg cell markers")).toBe(false);
   });
