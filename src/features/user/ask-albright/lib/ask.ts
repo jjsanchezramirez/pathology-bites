@@ -97,6 +97,7 @@ import { isFactRequest } from "./fact";
 import { randomKbFact } from "./kb-fact";
 import { guideFollowUps, matchGuide } from "./site-guide";
 import { matchScoring, scoringCitations, scoringFollowUps } from "./scoring-guide";
+import { LEAK_REPLY, leaksInstructions } from "./leak-guard";
 
 export interface AskCitation {
   n: number;
@@ -772,6 +773,13 @@ export async function* askAlbrightStream(
         if ("delta" in chunk) {
           if (!timings.firstToken) timings.firstToken = since();
           reply += chunk.delta;
+          if (leaksInstructions(reply)) {
+            log.warn("[ask-albright] chat reply repeated its instructions; replaced");
+            reply = LEAK_REPLY;
+            yield { type: "reset" };
+            yield { type: "delta", text: reply };
+            break;
+          }
           yield { type: "delta", text: chunk.delta };
         } else usage = chunk.usage;
       }
@@ -1057,7 +1065,7 @@ export async function* askAlbrightStream(
   const streamAnswer = async function* (
     fmt: AnswerFormat,
     cap: number
-  ): AsyncGenerator<string, { text: string; completion?: number }> {
+  ): AsyncGenerator<string, { text: string; completion?: number; leaked?: boolean }> {
     const sys = systemFor(fmt);
     const held = worstCase(ANSWER_MODEL, estimateTokens(sys + prompt), cap);
     if (!budget.hold(held)) throw new Error("answer does not fit the cost budget");
@@ -1076,6 +1084,11 @@ export async function* askAlbrightStream(
         if ("delta" in chunk) {
           if (!timings.firstToken) timings.firstToken = since();
           text += chunk.delta;
+          // Stop reading the moment it starts reciting its instructions (leak-guard.ts).
+          if (leaksInstructions(text)) {
+            log.warn("[ask-albright] answer repeated its instructions; replaced");
+            return { text: LEAK_REPLY, completion: 0, leaked: true };
+          }
           yield chunk.delta;
         } else usage = chunk.usage;
       }
@@ -1100,6 +1113,11 @@ export async function* askAlbrightStream(
       if (step.done === true) {
         content = step.value.text;
         completion = step.value.completion;
+        if (step.value.leaked) {
+          // Clear what streamed before the leak was caught.
+          yield { type: "reset" };
+          yield { type: "delta", text: content };
+        }
         break;
       }
       yield { type: "delta", text: step.value };
@@ -1125,6 +1143,10 @@ export async function* askAlbrightStream(
         const step = await gen.next();
         if (step.done === true) {
           content = step.value.text;
+          if (step.value.leaked) {
+            yield { type: "reset" };
+            yield { type: "delta", text: content };
+          }
           break;
         }
         yield { type: "delta", text: step.value };

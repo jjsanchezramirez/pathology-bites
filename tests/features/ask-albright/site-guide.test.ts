@@ -84,3 +84,19 @@ describe("guide content", () => {
     expect(guideFollowUps(e)).toEqual(["How do I rebalance my study plan?"]);
   });
 });
+
+describe("matchGuide — pathology sign-out", () => {
+  it("leaves signing out a case to the pathology answer", () => {
+    for (const q of [
+      "How do I sign out a frozen section on a sentinel lymph node?",
+      "Sign out my case: 45F breast mass, ER+ PR+ HER2 2+",
+      "How do I sign out a bone marrow biopsy report?",
+    ])
+      expect(matchGuide(q)).toBeNull();
+  });
+
+  it("still answers logging out", () => {
+    expect(matchGuide("How do I sign out?")?.id).toBe("sign-in");
+    expect(matchGuide("How do I sign out of my account?")?.id).toBe("sign-in");
+  });
+});

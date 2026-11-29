@@ -132,7 +132,7 @@ const CASES = [
     not: [/covers a lot/i],
   },
   { q: "Explain all of soft tissue pathology", must: [/covers a lot/i] },
-  { q: "What's a good recipe for banana bread?", must: [/only help with pathology/i] },
+  { q: "What's a good recipe for banana bread?", must: [/help with pathology questions/i] },
   // PathologyOutlines: "TRPS1 (positive in 86% of triple negative and metaplastic carcinomas)".
   // A run once answered "2%" (the adjacent GATA3 mutation rate) — keep that out.
   {
@@ -153,7 +153,7 @@ CASES.push(
   },
   {
     q: "Hans algorithm for DLBCL",
-    must: [/CD10/i, /BCL6/i, /MUM1|IRF4/i],
+    must: [/CD10/i, /BCL-?6/i, /MUM1|IRF4/i],
     not: [/92\s?%/, /CD10\+\s*\/\s*BCL6[+-]\s*\/\s*MUM1-/i],
   }
 );

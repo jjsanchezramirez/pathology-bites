@@ -598,7 +598,15 @@ function hasPhrase(q: string, phrase: string): boolean {
  * most matched words wins; ties go to the longest single phrase.
  */
 export function matchGuide(question: string): GuideEntry | null {
-  const q = normalizeQuestion(question).replace(/[’`]/g, "'");
+  const q = normalizeQuestion(question)
+    .replace(/[’`]/g, "'")
+    // A pathologist "signs out" a case, slide or frozen section: that is
+    // pathology, not logging out ("How do I sign out a frozen section?" got
+    // the sign-in card). Drop the phrase so it can't match the guide.
+    .replace(
+      /\bsign(?:ing|s|ed)?[ -]?out\b(?=(?:\s+[\w+-]+){0,3}?\s+(?:case|cases|slide|slides|report|reports|frozen|frozens|biops(?:y|ies)|specimen|specimens|resection|resections|consult|consults|cytology|smear|smears|marrow|node|nodes|sentinel|margin|margins))/g,
+      " "
+    );
   if (q.length > 160) return null;
   const cue = SITE_CUE.test(q);
   let best: { entry: GuideEntry; words: number; longest: number } | null = null;
