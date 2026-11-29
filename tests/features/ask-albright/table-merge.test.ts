@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mergeAliasRows, tableLabels } from "@/features/user/ask-albright/lib/table-merge";
+import { streamingText } from "@/features/user/ask-albright/lib/answer-blocks";
 import type { AliasGroup } from "@/features/user/ask-albright/lib/synonyms";
 
 const KIT: AliasGroup = { name: "KIT", aliases: ["KIT", "CD117", "c-KIT"] };
@@ -71,5 +72,39 @@ describe("mergeAliasRows", () => {
       [MUC1, EMA]
     );
     expect(out.split("\n").slice(2)).toEqual(["| MUC1 / EMA | + [3], [4] | - [5] |"]);
+  });
+});
+
+describe("streamingText", () => {
+  it("never shows an unasked gap tail, finished or half-written", () => {
+    expect(streamingText("Grade 2 [1]. The sources do not give the rest.")).toBe("Grade 2 [1].");
+    expect(streamingText("Grade 2 [1]. The sources do not gi")).toBe("Grade 2 [1].");
+    // A whole "not covered" answer has no citation and stays.
+    expect(streamingText("The sources do not cover CD487.")).toBe(
+      "The sources do not cover CD487."
+    );
+    // A gap followed by more cited text is part of the answer.
+    expect(streamingText("The sources do not say X. Y is positive [2].")).toBe(
+      "The sources do not say X. Y is positive [2]."
+    );
+  });
+
+  it("merges a repeated row but leaves the half-written last line alone", () => {
+    const raw = [
+      "| Marker | CHL | NLPHL |",
+      "| --- | --- | --- |",
+      "| CD30 | Positive [1] | 27% [4] |",
+      "| CD30 | Positive [1] [5] | 27% [4] |",
+      "| CD15 | 75",
+    ].join("\n");
+    expect(streamingText(raw).split("\n").slice(2)).toEqual([
+      "| CD30 | Positive [1], [5] | 27% [4] |",
+      "| CD15 | 75",
+    ]);
+  });
+
+  it("drops the follow-ups line and the diagram fence", () => {
+    expect(streamingText("A [1].\nFollow-ups: x | y")).toBe("A [1].");
+    expect(streamingText("A [1].\n```mermaid\nflowchart")).toBe("A [1].\n");
   });
 });

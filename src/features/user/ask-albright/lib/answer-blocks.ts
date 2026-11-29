@@ -15,6 +15,9 @@
  * header on, and a table still at the end of the text is marked `pending`.
  */
 
+import { dropUnaskedGaps } from "./router";
+import { mergeAliasRows } from "./table-merge";
+
 export type AnswerBlock =
   | { kind: "p"; text: string }
   | { kind: "list"; title: string | null; items: string[]; inline: boolean }
@@ -250,4 +253,24 @@ export function hasLongLines(blocks: AnswerBlock[]): boolean {
     } else if (b.kind === "p") total += plain(b.text).length;
   }
   return total > 450;
+}
+
+/**
+ * The text so far, without the model's trailing "Follow-ups:" line, which only
+ * becomes buttons once the answer is complete.
+ */
+export function streamingText(raw: string): string {
+  // A ```mermaid block is the diagram, drawn once the answer is complete.
+  const fence = raw.search(/```/);
+  if (fence >= 0) raw = raw.slice(0, fence);
+  const m = raw.match(/(?:^|\n|[.!?][ \t]+)[ \t>*_-]*\**follow[- ]?ups?\b[\s\S]*$/i);
+  const text = m ? raw.slice(0, (m.index ?? 0) + (/^[.!?]/.test(m[0]) ? 1 : 0)) : raw;
+  // The server's final clean-up, applied as the text arrives so nothing shown
+  // is taken away when the answer replaces the stream: an unasked "The sources
+  // do not …" tail, and a table row the model wrote twice. (Synonym merges and
+  // knowledge-base cell fixes need the server; those cells can still change.)
+  // The last line may be half-written, so it is left out of the row merge.
+  const nl = text.lastIndexOf("\n");
+  const done = nl >= 0 ? mergeAliasRows(text.slice(0, nl), []) : "";
+  return dropUnaskedGaps(nl >= 0 ? `${done}\n${text.slice(nl + 1)}` : text);
 }

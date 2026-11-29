@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { ExternalLink, LoaderCircle, SendHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
 
 import { cn } from "@/shared/utils";
-import { hasLongLines, inlineLinks, parseAnswerBlocks } from "../lib/answer-blocks";
+import { hasLongLines, inlineLinks, parseAnswerBlocks, streamingText } from "../lib/answer-blocks";
 import type { AskVisual } from "../lib/visuals";
 import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
 import { AlbrightAvatar } from "./albright-avatar";
@@ -45,18 +45,6 @@ interface PublicStatus {
 }
 
 const plural = (n: number) => `${n} free question${n === 1 ? "" : "s"}`;
-
-/**
- * The text so far, without the model's trailing "Follow-ups:" line, which only
- * becomes buttons once the answer is complete.
- */
-function streamingText(raw: string): string {
-  // A ```mermaid block is the diagram, drawn once the answer is complete.
-  const fence = raw.search(/```/);
-  if (fence >= 0) raw = raw.slice(0, fence);
-  const m = raw.match(/(?:^|\n|[.!?][ \t]+)[ \t>*_-]*\**follow[- ]?ups?\b[\s\S]*$/i);
-  return m ? raw.slice(0, (m.index ?? 0) + (/^[.!?]/.test(m[0]) ? 1 : 0)) : raw;
-}
 
 /** Read an NDJSON response line by line. */
 async function* ndjson(res: Response): AsyncGenerator<Record<string, unknown>> {
