@@ -79,6 +79,7 @@ import {
 } from "./visuals";
 import { lookupMarkerAliases } from "./marker-aliases";
 import { mergeAliasRows, tableLabels } from "./table-merge";
+import { collapseRepeats, dropPartialSentence } from "./repeats";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
 import { entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
@@ -1139,6 +1140,14 @@ export async function* askAlbrightStream(
   // mostly fine — keep it minus the partial last line. Only when nothing
   // usable came back (the model once padded a table header with spaces to the
   // cap and wrote no row) retry once as a paragraph, if the budget allows.
+  // A prose answer that ran into the cap was usually looping ("…GISTs of the
+  // rect"): drop the half-written last sentence (repeats.ts folds the loop).
+  if (
+    hitTokenCap(completion, maxOut) &&
+    !wantsDiagram &&
+    (format === "paragraph" || format === "sentence")
+  )
+    content = dropPartialSentence(content);
   if (hitTokenCap(completion, maxOut) && format !== "paragraph") {
     const kept = keepCutOff(tidyAnswer(content));
     if (kept) {
@@ -1202,7 +1211,10 @@ export async function* askAlbrightStream(
   const result: AskResult = {
     ...(({ answer, followUps }) => ({
       answer: (() => {
-        const { text, fixes } = checkTables(dropUnaskedGaps(answer), tableProfiles);
+        const { text, fixes } = checkTables(
+          dropUnaskedGaps(collapseRepeats(answer)),
+          tableProfiles
+        );
         if (fixes.length)
           log.info(`[ask-albright] table cells corrected: ${JSON.stringify(fixes)}`);
         return finalFormat === "table" && plan.extraItems

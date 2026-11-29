@@ -17,6 +17,7 @@
 
 import { dropUnaskedGaps } from "./router";
 import { mergeAliasRows } from "./table-merge";
+import { collapseRepeats } from "./repeats";
 
 export type AnswerBlock =
   | { kind: "p"; text: string }
@@ -267,10 +268,11 @@ export function streamingText(raw: string): string {
   const text = m ? raw.slice(0, (m.index ?? 0) + (/^[.!?]/.test(m[0]) ? 1 : 0)) : raw;
   // The server's final clean-up, applied as the text arrives so nothing shown
   // is taken away when the answer replaces the stream: an unasked "The sources
-  // do not …" tail, and a table row the model wrote twice. (Synonym merges and
+  // do not …" tail, a table row the model wrote twice, and a run of
+  // near-identical sentences (repeats.ts). (Synonym merges and
   // knowledge-base cell fixes need the server; those cells can still change.)
   // The last line may be half-written, so it is left out of the row merge.
   const nl = text.lastIndexOf("\n");
   const done = nl >= 0 ? mergeAliasRows(text.slice(0, nl), []) : "";
-  return dropUnaskedGaps(nl >= 0 ? `${done}\n${text.slice(nl + 1)}` : text);
+  return dropUnaskedGaps(collapseRepeats(nl >= 0 ? `${done}\n${text.slice(nl + 1)}` : text));
 }
