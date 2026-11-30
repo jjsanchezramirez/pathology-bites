@@ -642,6 +642,27 @@ function SignUpCard() {
  * counted down, then a sign-up card. A visitor who turns out to be signed in
  * gets the member experience.
  */
+/**
+ * Where the answer will go, while there is nothing to read yet. Wordless on
+ * purpose: on a slow minute the first word can be 20-30 s away, and an empty
+ * card over a list of sources reads as broken.
+ */
+function ThinkingDots() {
+  return (
+    <div role="status" className="flex h-6 items-center gap-1.5 px-1">
+      <span className="sr-only">Dr. Albright is thinking</span>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          aria-hidden
+          style={{ animationDelay: `${i * 160}ms` }}
+          className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60 motion-reduce:animate-pulse"
+        />
+      ))}
+    </div>
+  );
+}
+
 export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "public" }) {
   const pathname = usePathname();
   const [status, setStatus] = useState<PublicStatus | null>(null);
@@ -689,6 +710,12 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   // (which also issues the visitor cookie the public POST needs); a signed-in
   // visitor then gets their history like on the dashboard.
   const historyLoad = useRef<Promise<void> | null>(null);
+  // One question at a time. The request in flight, from submit until its
+  // stream ends: `loading` alone is not enough, because it clears when the
+  // sources arrive, long before the answer does on a slow minute. A second
+  // question sent in that gap streamed into the same card, and whichever
+  // finished last won (Nov 2026: a new question showing the previous answer).
+  const inFlight = useRef<AbortController | null>(null);
   const loadHistory = useCallback(() => {
     const fetchHistory = () =>
       fetch("/api/user/ask-albright/history?limit=20")
@@ -718,12 +745,24 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   // A question already answered isn't sent again: the one on screen can't be
   // re-submitted, and one from history is reopened from history. (The server
   // also answers repeats from history, as a backstop.)
+  /** A question is out and its answer is not complete yet. */
+  const busy = loading || !!result?.streaming;
+
+  /** Nothing to read yet: before the sources, and between them and the first word. */
+  const waiting = loading || (!!result?.streaming && !result.answer && !result.drawing);
+
   const isShowing = (q: string) =>
     !!result && !!answeredQuestion && normalizeQuestion(q) === normalizeQuestion(answeredQuestion);
 
+  const cancelInFlight = () => {
+    inFlight.current?.abort();
+    inFlight.current = null;
+    setLoading(false);
+  };
+
   async function ask(text: string = question) {
     const q = text.trim();
-    if (q.length < 2 || loading || isShowing(q) || outOfFree) return;
+    if (q.length < 2 || inFlight.current || isShowing(q) || outOfFree) return;
     const saved = history?.find((e) => normalizeQuestion(e.question) === normalizeQuestion(q));
     if (saved) {
       setQuestion(saved.question);
@@ -737,6 +776,10 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       setError(null);
       return;
     }
+    const ctl = new AbortController();
+    inFlight.current = ctl;
+    // False once this request was cancelled: nothing it does may reach the card.
+    const live = () => inFlight.current === ctl;
     setQuestion(q);
     setLoading(true);
     setJustAnswered(false);
@@ -765,16 +808,19 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
     };
     try {
       if (anon) await loadHistory(); // the visitor cookie must be set first
+      if (!live()) return;
       const res = await fetch(anon ? "/api/public/ask-albright" : "/api/user/ask-albright", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
         body: JSON.stringify(
           anon ? { question: q, referral_source: honeypot.current?.value ?? "" } : { question: q }
         ),
+        signal: ctl.signal,
       });
       // Errors, limits and repeats come back as plain JSON; fresh answers stream.
       if (!(res.headers.get("content-type") ?? "").includes("ndjson")) {
         const data = await res.json().catch(() => ({}));
+        if (!live()) return;
         if (!res.ok) {
           // Out of free questions: the sign-up card replaces the input.
           if (anon && ["visitor", "ip", "global"].includes(data.reason)) {
@@ -787,7 +833,9 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         return;
       }
       let raw = "";
+      let ended = false;
       for await (const ev of ndjson(res)) {
+        if (!live()) return;
         if (ev.type === "meta") {
           raw = "";
           setLoading(false);
@@ -806,16 +854,30 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           const drawing = /```/.test(raw);
           setResult((r) => (r ? { ...r, answer: shown, drawing } : r));
         } else if (ev.type === "done") {
+          ended = true;
           finish(ev as unknown as AskResponse);
         } else if (ev.type === "error") {
+          ended = true;
           setResult(null);
           setError((ev.error as string) ?? "Something went wrong. Try again.");
         }
       }
+      // The stream ended without an answer or an error: don't leave the card
+      // waiting on text that will never come.
+      if (live() && !ended) {
+        setResult(null);
+        setError("Dr. Albright couldn't answer that right now");
+      }
     } catch {
-      setError("Network error. Try again.");
+      if (live()) {
+        setResult(null);
+        setError("Network error. Try again.");
+      }
     } finally {
-      setLoading(false);
+      if (live()) {
+        inFlight.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -837,6 +899,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       // Don't grow until history is here (but never hang on a slow network).
       await Promise.race([loadHistory(), new Promise((r) => setTimeout(r, 800))]);
     }
+    cancelInFlight();
     setOpen(true);
     setJustAnswered(false);
     setAnsweredQuestion(null);
@@ -886,7 +949,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         )}
       >
         <AlbrightAvatar
-          mood={loading ? "thinking" : justAnswered ? "done" : "idle"}
+          mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
           hovered={hovered}
         />
       </button>
@@ -1004,11 +1067,11 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                 />
                 <button
                   type="submit"
-                  disabled={loading || question.trim().length < 5 || isShowing(question)}
+                  disabled={busy || question.trim().length < 5 || isShowing(question)}
                   aria-label="Ask"
                   className="absolute bottom-3 right-2 rounded-full bg-primary p-2 text-primary-foreground sm:p-1.5 transition-opacity disabled:opacity-40"
                 >
-                  {loading ? (
+                  {busy ? (
                     <LoaderCircle className="h-4 w-4 animate-spin" />
                   ) : (
                     <SendHorizontal className="h-4 w-4" />
@@ -1030,6 +1093,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                 />
               )}
 
+              {waiting && !result && <ThinkingDots />}
+
               {result && (
                 <div className="space-y-2.5">
                   {result.repeated && (
@@ -1037,11 +1102,15 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                       You asked this before — here&apos;s the saved answer.
                     </p>
                   )}
-                  <AnswerText
-                    text={result.answer}
-                    citations={result.citations}
-                    streaming={result.streaming}
-                  />
+                  {waiting ? (
+                    <ThinkingDots />
+                  ) : (
+                    <AnswerText
+                      text={result.answer}
+                      citations={result.citations}
+                      streaming={result.streaming}
+                    />
+                  )}
                   {result.streaming && result.drawing && !result.visual && (
                     <div className="flex h-24 items-center justify-center rounded-lg border bg-muted/40 text-xs text-muted-foreground animate-pulse">
                       Drawing diagram…
