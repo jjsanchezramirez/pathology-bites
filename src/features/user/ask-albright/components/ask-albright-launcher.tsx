@@ -642,6 +642,27 @@ function SignUpCard() {
  * counted down, then a sign-up card. A visitor who turns out to be signed in
  * gets the member experience.
  */
+/**
+ * Where the answer will go, while there is nothing to read yet. Wordless on
+ * purpose: on a slow minute the first word can be 20-30 s away, and an empty
+ * card over a list of sources reads as broken.
+ */
+function ThinkingDots() {
+  return (
+    <div role="status" className="flex h-6 items-center gap-1.5 px-1">
+      <span className="sr-only">Dr. Albright is thinking</span>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          aria-hidden
+          style={{ animationDelay: `${i * 160}ms` }}
+          className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground/60 motion-reduce:animate-pulse"
+        />
+      ))}
+    </div>
+  );
+}
+
 export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "public" }) {
   const pathname = usePathname();
   const [status, setStatus] = useState<PublicStatus | null>(null);
@@ -726,6 +747,9 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   // also answers repeats from history, as a backstop.)
   /** A question is out and its answer is not complete yet. */
   const busy = loading || !!result?.streaming;
+
+  /** Nothing to read yet: before the sources, and between them and the first word. */
+  const waiting = loading || (!!result?.streaming && !result.answer && !result.drawing);
 
   const isShowing = (q: string) =>
     !!result && !!answeredQuestion && normalizeQuestion(q) === normalizeQuestion(answeredQuestion);
@@ -925,7 +949,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         )}
       >
         <AlbrightAvatar
-          mood={loading ? "thinking" : justAnswered ? "done" : "idle"}
+          mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
           hovered={hovered}
         />
       </button>
@@ -1069,6 +1093,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                 />
               )}
 
+              {waiting && !result && <ThinkingDots />}
+
               {result && (
                 <div className="space-y-2.5">
                   {result.repeated && (
@@ -1076,11 +1102,15 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                       You asked this before — here&apos;s the saved answer.
                     </p>
                   )}
-                  <AnswerText
-                    text={result.answer}
-                    citations={result.citations}
-                    streaming={result.streaming}
-                  />
+                  {waiting ? (
+                    <ThinkingDots />
+                  ) : (
+                    <AnswerText
+                      text={result.answer}
+                      citations={result.citations}
+                      streaming={result.streaming}
+                    />
+                  )}
                   {result.streaming && result.drawing && !result.visual && (
                     <div className="flex h-24 items-center justify-center rounded-lg border bg-muted/40 text-xs text-muted-foreground animate-pulse">
                       Drawing diagram…
