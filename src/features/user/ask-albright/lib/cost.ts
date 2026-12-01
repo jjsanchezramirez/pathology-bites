@@ -14,6 +14,14 @@
  */
 
 export const COST_CAP_USD = 0.002;
+/**
+ * The ceiling for an answer that had to switch to the fallback answer model
+ * (router.ts ANSWER_FALLBACK_MODEL). The abandoned call may still bill, so it
+ * stays counted at its worst case, and a second answer on top of that does not
+ * fit $0.002 without cutting passages — a thinner answer on the very day the
+ * service is already slow. Only fallback answers may reach this.
+ */
+export const FALLBACK_COST_CAP_USD = 0.003;
 
 /** The reranker's price key (rerank.ts calls it outside the openai-compat caller). */
 export const RERANK_COST_MODEL = "@cf/baai/bge-reranker-base";
@@ -37,12 +45,13 @@ const PRICES: Record<string, Price> = {
   // The planner's hedge (planner.ts), on Groq: no neurons, so costed from
   // tokens (third-party listings, 2026-11-30).
   "groq:openai/gpt-oss-20b": { in: 0.075 * PER_M, out: 0.3 * PER_M },
+  // The fallback answer model (router.ts). Workers AI catalogue, 2026-11-30.
+  "@cf/meta/llama-3.2-11b-vision-instruct": { in: 0.0485 * PER_M, out: 0.676 * PER_M },
   // Candidates for the answer step, priced so the eval can run them
-  // (`--model`); none is used in production. Workers AI catalogue, 2026-11-30.
+  // (`--model`); none is used in production.
   // Tried and dropped (re-add a row to rerun one): Llama 4 Scout (27/35, six
   // provider errors), DeepSeek v4.1 flash, GLM 4.7 flash and Gemma 4 (empty or
   // 40 s+ answers).
-  "@cf/meta/llama-3.2-11b-vision-instruct": { in: 0.0485 * PER_M, out: 0.676 * PER_M },
   "@cf/thinkingmachines/inkling-2-small": { in: 0.3 * PER_M, out: 1 * PER_M },
   "groq:openai/gpt-oss-120b": { in: 0.15 * PER_M, out: 0.6 * PER_M },
 };
@@ -104,7 +113,12 @@ export class CostBudget {
   /** Spend promised to calls still in flight (released when they record). */
   private heldUsd = 0;
 
-  constructor(readonly capUsd: number = COST_CAP_USD) {}
+  constructor(private capUsd: number = COST_CAP_USD) {}
+
+  /** Lift the ceiling (never lowers it): see FALLBACK_COST_CAP_USD. */
+  raiseCap(usd: number): void {
+    this.capUsd = Math.max(this.capUsd, usd);
+  }
 
   get spent(): number {
     return this.spentUsd;

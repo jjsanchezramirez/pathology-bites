@@ -52,14 +52,24 @@ import { rerankScores } from "@/features/user/ask-albright/lib/rerank";
 import { lookupMarkerAliases } from "@/features/user/ask-albright/lib/marker-aliases";
 import { findInHistory, saveHistory } from "@/features/user/ask-albright/lib/history";
 import { clearAskCache, coversItem, fitPassages } from "@/features/user/ask-albright/lib/ask";
-import { COST_CAP_USD, estimateTokens, worstCase } from "@/features/user/ask-albright/lib/cost";
+import {
+  COST_CAP_USD,
+  FALLBACK_COST_CAP_USD,
+  estimateTokens,
+  worstCase,
+} from "@/features/user/ask-albright/lib/cost";
 import {
   PLANNER_HEDGE_FALLBACK_MODEL,
   PLANNER_HEDGE_MODEL,
   answerSystem,
 } from "@/features/user/ask-albright/lib/planner";
 import { FORMAT_INSTRUCTION, SCOPE_REPLY } from "@/features/user/ask-albright/lib/planner";
-import { ONE_DIAGNOSIS_RULE, TABLE_MAX_TOKENS } from "@/features/user/ask-albright/lib/router";
+import {
+  ANSWER_FALLBACK_MODEL,
+  ANSWER_MODEL,
+  ONE_DIAGNOSIS_RULE,
+  TABLE_MAX_TOKENS,
+} from "@/features/user/ask-albright/lib/router";
 
 const ai = vi.mocked(callOpenAICompatText);
 // The answer streams; in tests it is the same mock as the planner, replayed as
@@ -878,6 +888,76 @@ describe("POST /api/user/ask-albright", () => {
     expect(plannerCalls().map((c) => c[1])).toContain(PLANNER_HEDGE_FALLBACK_MODEL);
     expect(body.format).toBe("sentence");
   }, 10_000);
+
+  describe("fallback answer model", () => {
+    const planned = {
+      content: JSON.stringify(PLAN),
+      tokenUsage: { prompt_tokens: 300, completion_tokens: 40, total_tokens: 340 },
+    };
+    const answered = (content: string) => ({
+      content,
+      tokenUsage: { prompt_tokens: 2000, completion_tokens: 60, total_tokens: 2060 },
+    });
+    const answerModels = () => ai.mock.calls.filter((c) => !c[4]?.jsonMode).map((c) => c[1]);
+
+    it("is not asked when the answer model writes in time", async () => {
+      const { POST } = await loadRoute();
+      const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
+      expect(answerModels()).toEqual([ANSWER_MODEL]);
+      expect(body.timings.fallback).toBeUndefined();
+      expect(body.costUsd).toBeLessThanOrEqual(COST_CAP_USD);
+    });
+
+    it("takes over when the answer model has written nothing after 4 s", async () => {
+      let aborted = false;
+      ai.mockImplementation(async (_p, model, _k, _prompt, opts) => {
+        if (opts?.jsonMode) return planned;
+        if (model === ANSWER_MODEL)
+          return new Promise((_, reject) =>
+            opts?.signal?.addEventListener("abort", () => {
+              aborted = true;
+              reject(new Error("aborted"));
+            })
+          );
+        return answered("CK7 is diffuse in chromophobe [2].");
+      });
+      const { POST } = await loadRoute();
+      const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
+      expect(answerModels()).toEqual([ANSWER_MODEL, ANSWER_FALLBACK_MODEL]);
+      expect(aborted).toBe(true);
+      expect(body.answer).toContain("CK7 is diffuse in chromophobe");
+      expect(body.timings.fallback).toBe("stall");
+      // The abandoned call is kept at its worst case, so this one may pass the usual cap…
+      expect(body.costUsd).toBeLessThanOrEqual(FALLBACK_COST_CAP_USD);
+    }, 12_000);
+
+    it("takes over when the answer model fails before its first word", async () => {
+      ai.mockImplementation(async (_p, model, _k, _prompt, opts) => {
+        if (opts?.jsonMode) return planned;
+        if (model === ANSWER_MODEL) throw new Error("cloudflare API error: 500");
+        return answered("CK7 is diffuse in chromophobe [2].");
+      });
+      const { POST } = await loadRoute();
+      const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
+      expect(answerModels()).toEqual([ANSWER_MODEL, ANSWER_FALLBACK_MODEL]);
+      expect(body.answer).toContain("CK7 is diffuse in chromophobe");
+      expect(body.timings.fallback).toBe("error");
+    });
+
+    it("runs every answer on the fallback under the dev eval's stall header", async () => {
+      const { POST } = await loadRoute();
+      const body = await getResponseJson(
+        await POST(
+          ask("What stains for oncocytoma?", undefined, {
+            "x-ask-albright-eval": "1",
+            "x-ask-albright-stall": "1",
+          })
+        )
+      );
+      expect(answerModels().at(-1)).toBe(ANSWER_FALLBACK_MODEL);
+      expect(body.timings.fallback).toBe("stall");
+    });
+  });
 });
 
 describe("fitPassages", () => {
