@@ -33,6 +33,14 @@ export const SOURCE_LABEL: Record<AskSource, string> = {
  * tokens, ~2x the 8b's price (~$0.0003 a question). gemma-4-26b returned empty.
  */
 export const ANSWER_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+/**
+ * Answers instead when ANSWER_MODEL has written nothing after ANSWER_STALL_MS
+ * (ask.ts), or fails before its first word. On 2026-11-30 Workers AI held
+ * mistral-small's first token for up to 18 s (one answer in five waited 4–8 s).
+ * llama-3.2-11b-vision on the same eval: 30, 31 and 31 of 35 against 32, first
+ * word at a median 2.5–2.8 s, about $0.0005 an answer.
+ */
+export const ANSWER_FALLBACK_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 
 export const MAX_QUESTION_CHARS = 300;
 /** Passages the answer model sees, and the size of each (measured by the eval). */

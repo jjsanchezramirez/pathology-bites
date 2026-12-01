@@ -16,6 +16,7 @@ import {
   TABLE_MAX_TOKENS,
   MARKER_MAX_TOKENS,
   keepCutOff,
+  ANSWER_FALLBACK_MODEL,
   ANSWER_MODEL,
   type AskSource,
   PASSAGES,
@@ -88,6 +89,7 @@ import { namesakeReply } from "./entity-match";
 import { entityNamesIn, entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
 import { checkTables } from "./table-check";
 import {
+  FALLBACK_COST_CAP_USD,
   CostBudget,
   RERANK_COST_MODEL,
   costOf,
@@ -152,7 +154,7 @@ export interface AskResult {
   format?: AnswerFormat;
   /** Wall-clock ms per stage, for telemetry (not shown). */
   timings?: AskTimings;
-  /** What this answer cost in USD (never above COST_CAP_USD; 0 from cache). */
+  /** What this answer cost in USD (0 from cache; never above COST_CAP_USD, or FALLBACK_COST_CAP_USD when the fallback model answered). */
   costUsd?: number;
   /** The one visual the answer carries, if any (see visuals.ts for the cascade). */
   visual?: AskVisual;
@@ -167,6 +169,15 @@ export interface AskTimings {
   firstToken: number;
   answer: number;
   total: number;
+  /** Set when the fallback answer model wrote the answer, and why. */
+  fallback?: "stall" | "error";
+}
+
+interface AskOptions {
+  noCache?: boolean;
+  clarify?: boolean;
+  answerModel?: string;
+  answerStallMs?: number;
 }
 
 /** What the streamed form of an answer emits, in order. */
@@ -202,6 +213,13 @@ const CHAT_MAX_TOKENS = 120;
 const PLANNER_HELD_TOKENS = 1024;
 /** When the planner hasn't answered by then, the hedge model is asked as well. */
 const HEDGE_AFTER_MS = 1_500;
+/**
+ * The answer model has this long to write its first word before the fallback
+ * model takes over. Its usual wait is 1–3 s; on 2026-11-30 one answer in five
+ * waited 4–8 s and the worst 18 s. Nothing has been shown yet at that point,
+ * so the switch needs no reset.
+ */
+const ANSWER_STALL_MS = 4_000;
 /** Knowledge-base profiles are short by design; cap each so one can't crowd out the passages. */
 const PROFILE_CHARS = 900;
 /** Passages are trimmed to this before one is dropped to fit the budget… */
@@ -334,6 +352,8 @@ export async function planQuestion(
 }
 
 export class NoPassagesError extends Error {}
+/** A call that does not fit what is left of the cost budget: never a reason to try another model. */
+class BudgetError extends Error {}
 
 interface Candidate {
   page: Page;
@@ -675,12 +695,15 @@ export async function* askAlbrightStream(
    * a Workers AI id, or "groq:<id>". It needs a row in cost.ts PRICES.
    * clarify: false when the caller already checked for namesakes (the routes
    * do, before charging a question) — so a slow index never asks after the charge.
+   * answerStallMs: how long the answer model gets before the fallback takes
+   * over (the dev eval's --stall passes 0 to run every answer on the fallback).
    */
   {
     noCache = false,
     clarify = true,
     answerModel = ANSWER_MODEL,
-  }: { noCache?: boolean; clarify?: boolean; answerModel?: string } = {}
+    answerStallMs = ANSWER_STALL_MS,
+  }: AskOptions = {}
 ): AsyncGenerator<AskEvent> {
   // Jokes come from the curated list: no planner, no search, no model, no cache.
   if (isJoke(question)) {
@@ -1160,20 +1183,30 @@ export async function* askAlbrightStream(
 
   const tAnswer = Date.now();
   let answerTokens = 0;
-  const streamAnswer = async function* (
+  type AnswerStream = AsyncGenerator<
+    string,
+    { text: string; completion?: number; leaked?: boolean }
+  >;
+  const streamFrom = async function* (
+    model: string,
     fmt: AnswerFormat,
-    cap: number
-  ): AsyncGenerator<string, { text: string; completion?: number; leaked?: boolean }> {
+    cap: number,
+    signal?: AbortSignal
+  ): AnswerStream {
     const sys = systemFor(fmt);
-    const held = worstCase(answerModel, estimateTokens(sys + prompt), cap);
-    if (!budget.hold(held)) throw new Error("answer does not fit the cost budget");
+    const route = modelRoute(model, apiKey);
+    const held = worstCase(model, estimateTokens(sys + prompt), cap);
+    if (!budget.hold(held)) throw new BudgetError("answer does not fit the cost budget");
     let text = "";
     let usage: { prompt_tokens?: number; completion_tokens?: number; neurons?: number } | undefined;
+    // The whole stream: a long table on a slow minute ran past 20 s. (A
+    // caller's signal replaces the stream's own timeout, so both are joined.)
+    const timeout = AbortSignal.timeout(40_000);
     try {
       for await (const chunk of streamOpenAICompatText(
-        answerProvider,
-        answerModelId,
-        answerKey,
+        route.provider,
+        route.id,
+        route.key,
         prompt,
         {
           system: sys,
@@ -1181,8 +1214,7 @@ export async function* askAlbrightStream(
           // 0: the same question gives the same answer (graded answers differed
           // from the owner's reruns at 0.2).
           temperature: 0,
-          // The whole stream: a long table on a slow minute ran past 20 s.
-          timeoutMs: 40_000,
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         }
       )) {
         if ("delta" in chunk) {
@@ -1202,10 +1234,59 @@ export async function* askAlbrightStream(
         } else usage = chunk.usage;
       }
     } finally {
-      budget.settle(held, usage ? costOf(answerModel, usage) : held);
+      budget.settle(held, usage ? costOf(model, usage) : held);
       answerTokens += (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0);
     }
     return { text, completion: usage?.completion_tokens };
+  };
+
+  // The answer model, with the fallback model behind it: if it has written
+  // nothing after answerStallMs, or fails before its first word, it is
+  // abandoned (kept at its worst case: it may still bill) and the fallback
+  // answers under the raised ceiling. Nothing has been shown yet, so there is
+  // nothing to reset. Once the fallback has answered, a retry stays on it.
+  // Only the production answer model has one (the eval's --model runs alone).
+  let onFallback = false;
+  const streamAnswer = async function* (fmt: AnswerFormat, cap: number): AnswerStream {
+    if (answerModel !== ANSWER_MODEL) return yield* streamFrom(answerModel, fmt, cap);
+    if (!onFallback) {
+      const controller = new AbortController();
+      const gen = streamFrom(answerModel, fmt, cap, controller.signal);
+      const first = gen.next();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      // A stall of 0 (the dev eval's --stall) abandons the call outright.
+      const outcome =
+        answerStallMs <= 0
+          ? ("stall" as const)
+          : await Promise.race([
+              first.then(
+                () => "started" as const,
+                (err: unknown) =>
+                  err instanceof BudgetError ? ("started" as const) : ("error" as const)
+              ),
+              new Promise<"stall">((resolve) => {
+                timer = setTimeout(() => resolve("stall"), answerStallMs);
+              }),
+            ]);
+      clearTimeout(timer);
+      if (outcome === "started") {
+        let step = await first;
+        while (step.done !== true) {
+          yield step.value;
+          step = await gen.next();
+        }
+        return step.value;
+      }
+      // Stop the first call and let it settle its hold before the next one is costed.
+      controller.abort();
+      await first.catch(() => undefined);
+      await gen.return({ text: "" }).catch(() => undefined);
+      log.warn(`[ask-albright] answer model ${outcome}; switching to ${ANSWER_FALLBACK_MODEL}`);
+      onFallback = true;
+      timings.fallback = outcome;
+      budget.raiseCap(FALLBACK_COST_CAP_USD);
+    }
+    return yield* streamFrom(ANSWER_FALLBACK_MODEL, fmt, cap);
   };
 
   let finalFormat = format;
@@ -1345,10 +1426,7 @@ export async function* askAlbrightStream(
 }
 
 /** The whole answer at once (the JSON route and the eval use this). */
-export async function askAlbright(
-  question: string,
-  opts: { noCache?: boolean; clarify?: boolean; answerModel?: string } = {}
-): Promise<AskResult> {
+export async function askAlbright(question: string, opts: AskOptions = {}): Promise<AskResult> {
   for await (const ev of askAlbrightStream(question, opts)) {
     if (ev.type === "done") return ev.result;
   }

@@ -36,7 +36,8 @@ const perMinute = new APIRateLimiter({ windowMs: 60_000, maxRequests: 10 });
  *     description: >
  *       Routes the question to one source (PathologyOutlines, PubMed or WHO via
  *       PathTalk) with a small Workers AI model, retrieves the top passages, and
- *       returns a brief cited answer. Each answer costs at most $0.002. Send
+ *       returns a brief cited answer. Each answer costs at most $0.002 ($0.003 when
+ *       the fallback answer model had to take over). Send
  *       `Accept: application/x-ndjson` to stream it: one JSON object per line —
  *       `meta` (citations, tables), `delta` (text), `reset`, then `done` (the
  *       full answer below) or `error`. Limited per user (10/min, and a daily
@@ -124,7 +125,13 @@ export async function POST(request: NextRequest) {
   if (evalMode) {
     // --model on the eval: try another Workers AI model for the answer step.
     const answerModel = request.headers.get("x-ask-albright-model") || undefined;
-    const opts = { noCache: true, ...(answerModel ? { answerModel } : {}) };
+    // --stall on the eval: every answer is written by the fallback answer model.
+    const stall = request.headers.get("x-ask-albright-stall") === "1";
+    const opts = {
+      noCache: true,
+      ...(answerModel ? { answerModel } : {}),
+      ...(stall ? { answerStallMs: 0 } : {}),
+    };
     if (wantsStream) {
       return streamResponse(askAlbrightStream(body.question, opts), async (r) => ({
         ...r,

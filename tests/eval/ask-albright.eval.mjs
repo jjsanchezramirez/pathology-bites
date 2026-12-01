@@ -4,7 +4,7 @@
  * Ask Dr. Albright answer-quality eval. Not part of `npm test` (it calls live
  * PathTalk and Workers AI): run against the local dev server —
  *
- *   node tests/eval/ask-albright.eval.mjs [--base http://localhost:3000] [--out report.json] [--only regex] [--model @cf/…] [--pace ms]
+ *   node tests/eval/ask-albright.eval.mjs [--base http://localhost:3000] [--out report.json] [--only regex] [--model @cf/…] [--pace ms] [--stall]
  *
  * Needs a dev identity for the private API (DEBUG_USER_ID in .env.local) and
  * uses the dev-only `x-ask-albright-eval: 1` header (fresh answers: no history,
@@ -167,6 +167,8 @@ const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 
 /** --pace <ms>: wait between cases, for a provider with a tokens-per-minute limit (Groq's free tier: 8,000). */
 const pace = args.includes("--pace") ? Number(args[args.indexOf("--pace") + 1]) : 0;
 const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : null;
+/** --stall: treat the answer model as stalled, so the fallback answer model writes every answer. */
+const stall = args.includes("--stall");
 
 /**
  * Streams the answer (NDJSON), as the launcher does: `first` is when text
@@ -187,6 +189,7 @@ async function run(c) {
         Accept: "application/x-ndjson",
         "x-ask-albright-eval": "1",
         ...(model ? { "x-ask-albright-model": model } : {}),
+        ...(stall ? { "x-ask-albright-stall": "1" } : {}),
       },
       // A stuck request fails the case instead of stalling the whole run.
       signal: AbortSignal.timeout(60_000),
