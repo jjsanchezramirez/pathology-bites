@@ -61,8 +61,17 @@ const MAX_ITEMS = 4;
  * invented labels.
  */
 export const PLANNER_MODEL = "@cf/openai/gpt-oss-20b";
-/** Asked too when the planner is slow (see planQuestion): a different model, so a stall in one rarely hits both. */
-export const PLANNER_HEDGE_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+/**
+ * Asked too when the planner is slow (see planQuestion). On Groq ("groq:<id>"),
+ * not Workers AI: the hedge used to be mistral-small on Workers AI, and on
+ * 2026-11-30 both stalled together — it has to answer inside 1.5 s to count and
+ * took 1.0–4.1 s, so 8 of 20 production questions ran on the heuristic plan
+ * (which cannot decline "banana bread" or "all of soft tissue pathology").
+ * The same prompt on Groq: 0.29–0.80 s, same scope calls.
+ */
+export const PLANNER_HEDGE_MODEL = "groq:openai/gpt-oss-20b";
+/** The hedge when Groq is switched off, has no key, or refuses the call (429). */
+export const PLANNER_HEDGE_FALLBACK_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 
 export const PLANNER_SYSTEM = `You plan answers for a pathology Q&A tool. Reply with JSON only:
 {"scope":"ok"|"chat"|"off_topic"|"too_broad","source":"who"|"outlines"|"pubmed"|"literature","fallback":"who"|"outlines"|"pubmed"|"literature","query":"...","focus":"...","format":"sentence"|"bullets"|"paragraph"|"table"|"marker","items":["..."],"visual":"diagram"|"images"|"none"}

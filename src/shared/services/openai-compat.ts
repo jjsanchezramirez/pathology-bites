@@ -51,7 +51,9 @@ const CEREBRAS_MIN_COMPLETION_TOKENS = 1024;
  * Cerebras-only `startsWith` this replaces silently skipped the others.
  */
 function isReasoningModel(model: string): boolean {
-  return /(^|\/)gpt-oss/.test(model);
+  // glm-4.7-flash, gemma-4 and inkling-2 reason too (Workers AI, Nov 2026): at
+  // the answer's own cap all three returned an empty string, finish "length".
+  return /(^|\/)(gpt-oss|glm-4\.7|gemma-4|inkling-2)/.test(model);
 }
 
 export function isOpenAICompatProvider(provider: string): boolean {
@@ -237,7 +239,12 @@ export async function* streamOpenAICompatText(
         model,
         messages,
         temperature,
-        max_completion_tokens: maxTokens,
+        // Same headroom and effort as the non-streamed caller: a reasoning
+        // model spends a small cap thinking and streams no content at all.
+        max_completion_tokens: isReasoningModel(model)
+          ? Math.max(maxTokens, CEREBRAS_MIN_COMPLETION_TOKENS)
+          : maxTokens,
+        ...(isReasoningModel(model) ? { reasoning_effort: "low" } : {}),
         stream: true,
         stream_options: { include_usage: true },
       }),

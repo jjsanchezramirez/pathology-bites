@@ -53,7 +53,11 @@ import { lookupMarkerAliases } from "@/features/user/ask-albright/lib/marker-ali
 import { findInHistory, saveHistory } from "@/features/user/ask-albright/lib/history";
 import { clearAskCache, coversItem, fitPassages } from "@/features/user/ask-albright/lib/ask";
 import { COST_CAP_USD, estimateTokens, worstCase } from "@/features/user/ask-albright/lib/cost";
-import { PLANNER_HEDGE_MODEL, answerSystem } from "@/features/user/ask-albright/lib/planner";
+import {
+  PLANNER_HEDGE_FALLBACK_MODEL,
+  PLANNER_HEDGE_MODEL,
+  answerSystem,
+} from "@/features/user/ask-albright/lib/planner";
 import { FORMAT_INSTRUCTION, SCOPE_REPLY } from "@/features/user/ask-albright/lib/planner";
 import { ONE_DIAGNOSIS_RULE, TABLE_MAX_TOKENS } from "@/features/user/ask-albright/lib/router";
 
@@ -825,13 +829,13 @@ describe("POST /api/user/ask-albright", () => {
   });
 
   it("asks the hedge planner when the first one stalls, and uses its plan", async () => {
-    ai.mockImplementation(async (_p, model, _k, _prompt, opts) => {
+    ai.mockImplementation(async (provider, _model, _k, _prompt, opts) => {
       if (!opts?.jsonMode)
         return {
           content: "Grade 2 [1].",
           tokenUsage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 },
         };
-      if (model !== PLANNER_HEDGE_MODEL) {
+      if (provider !== "groq") {
         // The first planner hangs until it is aborted.
         return new Promise((_, reject) =>
           opts.signal?.addEventListener("abort", () => reject(new Error("aborted")))
@@ -844,10 +848,35 @@ describe("POST /api/user/ask-albright", () => {
     });
     const { POST } = await loadRoute();
     const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
-    expect(plannerCalls().map((c) => c[1])).toContain(PLANNER_HEDGE_MODEL);
+    // The hedge runs on another provider than the planner: "groq:<id>".
+    expect(plannerCalls().map((c) => `${c[0]}:${c[1]}`)).toContain(PLANNER_HEDGE_MODEL);
     expect(body.format).toBe("sentence");
     // One diagnosis named, not a personal question: the one-diagnosis rule only.
     expect(answerCall()![4]?.system).toBe(answerSystem("sentence", [ONE_DIAGNOSIS_RULE]));
+  }, 10_000);
+
+  it("falls back to the Workers AI hedge when Groq refuses the call", async () => {
+    ai.mockImplementation(async (provider, model, _k, _prompt, opts) => {
+      if (!opts?.jsonMode)
+        return {
+          content: "Grade 2 [1].",
+          tokenUsage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 },
+        };
+      if (provider === "groq") throw new Error("groq API error: 429 Too Many Requests");
+      if (model !== PLANNER_HEDGE_FALLBACK_MODEL) {
+        return new Promise((_, reject) =>
+          opts.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+        );
+      }
+      return {
+        content: JSON.stringify({ ...PLAN, format: "sentence" }),
+        tokenUsage: { prompt_tokens: 300, completion_tokens: 40, total_tokens: 340 },
+      };
+    });
+    const { POST } = await loadRoute();
+    const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
+    expect(plannerCalls().map((c) => c[1])).toContain(PLANNER_HEDGE_FALLBACK_MODEL);
+    expect(body.format).toBe("sentence");
   }, 10_000);
 });
 

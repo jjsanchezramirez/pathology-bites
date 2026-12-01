@@ -122,13 +122,16 @@ export async function POST(request: NextRequest) {
   const evalMode =
     process.env.NODE_ENV !== "production" && request.headers.get("x-ask-albright-eval") === "1";
   if (evalMode) {
+    // --model on the eval: try another Workers AI model for the answer step.
+    const answerModel = request.headers.get("x-ask-albright-model") || undefined;
+    const opts = { noCache: true, ...(answerModel ? { answerModel } : {}) };
     if (wantsStream) {
-      return streamResponse(askAlbrightStream(body.question, { noCache: true }), async (r) => ({
+      return streamResponse(askAlbrightStream(body.question, opts), async (r) => ({
         ...r,
       }));
     }
     try {
-      return NextResponse.json(await askAlbright(body.question, { noCache: true }));
+      return NextResponse.json(await askAlbright(body.question, opts));
     } catch (err) {
       if (err instanceof NoPassagesError) return apiError(err.message, 404);
       return apiError(err instanceof Error ? err.message : "failed", 502);

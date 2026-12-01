@@ -4,7 +4,7 @@
  * Ask Dr. Albright answer-quality eval. Not part of `npm test` (it calls live
  * PathTalk and Workers AI): run against the local dev server —
  *
- *   node tests/eval/ask-albright.eval.mjs [--base http://localhost:3000] [--out report.json] [--only regex]
+ *   node tests/eval/ask-albright.eval.mjs [--base http://localhost:3000] [--out report.json] [--only regex] [--model @cf/…] [--pace ms]
  *
  * Needs a dev identity for the private API (DEBUG_USER_ID in .env.local) and
  * uses the dev-only `x-ask-albright-eval: 1` header (fresh answers: no history,
@@ -163,6 +163,10 @@ const base = args.includes("--base") ? args[args.indexOf("--base") + 1] : "http:
 const out = args.includes("--out") ? args[args.indexOf("--out") + 1] : null;
 /** --only <regex>: run the matching cases only (quick iteration). */
 const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 1], "i") : null;
+/** --model <id>: answer with another Workers AI model, or "groq:<id>" (it needs a row in cost.ts PRICES). */
+/** --pace <ms>: wait between cases, for a provider with a tokens-per-minute limit (Groq's free tier: 8,000). */
+const pace = args.includes("--pace") ? Number(args[args.indexOf("--pace") + 1]) : 0;
+const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : null;
 
 /**
  * Streams the answer (NDJSON), as the launcher does: `first` is when text
@@ -182,6 +186,7 @@ async function run(c) {
         "Content-Type": "application/json",
         Accept: "application/x-ndjson",
         "x-ask-albright-eval": "1",
+        ...(model ? { "x-ask-albright-model": model } : {}),
       },
       // A stuck request fails the case instead of stalling the whole run.
       signal: AbortSignal.timeout(60_000),
@@ -247,7 +252,11 @@ const stages = (t) =>
 const results = [];
 // One at a time: measures what a single user sees, and PathTalk handles
 // searches roughly serially, so parallel cases would just queue.
-for (const c of CASES) if (!only || only.test(c.q)) results.push(await run(c));
+for (const c of CASES) {
+  if (only && !only.test(c.q)) continue;
+  if (pace && results.length) await new Promise((r) => setTimeout(r, pace));
+  results.push(await run(c));
+}
 const passed = results.filter((r) => r.pass).length;
 const avg = (k) => Math.round(results.reduce((s, r) => s + r[k], 0) / results.length);
 for (const r of results) {
