@@ -46,6 +46,7 @@ import {
   answerSystem,
   CHAT_SYSTEM,
   extraItemsNote,
+  PLANNER_HEDGE_FALLBACK_MODEL,
   PLANNER_HEDGE_MODEL,
   isJoke,
   PLANNER_MODEL,
@@ -245,6 +246,19 @@ export function clearAskCache(): void {
   cache.clear();
 }
 
+/**
+ * "groq:<id>" names a model on Groq; anything else is a Workers AI id. Prices
+ * are keyed by the whole string, the call takes the two halves.
+ */
+function modelRoute(model: string, cloudflareKey: string) {
+  const onGroq = model.startsWith("groq:");
+  return {
+    provider: onGroq ? "groq" : "cloudflare",
+    id: onGroq ? model.slice(5) : model,
+    key: onGroq ? getApiKey("groq") : cloudflareKey,
+  };
+}
+
 /** Step 1: plan the answer (scope, source, query, focus, format) in one small JSON call. */
 export async function planQuestion(
   question: string,
@@ -254,7 +268,8 @@ export async function planQuestion(
   // A hedged request: Workers AI usually plans in ~1 s but now and then stalls
   // one call past 3 s. If the first hasn't answered by HEDGE_AFTER_MS, the
   // hedge model is asked too and the first good plan wins; the other is
-  // aborted (and, since it may still bill, kept at its worst case).
+  // aborted (and, since it may still bill, kept at its worst case). The hedge
+  // is on another provider (Groq), with the old Workers AI hedge behind it.
   const calls: Array<{ controller: AbortController }> = [];
   const attempt = async (model: string): Promise<{ plan: Plan; tokens: number }> => {
     const held = worstCase(
@@ -268,10 +283,11 @@ export async function planQuestion(
     try {
       // The planner reads the subject ("Picture of a granular cell tumor" was
       // declined as off-topic); the wording rules in parsePlan read it as asked.
+      const route = modelRoute(model, apiKey);
       const res = await callOpenAICompatText(
-        "cloudflare",
-        model,
-        apiKey,
+        route.provider,
+        route.id,
+        route.key,
         withoutVisualRequest(question),
         {
           system: PLANNER_SYSTEM,
@@ -288,6 +304,10 @@ export async function planQuestion(
       throw err;
     }
   };
+  const hedge = (): Promise<{ plan: Plan; tokens: number }> =>
+    getApiKey("groq")
+      ? attempt(PLANNER_HEDGE_MODEL).catch(() => attempt(PLANNER_HEDGE_FALLBACK_MODEL))
+      : attempt(PLANNER_HEDGE_FALLBACK_MODEL);
   let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -296,10 +316,7 @@ export async function planQuestion(
       Promise.any([
         attempt(PLANNER_MODEL),
         new Promise<{ plan: Plan; tokens: number }>((resolve, reject) => {
-          hedgeTimer = setTimeout(
-            () => attempt(PLANNER_HEDGE_MODEL).then(resolve, reject),
-            HEDGE_AFTER_MS
-          );
+          hedgeTimer = setTimeout(() => hedge().then(resolve, reject), HEDGE_AFTER_MS);
         }),
       ]),
       new Promise<never>((_, reject) => {
@@ -654,10 +671,16 @@ export async function* askAlbrightStream(
   question: string,
   /**
    * noCache: always answer fresh and don't store it (the dev eval uses this).
+   * answerModel: another model for the answer step (the dev eval's --model):
+   * a Workers AI id, or "groq:<id>". It needs a row in cost.ts PRICES.
    * clarify: false when the caller already checked for namesakes (the routes
    * do, before charging a question) — so a slow index never asks after the charge.
    */
-  { noCache = false, clarify = true }: { noCache?: boolean; clarify?: boolean } = {}
+  {
+    noCache = false,
+    clarify = true,
+    answerModel = ANSWER_MODEL,
+  }: { noCache?: boolean; clarify?: boolean; answerModel?: string } = {}
 ): AsyncGenerator<AskEvent> {
   // Jokes come from the curated list: no planner, no search, no model, no cache.
   if (isJoke(question)) {
@@ -742,6 +765,12 @@ export async function* askAlbrightStream(
   }
 
   const apiKey = getApiKey("cloudflare");
+  // The eval may name another provider's model as "groq:<id>".
+  const {
+    provider: answerProvider,
+    id: answerModelId,
+    key: answerKey,
+  } = modelRoute(answerModel, apiKey);
   const t0 = Date.now();
   const since = () => Date.now() - t0;
   const budget = new CostBudget();
@@ -792,7 +821,7 @@ export async function* askAlbrightStream(
   // 1a. Small talk: a short in-character reply, no sources (the first search is discarded).
   if (plan.scope === "chat") {
     void firstSearch.catch(() => {});
-    const held = worstCase(ANSWER_MODEL, estimateTokens(CHAT_SYSTEM + question), CHAT_MAX_TOKENS);
+    const held = worstCase(answerModel, estimateTokens(CHAT_SYSTEM + question), CHAT_MAX_TOKENS);
     if (!budget.hold(held)) throw new Error("chat does not fit the cost budget");
     yield {
       type: "meta",
@@ -806,9 +835,9 @@ export async function* askAlbrightStream(
     let usage: { prompt_tokens?: number; completion_tokens?: number; neurons?: number } | undefined;
     try {
       for await (const chunk of streamOpenAICompatText(
-        "cloudflare",
-        ANSWER_MODEL,
-        apiKey,
+        answerProvider,
+        answerModelId,
+        answerKey,
         question,
         {
           system: CHAT_SYSTEM,
@@ -831,7 +860,7 @@ export async function* askAlbrightStream(
         } else usage = chunk.usage;
       }
     } finally {
-      budget.settle(held, usage ? costOf(ANSWER_MODEL, usage) : held);
+      budget.settle(held, usage ? costOf(answerModel, usage) : held);
     }
     yield {
       type: "done",
@@ -1059,7 +1088,7 @@ export async function* askAlbrightStream(
   let maxOut = outFor(format);
   let fitted: ReturnType<typeof fitPassages> = null;
   for (;;) {
-    const roomTokens = promptRoom(ANSWER_MODEL, budget.remaining, maxOut) - overhead;
+    const roomTokens = promptRoom(answerModel, budget.remaining, maxOut) - overhead;
     fitted = roomTokens > 0 ? fitPassages(fitInputs, profilePassages, expanded, roomTokens) : null;
     if (fitted || maxOut <= MIN_OUTPUT_TOKENS) break;
     maxOut = Math.max(MIN_OUTPUT_TOKENS, Math.floor(maxOut * 0.7));
@@ -1136,20 +1165,26 @@ export async function* askAlbrightStream(
     cap: number
   ): AsyncGenerator<string, { text: string; completion?: number; leaked?: boolean }> {
     const sys = systemFor(fmt);
-    const held = worstCase(ANSWER_MODEL, estimateTokens(sys + prompt), cap);
+    const held = worstCase(answerModel, estimateTokens(sys + prompt), cap);
     if (!budget.hold(held)) throw new Error("answer does not fit the cost budget");
     let text = "";
     let usage: { prompt_tokens?: number; completion_tokens?: number; neurons?: number } | undefined;
     try {
-      for await (const chunk of streamOpenAICompatText("cloudflare", ANSWER_MODEL, apiKey, prompt, {
-        system: sys,
-        maxTokens: cap,
-        // 0: the same question gives the same answer (graded answers differed
-        // from the owner's reruns at 0.2).
-        temperature: 0,
-        // The whole stream: a long table on a slow minute ran past 20 s.
-        timeoutMs: 40_000,
-      })) {
+      for await (const chunk of streamOpenAICompatText(
+        answerProvider,
+        answerModelId,
+        answerKey,
+        prompt,
+        {
+          system: sys,
+          maxTokens: cap,
+          // 0: the same question gives the same answer (graded answers differed
+          // from the owner's reruns at 0.2).
+          temperature: 0,
+          // The whole stream: a long table on a slow minute ran past 20 s.
+          timeoutMs: 40_000,
+        }
+      )) {
         if ("delta" in chunk) {
           if (!timings.firstToken) timings.firstToken = since();
           text += chunk.delta;
@@ -1167,7 +1202,7 @@ export async function* askAlbrightStream(
         } else usage = chunk.usage;
       }
     } finally {
-      budget.settle(held, usage ? costOf(ANSWER_MODEL, usage) : held);
+      budget.settle(held, usage ? costOf(answerModel, usage) : held);
       answerTokens += (usage?.prompt_tokens ?? 0) + (usage?.completion_tokens ?? 0);
     }
     return { text, completion: usage?.completion_tokens };
@@ -1216,7 +1251,7 @@ export async function* askAlbrightStream(
       content = kept;
     } else if (
       budget.remaining >=
-      worstCase(ANSWER_MODEL, estimateTokens(systemFor("paragraph") + prompt), outFor("paragraph"))
+      worstCase(answerModel, estimateTokens(systemFor("paragraph") + prompt), outFor("paragraph"))
     ) {
       log.warn(`[ask-albright] ${format} answer hit the token cap with nothing usable; retrying`);
       yield { type: "reset" };
@@ -1312,7 +1347,7 @@ export async function* askAlbrightStream(
 /** The whole answer at once (the JSON route and the eval use this). */
 export async function askAlbright(
   question: string,
-  opts: { noCache?: boolean; clarify?: boolean } = {}
+  opts: { noCache?: boolean; clarify?: boolean; answerModel?: string } = {}
 ): Promise<AskResult> {
   for await (const ev of askAlbrightStream(question, opts)) {
     if (ev.type === "done") return ev.result;

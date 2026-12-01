@@ -34,6 +34,17 @@ const PRICES: Record<string, Price> = {
   "@cf/openai/gpt-oss-120b": { in: 0.35 * PER_M, out: 0.75 * PER_M },
   "@cf/openai/gpt-oss-20b": { in: 0.2 * PER_M, out: 0.3 * PER_M },
   "@cf/baai/bge-reranker-base": { in: 0.0031 * PER_M, out: 0 },
+  // The planner's hedge (planner.ts), on Groq: no neurons, so costed from
+  // tokens (third-party listings, 2026-11-30).
+  "groq:openai/gpt-oss-20b": { in: 0.075 * PER_M, out: 0.3 * PER_M },
+  // Candidates for the answer step, priced so the eval can run them
+  // (`--model`); none is used in production. Workers AI catalogue, 2026-11-30.
+  // Tried and dropped (re-add a row to rerun one): Llama 4 Scout (27/35, six
+  // provider errors), DeepSeek v4.1 flash, GLM 4.7 flash and Gemma 4 (empty or
+  // 40 s+ answers).
+  "@cf/meta/llama-3.2-11b-vision-instruct": { in: 0.0485 * PER_M, out: 0.676 * PER_M },
+  "@cf/thinkingmachines/inkling-2-small": { in: 0.3 * PER_M, out: 1 * PER_M },
+  "groq:openai/gpt-oss-120b": { in: 0.15 * PER_M, out: 0.6 * PER_M },
 };
 
 export interface Usage {
