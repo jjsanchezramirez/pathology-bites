@@ -305,6 +305,20 @@ export const AI_TASKS = {
     deadlineMs: 35_000,
     jsonMode: false, // parser already handles fenced output; don't change today's behaviour
   },
+  /**
+   * Pre-writing WSI questions offline (scripts/wsi-prewrite.mts), never a
+   * request path. The output is PARTS -- two stems and a pool of distractors --
+   * so it runs about twice a runtime question, and there is no reader waiting:
+   * the timeouts are generous and the temperature lower.
+   */
+  "wsi-prewrite": {
+    chain: TEXT_FALLBACK_CHAIN,
+    maxTokens: 4000,
+    temperature: 0.5,
+    timeoutMs: 60_000,
+    deadlineMs: 90_000,
+    jsonMode: false, // same fenced-output parser as wsi-question
+  },
   /** Admin question generation. maxDuration 60s. */
   "admin-question": {
     chain: TEXT_FALLBACK_CHAIN,

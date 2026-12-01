@@ -148,6 +148,50 @@ ${
 }${suppliedOptions ? "\n\nCopy the option texts and is_correct flags above EXACTLY. Write only the explanations." : ""}`;
 
 /**
+ * The same question, written as PARTS rather than as one finished item.
+ *
+ * A pre-written question is stored once and served many times, and most of a
+ * week's requests are for a slide someone has already seen. So instead of one
+ * fixed five-option item, the writer supplies several stems and a pool of
+ * distractors; the server draws one stem and four distractors per serving (see
+ * wsi-question-parts.ts). Every combination is correct by construction, which
+ * is only true if each piece stands on its own -- hence the extra rules.
+ */
+export const WSI_PARTS_STEMS = 2;
+export const WSI_PARTS_DISTRACTORS = 7;
+
+const JSON_PARTS = (suppliedOptions: string[] | null) => {
+  const distractorCount = suppliedOptions ? suppliedOptions.length - 1 : WSI_PARTS_DISTRACTORS;
+  const distractorLines = suppliedOptions
+    ? suppliedOptions
+        .slice(1)
+        .map((text) => `    { "text": ${JSON.stringify(text)}, "explanation": "..." }`)
+        .join(",\n")
+    : `    { "text": "...", "explanation": "..." }   // ${WSI_PARTS_DISTRACTORS} of these`;
+
+  return `This question is stored and reused: each time it is shown, ONE of your stems is paired with
+the correct option and FOUR of your distractors, drawn at random. So:
+- Write ${WSI_PARTS_STEMS} stems. Both present this same case and end with the same question, but differ in
+  wording and in which clinical details they lead with. Neither may contradict the other.
+- Write ${distractorCount} distractors${suppliedOptions ? " (their texts are given below)" : ", each one a different entity a pathologist would genuinely weigh here"}.
+- Every explanation must stand alone. Never refer to another option, to "the other choices", or
+  to an option letter -- the reader may not be shown that option.
+
+Return ONLY this JSON:
+{
+  "title": "Brief descriptive title",
+  "difficulty": "easy|medium|hard",
+  "teaching_point": "1-2 sentence key learning point.",
+  "question_references": "Relevant citations",
+  "stems": ["First stem, ending in the question", "Second stem, ending in the question"],
+  "correct": { "text": ${suppliedOptions ? JSON.stringify(suppliedOptions[0]) : '"..."'}, "explanation": "..." },
+  "distractors": [
+${distractorLines}
+  ]
+}${suppliedOptions ? "\n\nCopy the option texts above EXACTLY. Write only the stems and explanations." : ""}`;
+};
+
+/**
  * The constraints a model has to be told, and only those.
  *
  * Everything checkable is checked in code instead (see enforceQuestionContract):
@@ -241,8 +285,28 @@ export function buildWsiQuestionPrompt(
   slide: VirtualSlide,
   kind: WsiQuestionKind,
   /** Real alterations from the same chapter, offered as distractor material. */
-  candidateAlterations: string[] = []
+  candidateAlterations: string[] = [],
+  /** "parts" asks for stems and a distractor pool to pre-write and store. */
+  format: "question" | "parts" = "question"
 ): string {
+  const prompt = buildPrompt(slide, kind, candidateAlterations, format);
+  // The per-kind rules speak of "the four distractors" because a runtime question
+  // has exactly four. A parts request wants a pool, and a prompt that asks for
+  // four in one place and seven in another gets four.
+  return format === "parts"
+    ? prompt.replace(/\b(the|your) four distractors\b/gi, "$1 distractors")
+    : prompt;
+}
+
+function buildPrompt(
+  slide: VirtualSlide,
+  kind: WsiQuestionKind,
+  /** Real alterations from the same chapter, offered as distractor material. */
+  candidateAlterations: string[] = [],
+  /** "parts" asks for stems and a distractor pool to pre-write and store. */
+  format: "question" | "parts" = "question"
+): string {
+  const shape = format === "parts" ? JSON_PARTS : JSON_SHAPE;
   if (kind === "ihc") {
     // Options are built here, not requested in prose: five over one marker set,
     // differing only in signs. Asking for that shape was the most-violated
@@ -275,7 +339,7 @@ entity that pattern belongs to.`
 
 ${RULES}
 
-${JSON_SHAPE(built ? built.options : null)}`;
+${shape(built ? built.options : null)}`;
   }
 
   if (kind === "molecular") {
@@ -326,7 +390,7 @@ ${candidateAlterations.map((a) => `  ${a}`).join("\n")}`
 
 ${RULES}
 
-${JSON_SHAPE(null)}`;
+${shape(null)}`;
   }
 
   const molecular = molecularProfile(slide);
@@ -355,5 +419,5 @@ ${immuno ? `Immunophenotype: ${immuno}` : ""}${molecular ? `\nGenetics: ${molecu
 
 ${RULES}
 
-${JSON_SHAPE(null)}`;
+${shape(null)}`;
 }
