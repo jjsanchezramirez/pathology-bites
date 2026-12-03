@@ -75,6 +75,9 @@ interface MockFixture {
   userAchievements?: any[];
   categoryStatsRows?: any[];
   percentileRows?: any[] | null;
+  /** Lifetime WSI answers (wsi_question_events, read through the service-role client). */
+  wsiAnswered?: number;
+  wsiCorrect?: number;
 }
 
 /**
@@ -116,9 +119,23 @@ function mockClients(fixture: MockFixture) {
   (createClient as any).mockResolvedValue(supabase);
 
   const adminRpc = vi.fn().mockResolvedValue({ data: fixture.percentileRows ?? null, error: null });
-  (createServiceRoleClient as any).mockReturnValue({ rpc: adminRpc });
+  // wsi_question_events is counted twice, in this order: answered, then correct.
+  const adminQueues: Record<string, any[]> = {
+    wsi_question_events: [
+      { count: fixture.wsiAnswered ?? 0, data: null, error: null },
+      { count: fixture.wsiCorrect ?? 0, data: null, error: null },
+    ],
+  };
+  const adminFrom = vi.fn((table: string) => {
+    const queue = adminQueues[table];
+    if (!queue || queue.length === 0) {
+      throw new Error(`Unexpected service-role query on table: ${table}`);
+    }
+    return chainable(queue.shift());
+  });
+  (createServiceRoleClient as any).mockReturnValue({ rpc: adminRpc, from: adminFrom });
 
-  return { supabase, adminRpc };
+  return { supabase, adminRpc, adminFrom };
 }
 
 // ---------------------------------------------------------------------------
@@ -650,17 +667,35 @@ describe("GET /api/user/performance-data", () => {
       expect(json.data.dashboard.currentWeekProgress).toBe(windowedCompleted);
     });
 
-    it("calls the percentile RPC through the service-role client with the computed avg score", async () => {
+    it("calls the percentile RPC through the service-role client with only the user id", async () => {
       const { adminRpc } = mockClients(RICH_FIXTURE);
 
       const request = createAuthenticatedRequest(USER_ID, { method: "GET", url: ROUTE_URL });
       await GET(request);
 
-      // avg of completed windowed scores: round((80 + 30 + 90 + 50) / 4) = 63
-      expect(adminRpc).toHaveBeenCalledWith("get_user_percentile", {
-        p_user_id: USER_ID,
-        p_avg_score: 63,
-      });
+      // The function computes quiz + WSI accuracy itself; no client-side score is passed.
+      expect(adminRpc).toHaveBeenCalledWith("get_user_percentile", { p_user_id: USER_ID });
+    });
+
+    it("counts lifetime WSI answers in the overall score and attempt totals", async () => {
+      const { adminFrom } = mockClients(RICH_FIXTURE);
+      const baseline = await (
+        await GET(createAuthenticatedRequest(USER_ID, { method: "GET", url: ROUTE_URL }))
+      ).json();
+      expect(adminFrom).toHaveBeenCalledWith("wsi_question_events");
+
+      mockClients({ ...RICH_FIXTURE, wsiAnswered: 20, wsiCorrect: 20 });
+      const json = await (
+        await GET(createAuthenticatedRequest(USER_ID, { method: "GET", url: ROUTE_URL }))
+      ).json();
+
+      const { totalAttempts, correctAttempts } = baseline.data.summary;
+      expect(json.data.summary.totalAttempts).toBe(totalAttempts + 20);
+      expect(json.data.summary.correctAttempts).toBe(correctAttempts + 20);
+      expect(json.data.summary.overallScore).toBe(
+        Math.round(((correctAttempts + 20) / (totalAttempts + 20)) * 100)
+      );
+      expect(json.data.dashboard.averageScore).toBe(json.data.summary.overallScore);
     });
   });
 

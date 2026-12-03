@@ -22,6 +22,7 @@ import {
 // Import the canonical VirtualSlide interface
 import { VirtualSlide } from "@/shared/types/virtual-slides";
 import { log } from "@/shared/utils/logging";
+import { useCacheHelpers } from "@/shared/hooks/use-cache-helpers";
 import {
   LOADING_MESSAGES,
   categoriesWithoutKinds,
@@ -67,6 +68,9 @@ export function WSIQuestionGenerator({
     pendingSlide,
     startPrefetch,
   } = useWSIQuestionGenerator();
+  // Provider-scoped invalidation (useSWRConfig().mutate under the hood) — the
+  // global `mutate` from "swr" would be a silent no-op against our cache.
+  const { invalidateUnifiedData } = useCacheHelpers();
 
   const [currentQuestion, setCurrentQuestion] = useState<GeneratedQuestion | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -406,7 +410,13 @@ export function WSIQuestionGenerator({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ event_id: eventId, was_correct: wasCorrect }),
-        }).catch(() => {});
+        })
+          // WSI answers count toward the dashboard's overall score, percentile
+          // and rank. Drop the cached dashboard data (no refetch — a full
+          // performance-data call per answer would be wasteful) so the next
+          // dashboard visit loads fresh numbers.
+          .then((res) => (res.ok ? invalidateUnifiedData(false) : undefined))
+          .catch(() => {});
       }
     }
   };

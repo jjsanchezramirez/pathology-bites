@@ -4186,7 +4186,7 @@ export type Database = {
         }[];
       };
       get_user_percentile: {
-        Args: { p_avg_score: number; p_user_id: string };
+        Args: { p_avg_score: number; p_user_id: string } | { p_user_id: string };
         Returns: {
           percentile: number;
           rank: number;
