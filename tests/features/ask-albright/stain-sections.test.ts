@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  labelCutDifferential,
   labelStainSections,
   splitStainList,
   startsStain,
@@ -78,5 +79,51 @@ describe("startsStain", () => {
       expect(startsStain(t)).toBe(true);
     for (const t of ["30%", "2006;30:436)", "DFSP", "cells", "(Bednar"])
       expect(startsStain(t)).toBe(false);
+  });
+});
+
+// PathTalk's breast myofibroblastoma chunk (2026-12-04): it opens inside the differential list, on
+// spindle cell carcinoma's profile with its name cut off, and the model gave that profile as
+// myofibroblastoma's.
+const MFB =
+  "Presence of in situ carcinoma supports malignant process Cytokeratin and p63 positive, CD34 negative " +
+  "Fibromatosis: Long, sweeping fascicles CD34 negative, nuclear expression of beta catenin " +
+  "Nodular fasciitis: Loose storiform proliferation of bland spindle cells CD34 and desmin negative " +
+  "Solitary fibrous tumor: STAT6 positive Additional references WHO Classification of Tumours Editorial Board";
+
+describe("labelCutDifferential", () => {
+  const out = labelCutDifferential(MFB, "myofibroblastoma");
+
+  it("gives a chunk cut inside the differential list its heading back", () => {
+    expect(
+      out.startsWith(
+        "Differential diagnosis (each entry is a different diagnosis, not myofibroblastoma):"
+      )
+    ).toBe(true);
+  });
+
+  it("drops text before the first entry, whose diagnosis was cut off", () => {
+    expect(out).not.toContain("Cytokeratin and p63 positive");
+    expect(out).toContain("not myofibroblastoma): Fibromatosis: Long, sweeping fascicles");
+  });
+
+  it("reads joined chunks one at a time", () => {
+    const joined = labelCutDifferential(
+      `Definition Benign spindle cell tumour … ${MFB}`,
+      "myofibroblastoma"
+    );
+    expect(
+      joined.startsWith("Definition Benign spindle cell tumour … Differential diagnosis (")
+    ).toBe(true);
+  });
+
+  it("leaves a chunk alone when its heading is still there or it is not a differential", () => {
+    const withHeading = `Positive stains CD34 Desmin Differential diagnosis Fibromatosis: CD34 negative Nodular fasciitis: x Additional references y`;
+    expect(labelCutDifferential(withHeading, "myofibroblastoma")).toBe(withHeading);
+    const report = "Breast, core needle biopsy: Myofibroblastoma Additional references WHO";
+    expect(labelCutDifferential(report, "myofibroblastoma")).toBe(report);
+    expect(labelCutDifferential("CD34 and desmin positive.", "myofibroblastoma")).toBe(
+      "CD34 and desmin positive."
+    );
   });
 });
