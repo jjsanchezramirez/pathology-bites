@@ -21,7 +21,11 @@
 //
 // Synonyms that cannot be derived from letters (CAIX = carbonic anhydrase IX,
 // MIB-1 = Ki-67) are deliberately NOT handled here — those are data, and live in
-// the marker SYNONYM map in build_ihc_matrix.mjs, reaching us as aliases.
+// the marker SYNONYM map in build_ihc_matrix.mjs, reaching us as aliases. Disease
+// abbreviations (GIST, ARMS, EAML) are data too: they come from the knowledge
+// base's single abbreviation list (R2 data/abbreviations/, written into the
+// matrix as aliases by enrich_ihc_acronyms.mjs). The window acronyms above are
+// matching, not data, and stay here.
 
 import { tokenize } from "@/shared/utils/domain/virtual-slide-search";
 import { normalizeMedicalSpelling as normalizeMedical } from "@/shared/utils/text/medical-spelling";

@@ -14,6 +14,7 @@ import {
 import {
   buildSearchIndex,
   rankSlidesWithExpansion,
+  setAbbreviationExpansions,
 } from "@/shared/utils/domain/virtual-slide-search";
 import { log } from "@/shared/utils/logging";
 import { TILE_PROXY } from "@/shared/utils/domain/wsi-osd-tilesource";
@@ -237,6 +238,16 @@ async function loadClientSlides(): Promise<VirtualSlide[]> {
   // If already fetching, return the existing promise (deduplication)
   if (cachedSlidesPromise) return cachedSlidesPromise;
 
+  // Abbreviation expansion ("aml" -> ...) comes from the knowledge base's list,
+  // fetched beside the corpus (small, brotli). Never rejects: on failure search
+  // simply runs without expansion.
+  const abbreviationsReady = import("@/shared/config/abbreviations")
+    .then(({ loadAbbreviations }) => loadAbbreviations())
+    .then((entries) => {
+      if (entries.length) setAbbreviationExpansions(entries);
+    })
+    .catch(() => undefined);
+
   const { VIRTUAL_SLIDES_JSON_URL, VIRTUAL_SLIDES_JSON_URL_FALLBACK, VIRTUAL_SLIDES_MANIFEST_URL } =
     await import("@/shared/config/virtual-slides");
 
@@ -425,6 +436,8 @@ async function loadClientSlides(): Promise<VirtualSlide[]> {
       // happens after the hydration window — TBT impact stays small.
       buildSearchIndex(processedSlides);
 
+      // The abbreviation fetch started with the manifest, so this rarely waits.
+      await abbreviationsReady;
       return processedSlides;
     })
     .catch((error) => {

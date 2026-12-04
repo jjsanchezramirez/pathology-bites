@@ -23,8 +23,10 @@ import { brotliDecompressSync } from "zlib";
 import {
   buildSearchIndex,
   rankSlidesWithExpansion,
+  setAbbreviationExpansions,
 } from "../../src/shared/utils/domain/virtual-slide-search";
 import { VIRTUAL_SLIDES_JSON_URL } from "../../src/shared/config/virtual-slides";
+import { loadAbbreviations } from "../../src/shared/config/abbreviations";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = join(HERE, ".cache");
@@ -174,6 +176,10 @@ async function main() {
     source_metadata: {},
   }));
   buildSearchIndex(slides);
+  // Same abbreviation expansion the app installs (knowledge-base list from R2).
+  const abbreviations = await loadAbbreviations(15000);
+  setAbbreviationExpansions(abbreviations);
+  console.log(`abbreviation expansion: ${abbreviations.length} knowledge-base concepts`);
 
   // --- query set: curated (committed) + auto-sampled (seeded) ---
   const curated: Array<{ id: string; type: string; query: string; match: Match }> = JSON.parse(
