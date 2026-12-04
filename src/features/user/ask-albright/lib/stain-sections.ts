@@ -75,7 +75,24 @@ export function splitStainList(body: string): string[] {
     }
     if (depth === 0 && tok.endsWith(":")) inNote = true;
   }
-  return pieces.map((p) => p.join(" ").replace(/[,;]\s*$/, "")).filter((p) => p.length > 0);
+  return pieces
+    .flatMap((p) => splitNoteOwner(p.join(" ")))
+    .map((p) => p.replace(/[,;]\s*$/, ""))
+    .filter((p) => p.length > 0);
+}
+
+/**
+ * A note belongs only to the stain right before its colon: in "Factor XIIIa S100, HMB45, MelanA,
+ * Fontana-Masson: usually negative but positive in …" the model read the "positive" as Factor XIIIa's
+ * (production, 2026-12-04). Split the stains before the owner off at the last comma ahead of the colon.
+ */
+function splitNoteOwner(piece: string): string[] {
+  const colon = piece.search(/:(\s|$)/);
+  if (colon === -1) return [piece];
+  const head = piece.slice(0, colon);
+  const comma = head.lastIndexOf(",");
+  if (comma === -1 || head.lastIndexOf("(") > comma) return [piece];
+  return [head.slice(0, comma), piece.slice(comma + 1).trim()];
 }
 
 /** Rewrite every stain list in a passage with a polarity tag on each piece. */
