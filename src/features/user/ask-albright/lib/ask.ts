@@ -65,7 +65,7 @@ import {
   relevantTables,
   tableToPromptLines,
 } from "./tables";
-import { labelStainSections } from "./stain-sections";
+import { labelCutDifferential, labelStainSections } from "./stain-sections";
 import { type Page, mergeByHref, rankPages, keyTerms, type SourcedHit } from "./rank";
 import { rerankScores } from "./rerank";
 import { jokeAnswer } from "./jokes";
@@ -395,7 +395,10 @@ async function searchCorpus(
     const { tables: pageTables, prose: raw } = extractSymbolTables(page.body);
     // Each stain in a "Positive / Negative stains" list carries its polarity (stain-sections.ts):
     // the flattened list made DFSP "CD31, ERG, AE1/AE3 positive".
-    return { page, pageTables, prose: labelStainSections(raw), score: 0 };
+    // A chunk that starts inside the differential list gets its heading back (stain-sections.ts): the
+    // breast myofibroblastoma chunk opened on spindle cell carcinoma's "Cytokeratin and p63 positive".
+    const prose = page.source === "outlines" ? labelCutDifferential(raw, page.title) : raw;
+    return { page, pageTables, prose: labelStainSections(prose), score: 0 };
   });
   // A cross-encoder reads each excerpt against the question: the score both
   // orders the pages and says whether this corpus answered at all.

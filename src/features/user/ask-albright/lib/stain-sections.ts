@@ -123,6 +123,54 @@ export function labelStainSections(text: string): string {
   return out.join("").replace(/\s+/g, " ").trim();
 }
 
+/** The PathologyOutlines sections that follow the differential list on a topic page. */
+const AFTER_DIFFERENTIAL = /^(?:Additional references|Board review)/i;
+
+/**
+ * Where each differential entry's name starts ("Fibromatosis:", "Nodular fasciitis:", "Solitary fibrous
+ * tumor:"): the SHORTEST capital-led run of at most 6 words ending at a colon. The longest would swallow
+ * the previous entry's tail ("CD34 negative Fibromatosis:").
+ */
+function entryStarts(list: string): number[] {
+  const starts: number[] = [];
+  for (const m of list.matchAll(/:\s/g)) {
+    const before = list.slice(0, m.index);
+    const words = [...before.matchAll(/\S+/g)].slice(-6).reverse();
+    const head = words.find((w) => /^[A-Z]/.test(w[0]));
+    if (head && !/[.;]$/.test(head[0])) starts.push(head.index ?? 0);
+  }
+  return starts;
+}
+
+/**
+ * A PathTalk chunk can start inside a page's differential list, past its heading and past the
+ * name of the first entry. The breast myofibroblastoma chunk opened with "Presence of in situ
+ * carcinoma supports malignant process Cytokeratin and p63 positive, CD34 negative Fibromatosis:
+ * …" -- spindle cell carcinoma's profile -- and the model gave it as myofibroblastoma's (production,
+ * 2026-12-04). The answer rule about differential sections cannot apply to a section with no heading.
+ *
+ * So a chunk whose first heading is the one that follows the differential list ("Additional
+ * references", "Board review"), with at least two "Name:" entries before it, gets the heading back,
+ * and text before its first entry -- an entry whose name was cut off -- is dropped. Chunks joined by
+ * " … " (rank.ts mergeByHref) are read one at a time. Pure.
+ */
+export function labelCutDifferential(text: string, pageTitle: string): string {
+  return text
+    .split(" … ")
+    .map((chunk) => {
+      const head = chunk.search(SECTION_END);
+      if (head === -1 || !AFTER_DIFFERENTIAL.test(chunk.slice(head))) return chunk;
+      const list = chunk.slice(0, head);
+      const starts = entryStarts(list);
+      if (starts.length < 2) return chunk;
+      const first = starts[0];
+      // Text before the first entry belongs to an entry whose name was cut off: no diagnosis can be
+      // given for it, and labelled it was still read as the page's own (2026-12-04), so it goes.
+      return `Differential diagnosis (each entry is a different diagnosis, not ${pageTitle}): ${chunk.slice(first)}`;
+    })
+    .join(" … ");
+}
+
 /** Index just past the nth whitespace-separated token of s. */
 function nthTokenEnd(s: string, n: number): number {
   const re = /\S+/g;
