@@ -83,7 +83,7 @@ import {
 } from "./visuals";
 import { lookupMarkerAliases } from "./marker-aliases";
 import { mergeAliasRows, tableLabels } from "./table-merge";
-import { citedNumbers } from "./answer-blocks";
+import { renumberCitations } from "./answer-blocks";
 import { collapseRepeats, dropPartialSentence } from "./repeats";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
@@ -932,7 +932,8 @@ export async function* askAlbrightStream(
 
   // Knowledge-base profiles start now, alongside any further search: the
   // marker's IHC profile for marker questions, otherwise the profile of each
-  // diagnosis the question names (the planner spells abbreviations out).
+  // diagnosis the question names (the planner spells abbreviations out) and,
+  // for a comparison, each one's own WHO chapter quoted (kb-entity.ts).
   const profileStart = Date.now();
   const markerPromise =
     plan.format === "marker" ? markerProfileFor(question, aliasGroups) : Promise.resolve(null);
@@ -941,7 +942,8 @@ export async function* askAlbrightStream(
       ? Promise.resolve([])
       : entityProfiles(
           `${question} ${plan.items.join(" ")}`,
-          plan.items.length >= 2 ? Math.min(plan.items.length, 3) : 2
+          plan.items.length >= 2 ? Math.min(plan.items.length, 3) : 2,
+          { whoChapters: plan.items.length >= 2 }
         );
   const visualPromise = lookupVisual(plan, question);
   const profilesPromise = Promise.all([markerPromise, entityPromise]).then(([m, e]) => {
@@ -1040,16 +1042,18 @@ export async function* askAlbrightStream(
     subjects.every((sub) => names(`${c.page.title} ${c.page.body}`, sub)) ? 1 : 0;
   candidates.sort((a, b) => namesAll(b) - namesAll(a) || b.score - a.score);
   // One passage per compared diagnosis first (best-scored page about it), then
-  // the best of the rest.
+  // the best of the rest. Each page once: two searches can find the same
+  // page, and sent twice it was cited as [2], [3] — two numbers, one source.
   const chosen: Candidate[] = [];
+  const isNew = (c: Candidate) => !chosen.some((x) => x.page.href === c.page.href);
   for (const item of plan.items) {
-    const best = candidates.find((c) => !chosen.includes(c) && coversItem(c.page.title, item));
+    const best = candidates.find((c) => isNew(c) && coversItem(c.page.title, item));
     if (best) chosen.push(best);
   }
   const want = Math.max(PASSAGES, Math.min(plan.items.length, 4));
   for (const c of candidates) {
     if (chosen.length >= want) break;
-    if (!chosen.includes(c)) chosen.push(c);
+    if (isNew(c)) chosen.push(c);
   }
 
   // 3. Read: whole passages centred on the question, rebuilt tables sent as
@@ -1144,7 +1148,7 @@ export async function* askAlbrightStream(
       n: usedPages.length + i + 1,
       title: p.title,
       href: p.href,
-      sourceLabel: "Pathology Bites",
+      sourceLabel: ("sourceLabel" in p && p.sourceLabel) || "Pathology Bites",
     })),
   ];
   if (whoCriteria) {
@@ -1420,9 +1424,9 @@ export async function* askAlbrightStream(
   // Only the sources the answer cites (or a shown table comes from) are
   // listed: a kidney-only LOT answer kept the thyroid page it never used. An
   // answer that cites nothing ("the sources do not cover…") keeps them all.
-  const cited = citedNumbers(result.answer);
-  if (cited.size)
-    result.citations = citations.filter((c) => cited.has(c.n) || tables.some((t) => t.n === c.n));
+  // They are numbered 1..k as listed, and the answer's [n] rewritten to match
+  // (a lone source listed as "3", or an [n] with no source, read as broken).
+  Object.assign(result, renumberCitations(result.answer, citations, tables));
   // A degraded answer (a search errored) must not be served for 24h: next ask retries.
   if (!noCache && !anyFailed) cacheSet(key, result);
   yield { type: "done", result };

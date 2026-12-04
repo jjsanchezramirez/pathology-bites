@@ -6,6 +6,7 @@ import {
   inlineLinks,
   mergeLeadIns,
   parseAnswerBlocks,
+  renumberCitations,
 } from "@/features/user/ask-albright/lib/answer-blocks";
 
 describe("parseAnswerBlocks", () => {
@@ -321,5 +322,62 @@ describe("citedNumbers", () => {
       1, 2, 4, 5, 12,
     ]);
     expect(citedNumbers("No sources cover this.").size).toBe(0);
+  });
+});
+
+describe("renumberCitations", () => {
+  const cite = (n: number) => ({ n, title: `page ${n}`, href: `https://x/${n}` });
+
+  it("lists only the cited sources, numbered 1..k, and rewrites the answer to match", () => {
+    // The DFSP answer: five passages in the prompt, only the third cited.
+    const out = renumberCitations(
+      "CD34 is diffusely positive [3]. Fontana-Masson marks the Bednar variant [3].",
+      [1, 2, 3, 4, 5].map(cite),
+      []
+    );
+    expect(out.answer).toBe(
+      "CD34 is diffusely positive [1]. Fontana-Masson marks the Bednar variant [1]."
+    );
+    expect(out.citations).toEqual([{ ...cite(3), n: 1 }]);
+  });
+
+  it("drops a number with no source, keeping the ones that resolve", () => {
+    const out = renumberCitations(
+      "SOX10 is negative [2], [7]. MDM2 is amplified [9].\n- CD34 [4]",
+      [1, 2, 3, 4].map(cite),
+      []
+    );
+    expect(out.answer).toBe("SOX10 is negative [1]. MDM2 is amplified.\n- CD34 [2]");
+    expect(out.citations.map((c) => [c.n, c.title])).toEqual([
+      [1, "page 2"],
+      [2, "page 4"],
+    ]);
+  });
+
+  it("every [n] left in the answer resolves to a listed source", () => {
+    const out = renumberCitations(
+      "| Marker | A | B |\n|---|---|---|\n| CD34 | + [5] | - [2][6] |\nSee [1, 5].",
+      [1, 2, 3, 4, 5].map(cite),
+      []
+    );
+    const listed = new Set(out.citations.map((c) => c.n));
+    for (const n of citedNumbers(out.answer)) expect(listed.has(n)).toBe(true);
+    expect([...listed]).toEqual([1, 2, 3]);
+    expect(out.answer).toContain("| CD34 | + [3] | - [2] |");
+  });
+
+  it("keeps a shown table's source and renumbers the table", () => {
+    const out = renumberCitations("CD30 is positive [4].", [1, 2, 3, 4].map(cite), [
+      { n: 2, headers: ["x"] },
+    ]);
+    expect(out.citations.map((c) => c.title)).toEqual(["page 2", "page 4"]);
+    expect(out.tables).toEqual([{ n: 1, headers: ["x"] }]);
+    expect(out.answer).toBe("CD30 is positive [2].");
+  });
+
+  it("an answer that cites nothing keeps every source as numbered", () => {
+    const out = renumberCitations("The sources do not cover this.", [1, 2].map(cite), []);
+    expect(out.citations).toEqual([1, 2].map(cite));
+    expect(out.answer).toBe("The sources do not cover this.");
   });
 });

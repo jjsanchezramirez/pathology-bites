@@ -98,6 +98,46 @@ export function citedNumbers(text: string): Set<number> {
   return out;
 }
 
+/**
+ * The sources an answer lists, numbered as the reader sees them. The model is
+ * shown every passage that fit the budget ([1]–[5]) but cites only some, and
+ * only the cited ones are listed: a DFSP answer cited "[3]" under a list
+ * holding one source, and a number the model invented (or copied from a
+ * passage) had no source at all and showed as raw "[2], [3]". Kept citations
+ * (cited, or a shown table's source) are renumbered 1..k in their prompt
+ * order and the answer and tables rewritten to match; a number with no source
+ * is dropped. An answer that cites nothing keeps every source, as before.
+ * Pure.
+ */
+export function renumberCitations<C extends { n: number }, T extends { n: number }>(
+  answer: string,
+  citations: C[],
+  tables: T[]
+): { answer: string; citations: C[]; tables: T[] } {
+  const cited = citedNumbers(answer);
+  const kept = cited.size
+    ? citations.filter((c) => cited.has(c.n) || tables.some((t) => t.n === c.n))
+    : citations;
+  const map = new Map(kept.map((c, i) => [c.n, i + 1]));
+  // One run of cites ("[2], [3]" or "[2][4]") at a time: a run whose numbers
+  // all go takes its leading space with it ("positive [7]." → "positive.").
+  const text = answer.replace(
+    /([ \t]*)(\[\d{1,2}(?:,\s*\d{1,2})*\](?:[ \t]*,?[ \t]*\[\d{1,2}(?:,\s*\d{1,2})*\])*)/g,
+    (_run, lead: string, cites: string) => {
+      const nums = [...cites.matchAll(/\d{1,2}/g)].map((m) => map.get(Number(m[0])));
+      const known = [...new Set(nums.filter((n): n is number => n !== undefined))].sort(
+        (a, b) => a - b
+      );
+      return known.length ? `${lead}${known.map((n) => `[${n}]`).join("")}` : "";
+    }
+  );
+  return {
+    answer: text,
+    citations: kept.map((c) => ({ ...c, n: map.get(c.n)! })),
+    tables: tables.filter((t) => map.has(t.n)).map((t) => ({ ...t, n: map.get(t.n)! })),
+  };
+}
+
 /** Placeholder bullets the model writes for empty groups ("- None"). */
 const EMPTY_ITEM = /^(none|not stated|n\/a|nil|none reported|none mentioned)\.?$/i;
 
