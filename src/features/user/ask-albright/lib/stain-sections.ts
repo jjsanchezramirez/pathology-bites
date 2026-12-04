@@ -1,0 +1,121 @@
+/**
+ * Label every stain in a PathologyOutlines "Positive stains" / "Negative stains" list with its polarity.
+ *
+ * PathTalk flattens those bullet lists into one run of text, so the line breaks that ended each
+ * bullet are gone. DFSP's negative list arrives as
+ *
+ *   Negative stains Factor XIIIa S100, HMB45 … Desmin Smooth muscle actin: positive in the context
+ *   of myoid differentiation CD31 ERG AE1 / AE3 Prussian blue Reference: …
+ *
+ * and the answer model read "positive in the context of myoid differentiation CD31 ERG AE1 / AE3" as
+ * one phrase: it told a user DFSP is CD31, ERG and AE1/AE3 positive (production, 2026-12-04). The
+ * excerpt step can also cut the "Negative stains" heading off entirely.
+ *
+ * So each list is cut where an inline note ("SMA: positive in …") ends — at the next token that is
+ * certainly a stain — and every piece is tagged [positive] / [negative], which survives excerpting.
+ * Pure and zero-token. A section it cannot read is left as it was.
+ */
+
+import { KNOWN_STAINS } from "./tables";
+
+/** "Positive stains" / "Negative stains" as PathologyOutlines prints them. */
+const SECTION = /\b(Positive|Negative) stains\b:?/gi;
+
+/**
+ * What ends a stain list: the next stain list, a reference line, or the next section heading of a
+ * PathologyOutlines topic page.
+ */
+const SECTION_END =
+  /\b(?:Positive stains|Negative stains|Reference:|References:|Electron microscopy|Molecular \/ cytogenetics|Molecular \/ cytogenetic|Sample pathology report|Differential diagnosis|Board review|Videos|Microscopic \(histologic\)|Cytology description|Flow cytometry|Gross description|Gross images|Microscopic \(histologic\) images|Immunohistochemistry & special stains|Additional references)/i;
+
+/** A stain list longer than this has run into prose we did not recognise as a heading. */
+const MAX_SECTION_TOKENS = 80;
+
+/** Stains PathologyOutlines lists that the shared marker list does not know. */
+const MORE_STAINS = new Set([
+  "fontana-masson",
+  "prussian",
+  "smooth",
+  "factor",
+  "pankeratin",
+  "s100",
+  "sox10",
+]);
+
+/**
+ * A token that is certainly a stain, so an inline note before it has ended: a known stain name, or a
+ * letter-led name carrying a digit (CD31, AE1, p53, S100, D2-40). "30%" and "2006;30:436" are not.
+ */
+export function startsStain(token: string): boolean {
+  const t = token.replace(/[,;.]+$/, "");
+  if (!t) return false;
+  const lower = t.toLowerCase();
+  if (KNOWN_STAINS.has(lower) || MORE_STAINS.has(lower)) return true;
+  return /^[A-Za-z][A-Za-z-]*\d[A-Za-z0-9-]*$/.test(t);
+}
+
+/**
+ * Cut one flattened stain list into pieces at the end of each inline note. A note starts at a token
+ * ending in ":" and runs until the next token that starts a stain, outside parentheses.
+ */
+export function splitStainList(body: string): string[] {
+  const tokens = body.trim().split(/\s+/).filter(Boolean);
+  const pieces: string[][] = [[]];
+  let inNote = false;
+  let depth = 0;
+  for (const tok of tokens) {
+    if (inNote && depth === 0 && startsStain(tok)) {
+      pieces.push([]);
+      inNote = false;
+    }
+    pieces[pieces.length - 1].push(tok);
+    for (const ch of tok) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth = Math.max(0, depth - 1);
+    }
+    if (depth === 0 && tok.endsWith(":")) inNote = true;
+  }
+  return pieces.map((p) => p.join(" ").replace(/[,;]\s*$/, "")).filter((p) => p.length > 0);
+}
+
+/** Rewrite every stain list in a passage with a polarity tag on each piece. */
+export function labelStainSections(text: string): string {
+  const out: string[] = [];
+  let at = 0;
+  for (const m of [...text.matchAll(SECTION)]) {
+    const start = m.index ?? 0;
+    if (start < at) continue; // inside a section already rewritten
+    const bodyStart = start + m[0].length;
+    const rest = text.slice(bodyStart);
+    const end = rest.search(SECTION_END);
+    let body = end === -1 ? rest : rest.slice(0, end);
+    const tokens = body.trim().split(/\s+/);
+    if (tokens.length > MAX_SECTION_TOKENS) {
+      // No heading closed it: label only the first stretch and leave the rest as prose.
+      body = rest.slice(0, nthTokenEnd(rest, MAX_SECTION_TOKENS));
+    }
+    const pieces = splitStainList(body);
+    if (pieces.length === 0) continue;
+    const polarity = m[1].toLowerCase() as "positive" | "negative";
+    const label = polarity === "positive" ? "Positive stains" : "Negative stains";
+    out.push(text.slice(at, start));
+    out.push(`${label}: ${pieces.map((p) => `${p} [${polarity}]`).join("; ")}. `);
+    at = bodyStart + body.length;
+  }
+  out.push(text.slice(at));
+  return out.join("").replace(/\s+/g, " ").trim();
+}
+
+/** Index just past the nth whitespace-separated token of s. */
+function nthTokenEnd(s: string, n: number): number {
+  const re = /\S+/g;
+  let m: RegExpExecArray | null;
+  let count = 0;
+  let end = s.length;
+  while ((m = re.exec(s))) {
+    count++;
+    end = m.index + m[0].length;
+    if (count === n) break;
+  }
+  return end;
+}
