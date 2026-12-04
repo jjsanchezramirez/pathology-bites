@@ -13,6 +13,13 @@ export interface EntityRow {
   name: string;
   /** WHO organ systems the entity is placed in (its is_a rows sourced to a WHO book). */
   organs?: string[];
+  /**
+   * The general entities this one is a site variant of: the same tumour told
+   * again in one organ's WHO book ("Malignant peripheral nerve sheath tumour
+   * of the thorax" is_a, facet site, "Malignant peripheral nerve sheath
+   * tumour"). Namesakes of that kind never need a "which one?".
+   */
+  siteOf?: string[];
 }
 
 export interface SynonymRow {
@@ -59,6 +66,8 @@ export interface EntityIndex {
    * matcher then falls back to the organ-system proxy (`resolveByOrgan`).
    */
   homonyms: Set<string> | null;
+  /** Site variant id → the general entities it is a twin of (EntityRow.siteOf, plus names). */
+  twinOf: Map<string, Set<string>>;
 }
 
 export interface FoundEntity {
@@ -205,6 +214,7 @@ const ORGAN_WORDS: Record<string, string[]> = {
   ],
   Breast: ["breast", "breasts", "mammary"],
   "Female Genital": [
+    "lower genital tract",
     "gynecologic",
     "gynaecologic",
     "ovary",
@@ -331,8 +341,24 @@ export function buildEntityIndex(
       !names.some((n) => !mine.has(n.id) && n.norm.startsWith(`${stem} `));
     for (const e of ents) add(stem, e, safe ? "name" : "stem");
   }
+  // Site twins by name: "X of the <site>" beside a general X that WHO's soft
+  // tissue book holds (Schwannoma of the thorax, Solitary fibrous tumour of the
+  // lower genital tract) is the same tumour told again by an organ's book. Only
+  // then: "Oncocytoma of the kidney" and "Intraductal carcinoma of the
+  // prostate" share a name with a salivary tumour, and are other diseases.
+  const general = new Map<string, EntityRow[]>();
+  for (const e of entities)
+    if (organsOf(e).includes("Soft Tissue and Bone"))
+      general.set(matchNorm(e.name), [...(general.get(matchNorm(e.name)) ?? []), e]);
+  const twinOf = new Map<string, Set<string>>();
+  for (const e of entities) {
+    const ids = new Set(e.siteOf ?? []);
+    const m = matchNorm(e.name).match(/^(.+?) of (?:the )?[a-z0-9 ]+$/);
+    for (const g of (m && general.get(m[1])) || []) if (g.id !== e.id) ids.add(g.id);
+    if (ids.size) twinOf.set(e.id, ids);
+  }
   const hom = homonyms ? new Set(homonyms.map(matchNorm).filter(Boolean)) : null;
-  return { terms, maxWords, homonyms: hom };
+  return { terms, maxWords, homonyms: hom, twinOf };
 }
 
 /** At most this many namesakes are profiled separately for one unqualified mention. */
@@ -354,7 +380,8 @@ function resolve(
   term: string,
   t: Term,
   context: Set<string>,
-  homonyms: Set<string> | null
+  homonyms: Set<string> | null,
+  twinOf: Map<string, Set<string>> = new Map()
 ): EntityRow[][] {
   if (!homonyms) {
     const legacy = resolveByOrgan(term, t, context);
@@ -371,7 +398,7 @@ function resolve(
     // A stem is still named for the term, so it ranks above an alias.
     const here = context.size ? t.candidates.filter(inContext) : [];
     const order: Record<How, number> = { name: 0, stem: 1, alias: 2, abbreviation: 3 };
-    return [...(here.length ? here : t.candidates)]
+    return homonymCandidates(term, here.length ? here : t.candidates, twinOf)
       .sort((x, y) => order[x.how] - order[y.how])
       .slice(0, MAX_NAMESAKES)
       .map((c) => [c.entity]);
@@ -379,6 +406,38 @@ function resolve(
   const stems = context.size ? t.candidates.filter((c) => c.how === "stem" && inContext(c)) : [];
   const one = [...direct, ...stems].map((c) => c.entity);
   return one.length ? [one] : [];
+}
+
+/**
+ * A homonym's candidates less the ones that are not really other diseases:
+ *
+ * - a site twin whose general entity is also a candidate ("MPNST" names the
+ *   tumour and, in the thoracic book, its thorax chapter): the general one
+ *   answers. The organ is read first (resolve), so a thoracic question still
+ *   reaches the twin;
+ * - an entity reached through an alias that is MORE than its own name, when
+ *   the term is another entity's own name: "superficial myofibroblastoma" is
+ *   Superficial myofibroblastoma, not Myofibroblastoma by its alias.
+ *
+ * Genuinely different diseases (salivary and renal oncocytoma, Adrenal
+ * cortical adenoma's "oncocytoma") are all kept.
+ */
+function homonymCandidates(
+  term: string,
+  candidates: Candidate[],
+  twinOf: Map<string, Set<string>>
+): Candidate[] {
+  const ids = new Set(candidates.map((c) => c.entity.id));
+  const owned = candidates.some((c) => c.how === "name");
+  return candidates.filter((c) => {
+    if ([...(twinOf.get(c.entity.id) ?? [])].some((g) => g !== c.entity.id && ids.has(g)))
+      return false;
+    if (owned && (c.how === "alias" || c.how === "abbreviation")) {
+      const own = matchNorm(c.entity.name);
+      if (own !== term && ` ${term} `.includes(` ${own} `)) return false;
+    }
+    return true;
+  });
 }
 
 /**
@@ -427,7 +486,7 @@ function scan(index: EntityIndex, text: string, context: Set<string>): FoundEnti
         const names = new Set(t.candidates.map((c) => matchNorm(c.entity.name).split(" ")[0]));
         if (names.size > 1) continue;
       }
-      const groups = resolve(phrase, t, context, index.homonyms);
+      const groups = resolve(phrase, t, context, index.homonyms, index.twinOf);
       if (!groups.length) continue;
       const namesakeOf = groups.length > 1 ? phrase : undefined;
       for (let k = i; k < i + n; k++) taken[k] = true;
@@ -600,6 +659,92 @@ export function entityProfileText(
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/**
+ * One sentence of a WHO chapter, as a has_feature or differs_from statement
+ * points at it (the statement's byte span in the chapter's passage).
+ */
+export interface WhoSentence {
+  kind: string;
+  /** The chapter (sources.id) the sentence is from. */
+  chapterId: string;
+  /** The passage heading it sits under ("Histopathology", "Figure", …). */
+  heading: string | null;
+  text: string;
+  /** It contrasts this diagnosis with another the question compares it to. */
+  namesOther: boolean;
+}
+
+/** Sections that tell one diagnosis from another, best first; unlisted ones last. */
+const WHO_SECTION_RANK: Array<[RegExp, number]> = [
+  [/differential/i, 60],
+  [/histopath|microscop/i, 50],
+  [/diagnostic criteria/i, 40],
+  [/^definition/i, 35],
+  [/macroscop/i, 30],
+  [/cytolog/i, 25],
+  [/clinical features|imaging/i, 15],
+  [/figure/i, 8],
+];
+/** Sentences about who gets it, where, or the outcome: no help telling two lesions apart. */
+const WHO_OFF_TOPIC = /epidemiolog|localization|etiolog|aetiolog|prognos|staging|icd/i;
+const WHO_SENTENCE_CHARS = 300;
+
+function whoSentenceScore(s: WhoSentence): number {
+  if (s.heading && WHO_OFF_TOPIC.test(s.heading)) return -1;
+  const section = WHO_SECTION_RANK.find(([re]) => re.test(s.heading ?? ""))?.[1] ?? 5;
+  return (s.namesOther ? 100 : 0) + (s.kind === "differs_from" ? 20 : 0) + section;
+}
+
+/**
+ * A diagnosis's own WHO chapter, quoted: the sentences its has_feature and
+ * differs_from statements point at, from the one chapter that says most
+ * about telling it apart, best first, within `maxChars`. Sent to the answer
+ * model as a WHO source in its own right: the facts behind those statements
+ * are not shown (unverified, generic objects such as "Cystic change"), but
+ * the sentences are WHO's own words, cited to the chapter. A telangiectatic
+ * osteosarcoma vs aneurysmal bone cyst table said "not stated" for morphology
+ * and missed the malignant cells in the septa, which WHO states.
+ * Null when no sentence is fit to send. Pure.
+ */
+export function whoExcerpt(
+  name: string,
+  sentences: WhoSentence[],
+  maxChars: number
+): { chapterId: string; text: string } | null {
+  const ranked = sentences
+    .map((s) => ({
+      ...s,
+      text: s.text
+        // WHO's inline references ({14512511; 22540307}) and anchors cost tokens, say nothing.
+        .replace(/\s*\{[\d;,\s]+\}/g, "")
+        .replace(/#\d+(?=[A-Z])/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+      score: whoSentenceScore(s),
+    }))
+    .filter((s) => s.score >= 0 && s.text.length >= 20 && s.text.length <= WHO_SENTENCE_CHARS)
+    .sort((a, b) => b.score - a.score);
+  if (!ranked.length) return null;
+  // One chapter per excerpt, so the citation is the chapter every sentence is from:
+  // the one whose best few sentences score highest.
+  const byChapter = new Map<string, typeof ranked>();
+  for (const s of ranked) byChapter.set(s.chapterId, [...(byChapter.get(s.chapterId) ?? []), s]);
+  const worth = (ss: typeof ranked) =>
+    [...new Set(ss.map((s) => s.text))]
+      .slice(0, 4)
+      .reduce((n, t) => n + ss.find((s) => s.text === t)!.score, 0);
+  const [chapterId, mine] = [...byChapter].sort((a, b) => worth(b[1]) - worth(a[1]))[0];
+  const intro = `Sentences quoted from the WHO chapter on ${name}:`;
+  const kept: string[] = [];
+  let size = intro.length;
+  for (const t of new Set(mine.map((s) => s.text))) {
+    if (size + t.length + 3 > maxChars) continue;
+    kept.push(`"${t}"`);
+    size += t.length + 3;
+  }
+  return kept.length ? { chapterId, text: `${intro} ${kept.join(" ")}` } : null;
 }
 
 export interface NamesakeChoice {

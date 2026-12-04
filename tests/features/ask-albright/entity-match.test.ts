@@ -6,6 +6,8 @@ import {
   namesakeChoices,
   namesakeReply,
   matchNorm,
+  type WhoSentence,
+  whoExcerpt,
 } from "@/features/user/ask-albright/lib/entity-match";
 
 const E = (id: string, name: string) => ({ id, slug: id, name });
@@ -209,6 +211,77 @@ describe("namesakes from the knowledge base's homonym register", () => {
   });
 });
 
+describe("site twins and exact names are not namesakes", () => {
+  const e = (id: string, name: string, organs: string[], siteOf?: string[]) => ({
+    id,
+    slug: id,
+    name,
+    organs,
+    ...(siteOf && { siteOf }),
+  });
+  const idx = buildEntityIndex(
+    [
+      e("mpnst", "Malignant peripheral nerve sheath tumour", ["Skin", "Soft Tissue and Bone"]),
+      // linked by is_a, facet site ("Pathology Bites groupings")
+      e(
+        "mpnst-th",
+        "Malignant peripheral nerve sheath tumour of the thorax",
+        ["Thoracic"],
+        ["mpnst"]
+      ),
+      e("ss", "Synovial sarcoma", ["Soft Tissue and Bone"]),
+      // no link: a twin by name only, its general tumour in the soft tissue book
+      e("schw", "Schwannoma", ["Soft Tissue and Bone", "Central Nervous System"]),
+      e("schw-th", "Schwannoma of the thorax", ["Thoracic"]),
+      e("sm", "Superficial myofibroblastoma", ["Female Genital"]),
+      e("mfb", "Myofibroblastoma", ["Breast", "Soft Tissue and Bone"]),
+      e("onc-sal", "Oncocytoma", ["Head and Neck"]),
+      e("onc-kid", "Oncocytoma of the kidney", ["Urinary and Male Genital"]),
+      e("idc-sg", "Intraductal carcinoma", ["Head and Neck", "Eye and Orbit"]),
+      e("idc-pr", "Intraductal carcinoma of the prostate", ["Urinary and Male Genital"]),
+    ],
+    [
+      { entity_id: "mpnst", term: "MPNST", kind: "abbreviation" },
+      { entity_id: "mpnst-th", term: "MPNST", kind: "abbreviation" },
+      { entity_id: "schw-th", term: "Schwannoma", kind: "alias" },
+      { entity_id: "mfb", term: "superficial myofibroblastoma", kind: "alias" },
+      { entity_id: "idc-pr", term: "intraductal carcinoma", kind: "alias" },
+    ],
+    ["MPNST", "Schwannoma", "Superficial myofibroblastoma", "Oncocytoma", "Intraductal carcinoma"]
+  );
+  const ids = (q: string) => findEntities(idx, q).map((f) => f.entities.map((x) => x.id).sort());
+
+  it("reads a shared name of a tumour and its site chapter as the general tumour", () => {
+    const q = "What IHC panel helps distinguish synovial sarcoma from MPNST?";
+    expect(namesakeChoices(idx, q)).toBeNull();
+    expect(ids(q)).toEqual([["ss"], ["mpnst"]]);
+    expect(namesakeChoices(idx, "Schwannoma S100 staining pattern")).toBeNull();
+    expect(ids("Schwannoma S100 staining pattern")).toEqual([["schw"]]);
+  });
+
+  it("still reaches the site chapter when the question names its organ", () => {
+    expect(ids("Is H3K27me3 lost in thoracic MPNST?")).toEqual([["mpnst-th"]]);
+  });
+
+  it("lets the question's exact name beat a shorter namesake's alias", () => {
+    const q =
+      "What is the immunoprofile of superficial myofibroblastoma of the lower genital tract?";
+    expect(namesakeChoices(idx, q)).toBeNull();
+    expect(ids(q)).toEqual([["sm"]]);
+    expect(ids("Is desmin positive in superficial myofibroblastoma?")).toEqual([["sm"]]);
+  });
+
+  it("keeps asking for different diseases that share a name", () => {
+    expect(namesakeChoices(idx, "What is the immunoprofile of oncocytoma?")?.choices).toHaveLength(
+      2
+    );
+    // spans two organ books, but not the soft tissue one: not a general tumour
+    expect(namesakeChoices(idx, "Is p63 retained in intraductal carcinoma?")?.choices).toHaveLength(
+      2
+    );
+  });
+});
+
 describe("entityProfileText", () => {
   const row = (
     name: string,
@@ -301,5 +374,82 @@ describe("entityProfileText", () => {
     expect(entityProfileText("X", [row("CD117", "protein", "positive")])).not.toContain(
       "also names"
     );
+  });
+});
+
+describe("whoExcerpt", () => {
+  const s = (
+    text: string,
+    heading: string | null,
+    { kind = "has_feature", chapterId = "os-6", namesOther = false } = {}
+  ): WhoSentence => ({ kind, chapterId, heading, text, namesOther });
+
+  it("quotes the sentence that tells the compared lesions apart first, refs stripped", () => {
+    const ex = whoExcerpt(
+      "telangiectatic osteosarcoma",
+      [
+        s(
+          "The incidence of the telangiectatic subtype peaks in the second decade.",
+          "Epidemiology"
+        ),
+        s(
+          "Osteoid formation is usually focal and confluent and may be absent in biopsies.",
+          "Histopathology"
+        ),
+        s(
+          "Telangiectatic osteosarcoma is composed of blood-filled cystic spaces, simulating an aneurysmal bone cyst; however, the septa are populated by pleomorphic cells {34742481}.",
+          "Histopathology",
+          { namesOther: true }
+        ),
+        s(
+          "Telangiectatic osteosarcoma shows a haemorrhagic multicystic lesion.",
+          "Macroscopic appearance"
+        ),
+      ],
+      900
+    )!;
+    expect(ex.chapterId).toBe("os-6");
+    expect(ex.text).toMatch(
+      /^Sentences quoted from the WHO chapter on telangiectatic osteosarcoma: "Telangiectatic osteosarcoma is composed .* pleomorphic cells\." "Osteoid/
+    );
+    expect(ex.text).not.toContain("{");
+    expect(ex.text).not.toContain("incidence"); // epidemiology tells nothing apart
+  });
+
+  it("keeps to one chapter, so the citation covers every sentence", () => {
+    const ex = whoExcerpt(
+      "Aneurysmal bone cyst",
+      [
+        s("ABC contains blood-filled cystic spaces separated by fibrous septa.", "Histopathology", {
+          chapterId: "abc-5",
+        }),
+        s(
+          "Telangiectatic osteosarcoma may mimic ABC, but malignant cells within fibrous septa are seen.",
+          "Histopathology",
+          { chapterId: "abc-ped", kind: "differs_from", namesOther: true }
+        ),
+        s("Mitoses can be numerous; however, atypical mitoses are absent.", "Histopathology", {
+          chapterId: "abc-ped",
+        }),
+      ],
+      900
+    )!;
+    expect(ex.chapterId).toBe("abc-ped");
+    expect(ex.text).not.toContain("ABC contains");
+    expect(ex.text).toContain("atypical mitoses are absent");
+  });
+
+  it("stays within its length and says null when nothing fits", () => {
+    const long = Array.from({ length: 12 }, (_, i) =>
+      s(
+        `Sentence number ${i} about the septa and the cells that line the cystic spaces here.`,
+        "Histopathology"
+      )
+    );
+    expect(whoExcerpt("X", long, 400)!.text.length).toBeLessThanOrEqual(400);
+    expect(
+      whoExcerpt("X", [s("Peaks in the second decade of life.", "Epidemiology")], 900)
+    ).toBeNull();
+    expect(whoExcerpt("X", [], 900)).toBeNull();
   });
 });

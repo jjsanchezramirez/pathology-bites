@@ -253,12 +253,16 @@ describe("POST /api/user/ask-albright", () => {
   });
 
   it("lists only the sources the answer cites, or all of them when it cites none", async () => {
-    mockAi({ format: "table" }, "CK7 is diffuse in chromophobe [2].");
+    mockAi({ format: "table" }, "CK7 is diffuse in chromophobe [2]. CD117 is positive [9].");
     const { POST } = await loadRoute();
     const body = await getResponseJson(
       await POST(ask("Compare CK7 in chromophobe RCC and oncocytoma"))
     );
-    expect(body.citations.map((c: { n: number }) => c.n)).toEqual([2]);
+    // The second passage, listed as 1 and cited as [1]; [9] had no source and is dropped.
+    expect(body.citations.map((c: { n: number; href: string }) => [c.n, c.href])).toEqual([
+      [1, "https://po/chromo"],
+    ]);
+    expect(body.answer).toBe("CK7 is diffuse in chromophobe [1]. CD117 is positive.");
 
     mockAi({ format: "table" }, "The sources do not cover this.");
     const none = await getResponseJson(
@@ -642,7 +646,8 @@ describe("POST /api/user/ask-albright", () => {
     );
     const { POST } = await loadRoute();
     const body = await getResponseJson(await POST(ask("What stains for chromophobe?")));
-    expect(body.answer).toBe("CK7 is diffuse in chromophobe [2].");
+    // Only source 2 is cited: it is listed as 1, and the answer says so.
+    expect(body.answer).toBe("CK7 is diffuse in chromophobe [1].");
     expect(body.followUps).toEqual(["What about S100A1?", "Is Hale iron still used?"]);
   });
 
@@ -697,7 +702,7 @@ describe("POST /api/user/ask-albright", () => {
     expect((evs[0].citations as unknown[]).length).toBe(3);
     expect(evs[2]).toMatchObject({
       historyId: "hist-1",
-      answer: "CK7 is diffuse in chromophobe [2].",
+      answer: "CK7 is diffuse in chromophobe [1].",
       followUps: ["What about CD117?", "And S100A1?"],
     });
     expect(evs[2].costUsd as number).toBeGreaterThan(0);
@@ -829,13 +834,44 @@ describe("POST /api/user/ask-albright", () => {
     const body = await getResponseJson(
       await POST(ask("Compare CK7 in chromophobe RCC and oncocytoma"))
     );
-    expect(entityProfiles).toHaveBeenCalledWith(expect.stringContaining("oncocytoma"), 2);
+    expect(entityProfiles).toHaveBeenCalledWith(expect.stringContaining("oncocytoma"), 2, {
+      whoChapters: false,
+    });
     expect(body.citations.at(-1)).toMatchObject({
       n: 4,
       sourceLabel: "Pathology Bites",
       title: "Oncocytoma — knowledge base",
     });
     expect(answerCall()![3]).toContain("[4] Oncocytoma — knowledge base: Positive: CD117.");
+  });
+
+  it("cites a diagnosis's quoted WHO chapter as WHO, and asks for chapters only to compare", async () => {
+    vi.mocked(entityProfiles).mockResolvedValue([
+      {
+        title: "Osteosarcoma, WHO Soft Tissue and Bone Tumours (6th ed.)",
+        href: "https://who/os",
+        text: 'Sentences quoted from the WHO chapter on telangiectatic osteosarcoma: "The septa are populated by pleomorphic cells."',
+        sourceLabel: "WHO Classification",
+      },
+    ]);
+    mockAi(
+      { ...PLAN, format: "table", items: ["aneurysmal bone cyst", "telangiectatic osteosarcoma"] },
+      "Pleomorphic cells line the septa [4]."
+    );
+    const { POST } = await loadRoute();
+    const body = await getResponseJson(
+      await POST(ask("How do I tell aneurysmal bone cyst from telangiectatic osteosarcoma?"))
+    );
+    expect(entityProfiles).toHaveBeenCalledWith(expect.any(String), 2, { whoChapters: true });
+    expect(body.citations).toEqual([
+      {
+        n: 1,
+        title: "Osteosarcoma, WHO Soft Tissue and Bone Tumours (6th ed.)",
+        href: "https://who/os",
+        sourceLabel: "WHO Classification",
+      },
+    ]);
+    expect(body.answer).toBe("Pleomorphic cells line the septa [1].");
   });
 
   it("asks the hedge planner when the first one stalls, and uses its plan", async () => {
