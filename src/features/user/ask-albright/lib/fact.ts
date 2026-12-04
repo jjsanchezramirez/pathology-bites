@@ -23,7 +23,7 @@ export function isFactRequest(question: string): boolean {
   return q.length <= 60 && FACT_REQUEST.test(q);
 }
 
-/** A picked tumour name as stored in marker_key_tumours, without its "(87%)" / "(variable)" tail. */
+/** A picked tumour name as the old marker_key_tumours stored it, without its "(87%)" / "(variable)" tail. */
 export function pickedName(raw: string): string {
   return raw.replace(/\s*\((?:\d+(?:\.\d+)?%|variable|loss)\)\s*$/i, "").trim();
 }
@@ -52,6 +52,8 @@ export function quoteStandsAlone(quote: string): boolean {
     q.length <= 240 &&
     // Leans on the sentence before it: "CD38 … are also positive", "They may…".
     !/\balso\b/i.test(q) &&
+    // A diagnostic-criteria line ("Essential: …") is a list, not a sentence.
+    !/^(?:Essential|Desirable)\s*:/i.test(q) &&
     !/^(?:They|It|These|This|Both|Such|Its|Their|In addition|Additionally|However)\b/.test(q)
   );
 }

@@ -36,10 +36,45 @@ let reverseIndex: Map<string, Set<number>> | null = null;
 // Used for ranking ambiguous WHO abbreviations
 let diagnosisFrequencies: Map<string, number> | null = null;
 
-// Abbreviation → full term(s), for query expansion. Tier 1 is built by
-// buildSearchIndex from the dataset's own diagnosis parentheticals
-// ("Angiomyolipoma (AML)"). Tier 2 (WHO scrape) merges in via a future setter.
+// Abbreviation → full term(s), for query expansion. Filled by
+// setAbbreviationExpansions() from the knowledge base's abbreviation list (the
+// app's single list, published to R2 data/abbreviations/ — the loader lives in
+// src/shared/config/abbreviations.ts so this module stays network-free). It used
+// to be scraped at runtime from the corpus's own diagnosis parentheticals
+// ("Angiomyolipoma (AML)"); those were folded into the knowledge base list.
 let expansionMap: Map<string, Set<string>> | null = null;
+
+// A canonical term is short; long qualified names ("... with PML::RARA fusion")
+// make noisy expansion variants that crowd the real diagnosis.
+const MAX_EXPANSION_TERM_LENGTH = 60;
+
+/** One knowledge-base concept and its abbreviations (subset of the R2 artifact entry). */
+export interface AbbreviationEntry {
+  name: string;
+  abbr: string[];
+}
+
+/**
+ * Install the abbreviation → full-term map used by query expansion. Independent
+ * of buildSearchIndex (either may run first); calling it again replaces the map.
+ * Only single-token abbreviations can match a query token, so "B-ALL" or
+ * "DLBCL-NOS" are skipped.
+ */
+export function setAbbreviationExpansions(entries: AbbreviationEntry[]): void {
+  const map = new Map<string, Set<string>>();
+  for (const e of entries) {
+    if (!e?.name || e.name.length > MAX_EXPANSION_TERM_LENGTH) continue;
+    for (const a of e.abbr ?? []) {
+      const tokens = tokenize(a);
+      if (tokens.length !== 1 || tokens[0].length < 2) continue;
+      const key = tokens[0];
+      if (key === e.name.toLowerCase()) continue;
+      if (!map.has(key)) map.set(key, new Set());
+      map.get(key)!.add(e.name);
+    }
+  }
+  expansionMap = map;
+}
 
 // Simple helper functions for tokenization
 // CRITICAL: Normalize punctuation (hyphens, slashes) BEFORE tokenization
@@ -173,34 +208,8 @@ export function buildSearchIndex(processedSlides: VirtualSlide[]): void {
     }
   }
 
-  // Tier 1: build the abbreviation expansion map from the dataset's own
-  // diagnosis parentheticals — "Angiomyolipoma (AML)" → aml → "Angiomyolipoma".
-  // A query that is an abbreviation is expanded to the full term by expandQuery.
-  expansionMap = new Map();
-  const abbrRe = /\(([A-Za-z][A-Za-z0-9'-]{2,11})\)/;
-  for (const slide of processedSlides) {
-    const d = (slide.diagnosis || "").replace(/<[^>]+>/g, "").trim();
-    if (!d) continue;
-    const m = d.match(abbrRe);
-    if (!m || m.index === undefined || !/[A-Z]/.test(m[1])) continue;
-    const before = d.slice(0, m.index).trim();
-    if (before.length < 2 || before.length > 50) continue; // abbr must follow a term name
-    const base = d
-      .replace(/\s*\([^)]*\)/g, "")
-      .replace(/\s+/g, " ")
-      .trim();
-    // reject malformed bases, and over-long ones (a canonical term is short;
-    // long qualified phrases like "Metastatic … to the thyroid" make noisy
-    // expansions that demote the real diagnosis)
-    if (!/^[A-Za-z][A-Za-z0-9 ,'/.-]{2,39}$/.test(base)) continue;
-    const key = m[1].toLowerCase();
-    if (key === base.toLowerCase()) continue;
-    if (!expansionMap.has(key)) expansionMap.set(key, new Set());
-    expansionMap.get(key)!.add(base);
-  }
-
   log.debug(
-    `[VirtualSlides] 💾 Cached ${processedSlides.length} slides + reverse index (${reverseIndex.size} keys) + ${expansionMap.size} abbreviations in memory`
+    `[VirtualSlides] 💾 Cached ${processedSlides.length} slides + reverse index (${reverseIndex.size} keys) in memory`
   );
 }
 

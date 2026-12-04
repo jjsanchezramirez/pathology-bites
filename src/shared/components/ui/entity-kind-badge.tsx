@@ -2,15 +2,17 @@ import { Badge } from "@/shared/components/ui/badge";
 import { cn } from "@/shared/utils";
 
 /**
- * What a WHO entity IS — as distinct from the role it plays in any one volume.
+ * What a knowledge-base subject IS — as distinct from the role it plays in any
+ * one volume.
  *
- * `entities.kind` and `entity_placements.rank` are allowed to disagree, and
- * usually should: gastrointestinal stromal tumour is a real tumour that also
- * heads a group in the Paediatric volume. This badge shows the former.
+ * The rebuilt knowledge base has three subject kinds (`concepts.kind`):
+ * diagnosis, category and syndrome. `neoplasm` / `non_neoplastic` are the old
+ * knowledge base's kinds, kept so a stored value still renders.
  */
-export type EntityKind = "neoplasm" | "category" | "syndrome" | "non_neoplastic";
+export type EntityKind = "diagnosis" | "neoplasm" | "category" | "syndrome" | "non_neoplastic";
 
 const STYLE: Record<EntityKind, { label: string; className: string }> = {
+  diagnosis: { label: "Diagnosis", className: "border-slate-300 bg-slate-50 text-slate-700" },
   neoplasm: { label: "Neoplasm", className: "border-slate-300 bg-slate-50 text-slate-700" },
   syndrome: { label: "Syndrome", className: "border-violet-300 bg-violet-50 text-violet-700" },
   non_neoplastic: {
@@ -27,7 +29,7 @@ export function EntityKindBadge({
   kind: string | null | undefined;
   className?: string;
 }) {
-  const s = STYLE[(kind ?? "neoplasm") as EntityKind] ?? STYLE.neoplasm;
+  const s = STYLE[(kind ?? "diagnosis") as EntityKind] ?? STYLE.diagnosis;
   return (
     <Badge variant="outline" className={cn(s.className, className)}>
       {s.label}

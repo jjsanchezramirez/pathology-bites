@@ -13,6 +13,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import {
   buildSearchIndex,
   rankSlidesWithExpansion,
+  setAbbreviationExpansions,
 } from "@/shared/utils/domain/virtual-slide-search";
 import type { VirtualSlide } from "@/shared/types/virtual-slides";
 
@@ -91,9 +92,9 @@ const FIXTURE: VirtualSlide[] = [
   ...repeat(2, () => mk("Neuroblastoma", "Pediatric", "Adrenal")),
   ...repeat(2, () => mk("Osteosarcoma", "Bone and Soft Tissue", "Bone")),
   mk("Wilms tumor", "Pediatric", "Kidney"),
-  // Abbreviation expansion (Tier 1): the "(AML)" diagnosis teaches the dataset
-  // aml -> Angiomyolipoma; the plain "Angiomyolipoma" has no "aml" token, so
-  // it is reachable ONLY via query expansion.
+  // Abbreviation expansion: the knowledge-base list (setAbbreviationExpansions
+  // below) maps aml -> Angiomyolipoma; the plain "Angiomyolipoma" has no "aml"
+  // token, so it is reachable ONLY via query expansion.
   mk("Angiomyolipoma (AML)", "Genitourinary", "Kidney"),
   mk("Angiomyolipoma", "Genitourinary", "Kidney"),
 ];
@@ -109,7 +110,15 @@ async function topDiagnoses(query: string, n = 20) {
 
 // =============================================================================
 describe("virtual-slide-search", () => {
-  beforeAll(() => buildSearchIndex(FIXTURE));
+  beforeAll(() => {
+    buildSearchIndex(FIXTURE);
+    // Stand-in for the knowledge-base abbreviation artifact (loaded at runtime
+    // by src/shared/config/abbreviations.ts). Multi-token "B-ALL" is ignored.
+    setAbbreviationExpansions([
+      { name: "Angiomyolipoma", abbr: ["AML"] },
+      { name: "B-lymphoblastic leukaemia", abbr: ["B-ALL"] },
+    ]);
+  });
 
   describe("baseline behavior", () => {
     it("an exact single-word diagnosis ranks first", async () => {
@@ -187,13 +196,21 @@ describe("virtual-slide-search", () => {
     });
   });
 
-  describe("abbreviation expansion (Tier 1)", () => {
+  describe("abbreviation expansion (knowledge-base list)", () => {
     it("an abbreviation query expands to the full term and finds un-tagged slides", async () => {
-      // "Angiomyolipoma (AML)" teaches the index aml -> Angiomyolipoma. The
-      // plain "Angiomyolipoma" slide carries no "aml" token — only query
+      // The plain "Angiomyolipoma" slide carries no "aml" token — only query
       // expansion can reach it. `toContain("angiomyolipoma")` matches the
       // plain diagnosis exactly, not "angiomyolipoma (aml)".
       expect(await topDiagnoses("aml")).toContain("angiomyolipoma");
+    });
+
+    it("diagnosis parentheticals no longer teach expansions by themselves", async () => {
+      setAbbreviationExpansions([]);
+      try {
+        expect(await topDiagnoses("aml")).not.toContain("angiomyolipoma");
+      } finally {
+        setAbbreviationExpansions([{ name: "Angiomyolipoma", abbr: ["AML"] }]);
+      }
     });
   });
 });

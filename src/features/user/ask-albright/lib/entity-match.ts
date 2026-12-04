@@ -11,7 +11,7 @@ export interface EntityRow {
   id: string;
   slug: string;
   name: string;
-  /** WHO organ systems the entity is placed in (entity_placements.organ_system). */
+  /** WHO organ systems the entity is placed in (its is_a rows sourced to a WHO book). */
   organs?: string[];
 }
 
@@ -55,8 +55,8 @@ export interface EntityIndex {
   maxWords: number;
   /**
    * Terms the knowledge base records as naming different diseases
-   * (entity_homonyms), matchNorm'd. Null until that table exists: the matcher
-   * then falls back to the organ-system proxy (`resolveByOrgan`).
+   * (names.shared_name), matchNorm'd. Null when they could not be read: the
+   * matcher then falls back to the organ-system proxy (`resolveByOrgan`).
    */
   homonyms: Set<string> | null;
 }
@@ -343,7 +343,7 @@ const MAX_NAMESAKES = 3;
  * group is one disease (its rows are pooled into one profile). Empty when the
  * term stands for nothing here.
  *
- * The knowledge base says which shared names are namesakes (entity_homonyms:
+ * The knowledge base says which shared names are namesakes (names.shared_name:
  * Oncocytoma is a salivary tumour and, of the kidney, a renal one). Same-
  * disease rows are merged in the knowledge base and junk aliases deleted, so a
  * term that is NOT a homonym is one disease and pools — including a stem when
@@ -382,7 +382,7 @@ function resolve(
 }
 
 /**
- * The organ-system proxy, used only until entity_homonyms exists (PR #69).
+ * The organ-system proxy, used only when no homonym list is available.
  * When the candidates span organ systems and the question names one — in words
  * ("renal") or through another diagnosis it names (chromophobe RCC) — only
  * that organ's entities are kept. Without such a pointer, stems are dropped and
@@ -483,6 +483,14 @@ export function findEntities(index: EntityIndex, rawText: string): FoundEntity[]
   return fromMentions.size > context.size ? scan(index, text, fromMentions) : first;
 }
 
+/**
+ * An alteration name that already says what kind of change it is ("SS18::SSX1
+ * fusion", "MYO15A alteration", "Karyotype: t(X;18)"); others get their kind
+ * appended ("KRAS" → "KRAS mutation").
+ */
+const MOLECULAR_WORD =
+  /\b(mutation|fusion|amplification|deletion|rearrangement|methylation|alteration|codeletion|gain|loss|karyotype)\b/i;
+
 const MAX = {
   positive: 14,
   negative: 8,
@@ -554,12 +562,10 @@ export function entityProfileText(
       // "absence of BRAF p.V600E" in adamantinomatous craniopharyngioma: without
       // this line the model copied V600E across from the papillary column.
       group = "molecularAbsent";
-      label = /\b(mutation|fusion|amplification|deletion|rearrangement|methylation)\b/i.test(r.name)
-        ? r.name
-        : `${r.name} ${r.kind.replace(/_/g, " ")}`;
+      label = MOLECULAR_WORD.test(r.name) ? r.name : `${r.name} ${r.kind.replace(/_/g, " ")}`;
     } else if (r.call === "positive") {
       group = "molecular";
-      label = /\b(mutation|fusion|amplification|deletion|rearrangement|methylation)\b/i.test(r.name)
+      label = MOLECULAR_WORD.test(r.name)
         ? `${r.name}${pct}`
         : `${r.name} ${r.kind.replace(/_/g, " ")}${pct}`;
     }
@@ -578,7 +584,7 @@ export function entityProfileText(
     // The lists say WHERE a marker is reported, not how often or how strongly:
     // read as a verdict, "calretinin positive" in both mesothelioma subtypes
     // became "equally reliable in both".
-    `${name} in the Pathology Bites knowledge base (WHO-derived; lists where each marker has been reported, not how often or how strongly; for frequency and reliability use the other sources).`,
+    `${name} in the Pathology Bites knowledge base (from WHO and PathologyOutlines; lists where each marker has been reported, not how often or how strongly; for frequency and reliability use the other sources).`,
     namesakeOf
       ? `"${namesakeOf}" also names other, unrelated tumours in other organs; this profile is ${name} only. Answer each one separately, saying which organ it is, and never move a marker from one to another.`
       : "",
