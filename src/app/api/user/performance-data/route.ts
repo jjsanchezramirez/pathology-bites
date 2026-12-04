@@ -21,6 +21,7 @@ import {
   calculateTimeline,
   flattenSessionAttempts,
   getSubcategoryIds,
+  isInRankingPool,
   mapAchievementDefinitions,
   resolvePercentile,
   type CategoryBasic,
@@ -70,6 +71,12 @@ import { log } from "@/shared/utils/logging";
  *                           type: integer
  *                         totalUsers:
  *                           type: integer
+ *                         wsiAnswered:
+ *                           type: integer
+ *                           description: Lifetime answered whole-slide (WSI) questions
+ *                         isRanked:
+ *                           type: boolean
+ *                           description: In the percentile pool (>= 3 completed quizzes or >= 30 WSI answers)
  *                     subjects:
  *                       type: object
  *                       properties:
@@ -314,25 +321,55 @@ export async function GET(request: NextRequest) {
       (allCategories || []).map((cat: CategoryBasic) => [cat.id, cat.name])
     );
 
-    // Overall + average scores from the windowed sessions
     const completedSessions = sessions.filter((s) => s.status === "completed");
-    const { totalAttempts, correctAttempts, overallScore, avgScore } = calculateScoreSummary(
+
+    // Whole-slide (WSI) question answers count toward the overall score and the
+    // percentile. They live in wsi_question_events (USCAP study telemetry — read
+    // only here), which has no client access under RLS, hence the service-role
+    // client. Only generated, answered rows count; was_correct is the first
+    // answer and is never rewritten. Lifetime counts, not windowed.
+    const adminSupabase = createServiceRoleClient();
+    const wsiAnswered = () =>
+      adminSupabase
+        .from("wsi_question_events")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("outcome", "generated")
+        .not("answered_at", "is", null)
+        .not("was_correct", "is", null);
+    const [wsiAnsweredResult, wsiCorrectResult] = await Promise.all([
+      wsiAnswered(),
+      wsiAnswered().eq("was_correct", true),
+    ]);
+    if (wsiAnsweredResult.error || wsiCorrectResult.error) {
+      log.error("Error counting WSI answers:", wsiAnsweredResult.error ?? wsiCorrectResult.error);
+    }
+    const wsiCounts = {
+      answered: wsiAnsweredResult.count ?? 0,
+      correct: wsiCorrectResult.count ?? 0,
+    };
+
+    // Overall score: windowed quiz attempts + lifetime WSI answers
+    const { totalAttempts, correctAttempts, overallScore } = calculateScoreSummary(
       allAttempts,
-      completedSessions
+      wsiCounts
     );
 
     // Calculate percentile and peer ranking using optimized database function.
     // get_user_percentile is SECURITY DEFINER by necessity — it aggregates across
-    // all users' quiz_sessions, which RLS would otherwise scope to the caller alone.
-    // It is INTENTIONALLY not callable by the `authenticated` role (no /rest/v1/rpc/
-    // exposure to signed-in users); we invoke it here through a service-role client
-    // because the parameters are already trusted (userId from middleware JWT,
-    // avgScore computed server-side from the caller's own RLS-filtered sessions).
-    const adminSupabase = createServiceRoleClient();
-    const { data: percentileData } = await adminSupabase.rpc("get_user_percentile", {
-      p_user_id: userId,
-      p_avg_score: avgScore,
-    });
+    // all users' quiz_attempts and wsi_question_events, which RLS would otherwise
+    // scope to the caller alone (or, for WSI, hide entirely). It is INTENTIONALLY
+    // not callable by the `authenticated` role (no /rest/v1/rpc/ exposure to
+    // signed-in users); we invoke it here through a service-role client because
+    // the only parameter is the userId from the middleware JWT. It ranks users by
+    // lifetime accuracy over quiz + WSI questions (one question = one vote).
+    const { data: percentileData, error: percentileError } = await adminSupabase.rpc(
+      "get_user_percentile",
+      { p_user_id: userId }
+    );
+    if (percentileError) {
+      log.error("Error fetching percentile:", percentileError);
+    }
 
     // ?? semantics (0 is a legit percentile/rank) enforced inside resolvePercentile
     const { userPercentile, peerRank, totalUsers } = resolvePercentile(percentileData);
@@ -444,6 +481,8 @@ export async function GET(request: NextRequest) {
           userPercentile,
           peerRank,
           totalUsers,
+          wsiAnswered: wsiCounts.answered,
+          isRanked: isInRankingPool(lifetimeCompletedQuizzes, wsiCounts.answered),
         },
         subjects: {
           // Up to 12 items each — the dashboard cards grow to up to 3 inner columns

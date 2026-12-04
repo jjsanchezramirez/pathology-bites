@@ -7,7 +7,27 @@ export interface ScoreSummary {
   totalAttempts: number;
   correctAttempts: number;
   overallScore: number;
-  avgScore: number;
+}
+
+/** Lifetime whole-slide (WSI) question answers, from wsi_question_events. */
+export interface WsiAnswerCounts {
+  answered: number;
+  correct: number;
+}
+
+/**
+ * Who get_user_percentile ranks. MUST match the eligible_users CTE in
+ * docs/database/migrations/20261203120000_percentile_include_wsi.sql — the
+ * dashboard uses this to decide whether to show the percentile/rank or the
+ * "unlock" prompt (the RPC's placeholder row is indistinguishable from a real 50).
+ */
+export const RANKING_MIN_COMPLETED_QUIZZES = 3;
+export const RANKING_MIN_WSI_ANSWERS = 30;
+
+export function isInRankingPool(completedQuizzes: number, wsiAnswered: number): boolean {
+  return (
+    completedQuizzes >= RANKING_MIN_COMPLETED_QUIZZES || wsiAnswered >= RANKING_MIN_WSI_ANSWERS
+  );
 }
 
 /** Row shape returned by the get_user_percentile RPC. */
@@ -38,25 +58,20 @@ export function flattenSessionAttempts(sessions: SessionWithAttempts[]): Flatten
 }
 
 /**
- * Overall accuracy across all windowed attempts, plus the average score of
- * completed windowed sessions (the latter feeds the percentile RPC).
+ * Overall accuracy: quiz attempts from the windowed sessions plus every WSI
+ * answer the user has given, one question = one vote. WSI answers are a
+ * lifetime count (two cheap COUNTs), so they are not cut by the 100-session
+ * window that caps the quiz side.
  */
 export function calculateScoreSummary(
   allAttempts: FlattenedAttempt[],
-  completedSessions: SessionWithAttempts[]
+  wsi: WsiAnswerCounts = { answered: 0, correct: 0 }
 ): ScoreSummary {
-  const totalAttempts = allAttempts.length;
-  const correctAttempts = allAttempts.filter((a) => a.is_correct).length;
+  const totalAttempts = allAttempts.length + wsi.answered;
+  const correctAttempts = allAttempts.filter((a) => a.is_correct).length + wsi.correct;
   const overallScore = totalAttempts > 0 ? Math.round((correctAttempts / totalAttempts) * 100) : 0;
 
-  const avgScore =
-    completedSessions.length > 0
-      ? Math.round(
-          completedSessions.reduce((sum, s) => sum + (s.score || 0), 0) / completedSessions.length
-        )
-      : 0;
-
-  return { totalAttempts, correctAttempts, overallScore, avgScore };
+  return { totalAttempts, correctAttempts, overallScore };
 }
 
 /**

@@ -22,6 +22,7 @@ import {
 // Import the canonical VirtualSlide interface
 import { VirtualSlide } from "@/shared/types/virtual-slides";
 import { log } from "@/shared/utils/logging";
+import { useCacheHelpers } from "@/shared/hooks/use-cache-helpers";
 import {
   LOADING_MESSAGES,
   categoriesWithoutKinds,
@@ -67,6 +68,9 @@ export function WSIQuestionGenerator({
     pendingSlide,
     startPrefetch,
   } = useWSIQuestionGenerator();
+  // Provider-scoped invalidation (useSWRConfig().mutate under the hood) — the
+  // global `mutate` from "swr" would be a silent no-op against our cache.
+  const { invalidateUnifiedData } = useCacheHelpers();
 
   const [currentQuestion, setCurrentQuestion] = useState<GeneratedQuestion | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
@@ -406,7 +410,16 @@ export function WSIQuestionGenerator({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ event_id: eventId, was_correct: wasCorrect }),
-        }).catch(() => {});
+        })
+          // WSI answers count toward the dashboard's overall score, percentile
+          // and rank, so mark the cached dashboard data stale. A plain
+          // mutate("user-data") clears SWR's 30-min dedupe marker; no
+          // useUnifiedData hook is mounted on this page, so nothing is fetched
+          // now — the next dashboard mount refetches. (revalidate:false would
+          // leave the marker, and a dashboard visit inside 30 min would reuse
+          // the old request and SWR would then discard its result.)
+          .then((res) => (res.ok ? invalidateUnifiedData() : undefined))
+          .catch(() => {});
       }
     }
   };
