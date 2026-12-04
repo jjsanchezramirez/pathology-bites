@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateScoreSummary, resolvePercentile } from "./build-summary";
+import { calculateScoreSummary, isInRankingPool, resolvePercentile } from "./build-summary";
 import type { FlattenedAttempt } from "./types";
 
 function attempt(is_correct: boolean): FlattenedAttempt {
@@ -45,5 +45,13 @@ describe("resolvePercentile", () => {
       peerRank: 108,
       totalUsers: 108,
     });
+  });
+});
+
+describe("isInRankingPool (mirrors get_user_percentile's eligible_users)", () => {
+  it("ranks after 3 completed quizzes or 30 WSI answers", () => {
+    expect(isInRankingPool(2, 29)).toBe(false);
+    expect(isInRankingPool(3, 0)).toBe(true);
+    expect(isInRankingPool(0, 30)).toBe(true);
   });
 });

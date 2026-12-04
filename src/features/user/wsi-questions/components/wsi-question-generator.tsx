@@ -412,10 +412,13 @@ export function WSIQuestionGenerator({
           body: JSON.stringify({ event_id: eventId, was_correct: wasCorrect }),
         })
           // WSI answers count toward the dashboard's overall score, percentile
-          // and rank. Drop the cached dashboard data (no refetch — a full
-          // performance-data call per answer would be wasteful) so the next
-          // dashboard visit loads fresh numbers.
-          .then((res) => (res.ok ? invalidateUnifiedData(false) : undefined))
+          // and rank, so mark the cached dashboard data stale. A plain
+          // mutate("user-data") clears SWR's 30-min dedupe marker; no
+          // useUnifiedData hook is mounted on this page, so nothing is fetched
+          // now — the next dashboard mount refetches. (revalidate:false would
+          // leave the marker, and a dashboard visit inside 30 min would reuse
+          // the old request and SWR would then discard its result.)
+          .then((res) => (res.ok ? invalidateUnifiedData() : undefined))
           .catch(() => {});
       }
     }

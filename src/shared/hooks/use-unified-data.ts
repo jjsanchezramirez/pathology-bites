@@ -12,6 +12,9 @@ interface UnifiedData {
     userPercentile: number;
     peerRank: number;
     totalUsers: number;
+    // Absent in payloads cached before these fields existed — read with ??.
+    wsiAnswered?: number;
+    isRanked?: boolean;
   };
   subjects: {
     needsImprovement: Array<{ name: string; score: number; attempts: number }>;

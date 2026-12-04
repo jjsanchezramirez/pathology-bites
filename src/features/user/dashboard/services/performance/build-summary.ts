@@ -15,6 +15,21 @@ export interface WsiAnswerCounts {
   correct: number;
 }
 
+/**
+ * Who get_user_percentile ranks. MUST match the eligible_users CTE in
+ * docs/database/migrations/20261203120000_percentile_include_wsi.sql — the
+ * dashboard uses this to decide whether to show the percentile/rank or the
+ * "unlock" prompt (the RPC's placeholder row is indistinguishable from a real 50).
+ */
+export const RANKING_MIN_COMPLETED_QUIZZES = 3;
+export const RANKING_MIN_WSI_ANSWERS = 30;
+
+export function isInRankingPool(completedQuizzes: number, wsiAnswered: number): boolean {
+  return (
+    completedQuizzes >= RANKING_MIN_COMPLETED_QUIZZES || wsiAnswered >= RANKING_MIN_WSI_ANSWERS
+  );
+}
+
 /** Row shape returned by the get_user_percentile RPC. */
 export interface PercentileRow {
   percentile: number | null;

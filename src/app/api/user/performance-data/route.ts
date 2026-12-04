@@ -21,6 +21,7 @@ import {
   calculateTimeline,
   flattenSessionAttempts,
   getSubcategoryIds,
+  isInRankingPool,
   mapAchievementDefinitions,
   resolvePercentile,
   type CategoryBasic,
@@ -70,6 +71,12 @@ import { log } from "@/shared/utils/logging";
  *                           type: integer
  *                         totalUsers:
  *                           type: integer
+ *                         wsiAnswered:
+ *                           type: integer
+ *                           description: Lifetime answered whole-slide (WSI) questions
+ *                         isRanked:
+ *                           type: boolean
+ *                           description: In the percentile pool (>= 3 completed quizzes or >= 30 WSI answers)
  *                     subjects:
  *                       type: object
  *                       properties:
@@ -474,6 +481,8 @@ export async function GET(request: NextRequest) {
           userPercentile,
           peerRank,
           totalUsers,
+          wsiAnswered: wsiCounts.answered,
+          isRanked: isInRankingPool(lifetimeCompletedQuizzes, wsiCounts.answered),
         },
         subjects: {
           // Up to 12 items each — the dashboard cards grow to up to 3 inner columns

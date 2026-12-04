@@ -89,6 +89,8 @@ interface DashboardStats {
     peerRank: number;
     totalUsers: number;
     completedQuizzes: number;
+    wsiAnswered: number;
+    isRanked: boolean;
     subjectsForImprovement: Array<{
       name: string;
       score: number;
@@ -154,6 +156,8 @@ export default function DashboardPage() {
             peerRank: unifiedData.summary.peerRank,
             totalUsers: unifiedData.summary.totalUsers,
             completedQuizzes: unifiedData.summary.completedQuizzes,
+            wsiAnswered: unifiedData.summary.wsiAnswered ?? 0,
+            isRanked: unifiedData.summary.isRanked ?? unifiedData.summary.completedQuizzes >= 3,
             subjectsForImprovement: unifiedData.subjects.needsImprovement,
             subjectsMastered: unifiedData.subjects.mastered,
             overallScore: unifiedData.summary.overallScore,

@@ -11,6 +11,10 @@ interface PerformanceData {
   peerRank: number;
   totalUsers: number;
   completedQuizzes: number;
+  /** Lifetime answered whole-slide (WSI) questions. */
+  wsiAnswered: number;
+  /** In the percentile pool: >= 3 completed quizzes or >= 30 WSI answers. */
+  isRanked: boolean;
   subjectsForImprovement: Array<{
     name: string;
     score: number;
@@ -152,8 +156,21 @@ export function PerformanceAnalytics({ data }: PerformanceAnalyticsProps) {
     }
   };
 
-  // Only show percentile and ranking if user has completed at least 3 quizzes
-  const showRankingData = data.completedQuizzes >= 3;
+  // Percentile and ranking unlock once the user is in the ranked pool
+  // (>= 3 completed quizzes or >= 30 answered slide questions).
+  const showRankingData = data.isRanked;
+  const unlockHint = `Complete 3 quizzes or answer 30 slide questions (${data.wsiAnswered}/30)`;
+
+  // Overall score counts quiz questions and slide questions alike.
+  const hasScore = data.completedQuizzes >= 1 || data.wsiAnswered >= 1;
+  const basedOn = [
+    data.completedQuizzes > 0 &&
+      `${data.completedQuizzes} completed ${data.completedQuizzes === 1 ? "quiz" : "quizzes"}`,
+    data.wsiAnswered > 0 &&
+      `${data.wsiAnswered} slide ${data.wsiAnswered === 1 ? "question" : "questions"}`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -176,9 +193,7 @@ export function PerformanceAnalytics({ data }: PerformanceAnalyticsProps) {
           contentClassName="flex flex-col items-center justify-center text-center"
         >
           <div className="text-2xl font-bold text-muted-foreground">{data.completedQuizzes}/3</div>
-          <p className="text-xs text-muted-foreground">
-            Complete 3 quizzes to unlock percentile ranking
-          </p>
+          <p className="text-xs text-muted-foreground">{unlockHint} to unlock percentile ranking</p>
         </SectionCard>
       )}
 
@@ -208,12 +223,12 @@ export function PerformanceAnalytics({ data }: PerformanceAnalyticsProps) {
           contentClassName="flex flex-col items-center justify-center text-center"
         >
           <div className="text-2xl font-bold text-muted-foreground">{data.completedQuizzes}/3</div>
-          <p className="text-xs text-muted-foreground">Complete 3 quizzes to unlock peer ranking</p>
+          <p className="text-xs text-muted-foreground">{unlockHint} to unlock peer ranking</p>
         </SectionCard>
       )}
 
       {/* Overall Score */}
-      {data.completedQuizzes >= 1 ? (
+      {hasScore ? (
         <SectionCard
           title="Overall Score"
           icon={TrendingUp}
@@ -222,11 +237,8 @@ export function PerformanceAnalytics({ data }: PerformanceAnalyticsProps) {
           {/* Hero metric: intentionally larger than the stat scale */}
           <div className="text-4xl font-bold text-primary">{data.overallScore}%</div>
           <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">Average across all quizzes</p>
-            <p className="text-xs text-muted-foreground">
-              Based on {data.completedQuizzes} completed{" "}
-              {data.completedQuizzes === 1 ? "quiz" : "quizzes"}
-            </p>
+            <p className="text-sm text-muted-foreground">Correct across all questions</p>
+            <p className="text-xs text-muted-foreground">Based on {basedOn}</p>
           </div>
         </SectionCard>
       ) : (
@@ -237,7 +249,7 @@ export function PerformanceAnalytics({ data }: PerformanceAnalyticsProps) {
         >
           <div className="text-2xl font-bold text-muted-foreground">0/1</div>
           <p className="text-xs text-muted-foreground">
-            Complete your first quiz to see your score
+            Complete a quiz or answer a slide question to see your score
           </p>
         </SectionCard>
       )}

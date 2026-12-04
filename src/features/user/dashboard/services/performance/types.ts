@@ -196,6 +196,10 @@ export interface UnifiedPerformanceResponse {
       userPercentile: number;
       peerRank: number;
       totalUsers: number;
+      /** Lifetime answered whole-slide (WSI) questions. */
+      wsiAnswered: number;
+      /** In get_user_percentile's pool (>= 3 completed quizzes or >= 30 WSI answers). */
+      isRanked: boolean;
     };
 
     // Subjects for improvement and mastered
