@@ -9,51 +9,64 @@ not a knowledge gap — rebuilding a worse version of something already present.
 
 **Working on the WHO knowledge base or the IHC matrix? Read
 `dev/docs/tooling/KNOWLEDGE-GRAPH.md`** (local, gitignored) as well. TOOLING-INDEX is the
-log of what broke; KNOWLEDGE-GRAPH is the map — the data model, the seven build
-stages, all 115 pipeline scripts by stage with their traps, and the runbook for
-adding a WHO volume, new evidence, or a new marker. It will save you the two
-mistakes everyone makes: assuming the IHC matrix is built from the database (it
-is not — it is upstream of it), and trusting `seed_knowledge_graph.ts --dry`
-(it stubs the id maps, so it cannot rehearse the part that matters).
+log of what broke; KNOWLEDGE-GRAPH is the map — the WHO scrape, the IHC matrix and
+the runbook for adding knowledge. It will save you the mistake everyone makes:
+assuming the IHC matrix is built from the database (it is not — it is upstream
+of it). Since 2026-12-04 the knowledge base itself is built by `dev/resources/kb2/`
+(schema.sql, loaders `load/l0…l9`, `extract/`, `ship/`); the old seed / curation
+scripts are archived in `dev/archive/who_classification-old-schema/`.
 
 **Adding knowledge is one command.** A question, a pasted answer, or a PDF:
 
     npx tsx dev/resources/who_classification/add.ts "What molecular alterations distinguish X from Y?"
     npx tsx dev/resources/who_classification/add.ts answer.txt       # a pasted chat answer (or `-` for stdin)
-    npx tsx dev/resources/who_classification/add.ts paper.pdf        # needs a DOI in its text
+    npx tsx dev/resources/who_classification/add.ts paper.pdf        # needs a DOI that PubMed knows
     ... --yes                                                         # unattended: write without asking
 
-It retrieves source passages (PathTalk, the answer's PMIDs, or the PDF), has
-OpenCode's free Big Pickle extract claims (`--extractor cloudflare` for the paid
-API), runs the ingest gates, writes what passes, then backs up and verifies the
-pipeline caches. It ends on one `RESULT:` line saying what
-happened and what to do next. It never mints a marker and never guesses: a
-claim it cannot place is HELD with a `fix:` line. Your judgement goes there —
-corroborate against WHO / PathologyOutlines / PathTalk, edit the claim in the
-file it names, then `add.ts --file <name> --yes`. Do not hand-build files for
-`ingest_manual.ts` or orchestrate agents to do this — that is rebuilding `add.ts`.
+It writes the local `kb_next` database (`--db` / `KB_NEXT_DB` for a copy), never
+Supabase. It finds papers (PathTalk PubMed/literature, the answer's PMIDs, or
+the PDF's DOI), adds them as `sources` + `source_copies` + `source_text`
+(`kb2/load/l2b_add_papers.py`), has OpenCode's free Big Pickle extract
+statements with the kb2 prompt (`kb2/extract/extract.mjs --prompt v3`;
+`--extractor cloudflare` for the paid API), gates and loads them with
+`kb2/load/l7_statements.py` (names → concepts, evidence as a span into its
+passage), refreshes `facts`, and ends on one `RESULT:` line. Glue:
+`kb2/load/add_source.py`. It never mints a concept and never guesses: a
+statement it cannot place is HELD with a `fix:` line. Your judgement goes there —
+corroborate against WHO / PathologyOutlines / PathTalk, edit the statement in
+the claims file it names, then `add.ts --file <run> --yes` (`--subject <slug>`
+when a paper's title names no diagnosis; `--allow-new-concepts` only after
+checking). Production changes when kb_next is re-shipped (`kb2/ship/`). Do not
+hand-build statements or orchestrate agents to do this — that is rebuilding `add.ts`.
 
-**The knowledge base is its own Supabase project.** Since 2026-11-26 the
-knowledge-base tables (entities, markers, evidence, sources, documents,
-passages, claims and their kin), their `kb_*` / `kg_*` functions and views live
-in "Pathology Bites Knowledge Base" (`eijdttkmvufcrittltrf`), not the main
-project, so each keeps its own 500 MB. Read and write them with
-`createKbClient()` (`src/shared/services/kb-client.ts`, env `KB_SUPABASE_URL` +
-`KB_SUPABASE_SERVICE_ROLE_KEY`); pipeline scripts read the same two keys from
-`.env.local`. Users, questions, quizzes, images and Ask Dr. Albright usage stay
-in main. Nothing joins across the two (`questions.entity_id` is a bare uuid),
-and the KB project has no idea who the app's users are: RLS is public-read,
-every write goes through the secret key on the server.
+**The knowledge base is its own Supabase project, loaded from `kb_next`.**
+Since 2026-12-04 "Pathology Bites Knowledge Base" (`eijdttkmvufcrittltrf`)
+holds the v3 schema built locally in Postgres `kb_next` (port 54329;
+`dev/resources/kb2/schema.sql`): `concepts`, `names`, `relationships`,
+`alterations`, `statements` (+ `statement_kinds`, `topics`, `corrections`),
+the `facts` snapshot, and `sources` / `source_copies` / `source_text` /
+`text_references`. The old tables (entities, markers, evidence, claims,
+passages…) and their `kb_*` / `kg_*` functions are gone (dump: R2
+`pathology-bites-db-backups` `kb/kb-2026-12-04.dump`; scripts that used them:
+`dev/archive/who_classification-old-schema/`). kb_next is the source of truth:
+change it, then re-ship with `kb2/ship/build_ship.sh` + `kb2/ship/delta_upload.py`
+(diffs against `kb_shipped`, the local copy of what prod holds) — never write
+the Supabase KB directly, and never ship unreviewed work sitting in kb_next. The app reads it with `createKbClient()`
+(`src/shared/services/kb-client.ts`, env `KB_SUPABASE_URL` +
+`KB_SUPABASE_SERVICE_ROLE_KEY`). Users, questions, quizzes, images and Ask
+Dr. Albright usage stay in main. Nothing joins across the two
+(`questions.entity_id` is a bare uuid), and the KB project has no idea who the
+app's users are: RLS is public-read, every write goes through the secret key.
 
 **Naming: say "knowledge base".** It is the dataset and everything that reads
-it — `entities` / `markers` / `evidence` / `sources` and their kin, the WHO
-pipeline that seeds them, the curation tools, and the public pages
+it — `concepts` / `names` / `statements` / `facts` / `sources` and their kin,
+the kb2 pipeline that builds them, the curation tools, and the public pages
 `/e/<slug>`, `/m/<slug>`, `/g/<symbol>` (`features/public/knowledge/`). The 3D
 "knowledge graph" cloud that once drew it (Leiden communities, force layout,
 baked R2 snapshot) was removed on 2026-11-29 and is archived locally in
 `dev/archive/knowledge-graph-3d/`. Identifiers that still say "kg" or
-"knowledge graph" — `KNOWLEDGE-GRAPH.md`, `kg_curation_log`, `kg_*` functions,
-KG Atlas — are load-bearing; do not rename them.
+"knowledge graph" — `KNOWLEDGE-GRAPH.md` — are load-bearing; do not rename
+them.
 
 Three questions, in order, before writing any script, matcher or publisher:
 does a script already do this, does a shared helper already do this, does the
