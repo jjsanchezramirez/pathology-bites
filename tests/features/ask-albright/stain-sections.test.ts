@@ -39,6 +39,13 @@ describe("labelStainSections", () => {
     );
   });
 
+  it("gives a note only to the stain right before it", () => {
+    expect(out).toContain("Factor XIIIa S100, HMB45, MelanA [negative]");
+    expect(out).toContain(
+      "Fontana-Masson: usually negative but positive in dendritic melanocytic cells in pigmented DFSP (Bednar tumor) [negative]"
+    );
+  });
+
   it("tags the positive list", () => {
     expect(tagOf(out, "CD34")).toBe("positive");
     expect(tagOf(out, "Vimentin")).toBe("positive");
