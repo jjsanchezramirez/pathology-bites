@@ -21,7 +21,18 @@ export type MarkerKind =
   | "gene_expression"
   | "dye"
   | "probe"
-  | "index";
+  | "index"
+  // The rebuilt knowledge base: concepts.kind for tests, alterations.kind for alterations.
+  | "antibody"
+  | "stain"
+  | "lab_test"
+  | "copy_gain"
+  | "copy_loss"
+  | "karyotype"
+  | "methylation_class"
+  | "altered"
+  | "clonality"
+  | "signature";
 
 const STYLE: Record<MarkerKind, { label: string; className: string }> = {
   protein: { label: "Protein", className: "border-sky-300 bg-sky-50 text-sky-700" },
@@ -45,6 +56,19 @@ const STYLE: Record<MarkerKind, { label: string; className: string }> = {
   dye: { label: "Special stain", className: "border-cyan-300 bg-cyan-50 text-cyan-700" },
   probe: { label: "ISH probe", className: "border-indigo-300 bg-indigo-50 text-indigo-700" },
   index: { label: "Index", className: "border-slate-300 bg-slate-50 text-slate-700" },
+  antibody: { label: "Antibody", className: "border-sky-300 bg-sky-50 text-sky-700" },
+  stain: { label: "Special stain", className: "border-cyan-300 bg-cyan-50 text-cyan-700" },
+  lab_test: { label: "Lab test", className: "border-slate-300 bg-slate-50 text-slate-700" },
+  copy_gain: { label: "Copy gain", className: "border-orange-300 bg-orange-50 text-orange-700" },
+  copy_loss: { label: "Copy loss", className: "border-amber-300 bg-amber-50 text-amber-700" },
+  karyotype: { label: "Karyotype", className: "border-lime-300 bg-lime-50 text-lime-700" },
+  methylation_class: {
+    label: "Methylation class",
+    className: "border-teal-300 bg-teal-50 text-teal-700",
+  },
+  altered: { label: "Alteration", className: "border-rose-300 bg-rose-50 text-rose-700" },
+  clonality: { label: "Clonality", className: "border-indigo-300 bg-indigo-50 text-indigo-700" },
+  signature: { label: "Signature", className: "border-violet-300 bg-violet-50 text-violet-700" },
 };
 
 export function MarkerKindBadge({

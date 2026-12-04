@@ -1,11 +1,11 @@
 /**
  * Renders a short attributed excerpt of a WHO section, never the section.
  *
- * The chapter text is subscription content and stays in the database. What the
- * RPC hands back per source is the first sentence (<= 240 chars) plus enough
- * bibliography to send the reader to the publisher: the volume, edition, year,
- * the section heading and a chapter URL. This component shows exactly that and
- * nothing more — there is no prop that could make it print a body.
+ * The chapter text is subscription content. What reaches this component per
+ * chapter is the first sentence (<= 240 chars, cut in lib/format.ts) plus enough
+ * bibliography to send the reader to the publisher: the volume, the section
+ * heading and a chapter URL. This component shows exactly that and nothing
+ * more — there is no prop that could make it print a body.
  *
  * The excerpt is stored as published, inline markers and all:
  *
@@ -16,21 +16,8 @@
  * thing that makes a sentence checkable, and leaving them raw makes it
  * unreadable — so they are parsed out and re-rendered as superscript links.
  */
-import type { Excerpt } from "@/features/public/knowledge/lib/queries";
-
-/** {12345678; 23456789} or [[Author. Title. Publisher; 2017.]] */
-// [\s\S] rather than `.` with the /s flag: a book reference can span lines and
-// this tsconfig targets below es2018, where dotAll is not available.
-const MARKER = /\{([0-9][0-9;\s]*)\}|\[\[([\s\S]+?)\]\]/g;
-
-/**
- * The same text with every citation marker removed, for places that need a
- * plain string rather than nodes — the SEO meta description and the page lede.
- * Never use this where the citation matters; it is a summary, not the evidence.
- */
-export function plainText(body: string): string {
-  return body.replace(MARKER, "").replace(/\s+/g, " ").trim();
-}
+import type { Excerpt } from "@/features/public/knowledge/lib/types";
+import { CITATION_MARKER as MARKER } from "@/features/public/knowledge/lib/format";
 
 export function PubMedLink({ id, className }: { id: string; className?: string }) {
   return (
@@ -100,7 +87,7 @@ export function ProseText({ body }: { body: string }) {
  * is not what the book called it.
  */
 export function AttributedExcerpt({ excerpt }: { excerpt: Excerpt }) {
-  // The RPC draws excerpts from paragraph and bullet passages only, so table
+  // The reader draws excerpts from paragraph and bullet passages only, so table
   // markup never arrives here; and the text is rendered as text regardless, so
   // a sentence that opens with "<" ("< 5% bone marrow blasts") is just prose.
   const behind =
@@ -122,8 +109,9 @@ export function AttributedExcerpt({ excerpt }: { excerpt: Excerpt }) {
       </blockquote>
       <figcaption className="pl-3 text-xs text-muted-foreground">
         <span>
-          — WHO Classification of Tumours · {excerpt.authority_name}
-          {excerpt.year ? ` (${excerpt.year})` : ""} · {excerpt.heading}
+          — WHO Classification of Tumours · {excerpt.book}
+          {excerpt.year ? ` (${excerpt.year})` : ""}
+          {excerpt.heading ? ` · ${excerpt.heading}` : ""}
         </span>
         {excerpt.url && (
           <>
