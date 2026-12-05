@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -21,6 +21,14 @@ import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
 import { DrAlbrightFigure } from "@/shared/components/common/dr-albright-figure";
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
+
+/** Chip ⇄ pill morph: springy out, quick in. */
+const UNFOLD: KeyframeAnimationOptions = {
+  duration: 420,
+  easing: "cubic-bezier(0.34, 1.45, 0.64, 1)",
+};
+const FOLD: KeyframeAnimationOptions = { duration: 220, easing: "ease-in", fill: "forwards" };
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface AskResponse {
   answer: string;
@@ -706,6 +714,89 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const place = useAlbrightPlace(containerRef, figureRef);
   const left = place.side === "left";
   const tucked = place.tucked && !open;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  // Bring him back: the chip unfolds into the pill and he grows out of it.
+  const unfoldFrom = useRef<DOMRect | null>(null);
+  // Tuck him away: pill and figure fold toward the edge first; the fold's
+  // end state is held until the chip has replaced them, then dropped.
+  const folding = useRef<Animation[]>([]);
+  const untuck = () => {
+    unfoldFrom.current = chipRef.current?.getBoundingClientRect() ?? null;
+    place.setTucked(false);
+  };
+  const tuck = () => {
+    const pill = dialogRef.current;
+    const fig = figureRef.current;
+    if (reducedMotion() || !pill || !fig) return place.setTucked(true);
+    const out = left ? -1 : 1;
+    folding.current = [
+      pill.animate(
+        [
+          { width: `${pill.offsetWidth}px`, opacity: 1, transform: "none" },
+          { width: "44px", opacity: 0, transform: `translateX(${out * 24}px)` },
+        ],
+        FOLD
+      ),
+      fig.animate(
+        [
+          { transform: "none", opacity: 1 },
+          { transform: `translate(${out * 40}px, 40px) scale(0.3)`, opacity: 0 },
+        ],
+        FOLD
+      ),
+    ];
+    void Promise.all(folding.current.map((a) => a.finished)).then(() => place.setTucked(true));
+  };
+  useLayoutEffect(() => {
+    if (place.tucked) {
+      folding.current.forEach((a) => a.cancel());
+      folding.current = [];
+      return;
+    }
+    const from = unfoldFrom.current;
+    unfoldFrom.current = null;
+    const pill = dialogRef.current;
+    const fig = figureRef.current;
+    if (!from || !pill || !fig || reducedMotion()) return;
+    const to = pill.getBoundingClientRect();
+    pill.animate(
+      [
+        {
+          width: `${from.width}px`,
+          height: `${from.height}px`,
+          transform: `translate(${left ? from.left - to.left : from.right - to.right}px, ${from.bottom - to.bottom}px)`,
+        },
+        { width: `${to.width}px`, height: `${to.height}px`, transform: "none" },
+      ],
+      UNFOLD
+    );
+    // The label waits until the pill has room for it.
+    for (const child of Array.from(pill.children)) {
+      (child as HTMLElement).animate(
+        [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }],
+        {
+          duration: 420,
+        }
+      );
+    }
+    // He grows out of the chip: his face (three quarters down the figure)
+    // starts at the chip's centre, small, and springs up to full size. The
+    // figure scales from its bottom centre.
+    const f = fig.getBoundingClientRect();
+    const k = 0.3;
+    const dx = from.left + from.width / 2 - (f.left + f.width / 2);
+    const dy = from.top + from.height / 2 - (f.bottom - f.height * 0.25 * k);
+    fig.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0.5 },
+        { transform: "none", opacity: 1 },
+      ],
+      { ...UNFOLD, duration: 520 }
+    );
+    // Reads refs and the side only; runs when the tuck flips.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place.tucked]);
   const viewport = useVisibleViewport(open);
   // Keyboard up: drop the seated figure (~140px) so the answer keeps the room.
   const keyboardUp = (viewport?.keyboard ?? 0) > 80;
@@ -978,7 +1069,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         type="button"
         onClick={() => {
           if (place.consumeDrag()) return;
-          if (place.tucked) return place.setTucked(false);
+          if (place.tucked) return untuck();
           return open ? close() : void newQuestion();
         }}
         {...(open || tucked ? {} : place.dragHandlers)}
@@ -1014,11 +1105,14 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       {tucked && (
         <button
           type="button"
-          onClick={() => place.setTucked(false)}
+          ref={chipRef}
+          onClick={untuck}
           aria-label="Bring Dr. Albright back"
           title="Dr. Albright"
           className={cn(
             "group/chip pointer-events-auto absolute bottom-[50px] h-10 w-10 overflow-hidden rounded-full border bg-background shadow-md",
+            // Pops in as the pill folds away.
+            "animate-in fade-in zoom-in-50 [animation-duration:300ms] motion-reduce:animate-none",
             "transition-[transform,box-shadow] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] hover:scale-110 hover:shadow-lg focus-visible:scale-110 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             left
               ? "left-0 -translate-x-[18%] hover:translate-x-0.5 focus-visible:translate-x-0.5"
@@ -1041,8 +1135,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                 // His face sits a third of the way across the figure and three
                 // quarters down: these offsets put it at the centre of the part
                 // of the chip that shows.
-                "absolute top-[-52px] block h-[92px] w-[45px]",
-                left ? "left-[8px]" : "left-[2px]"
+                "absolute top-[-72px] block h-[118px] w-[58px]",
+                left ? "left-[4px]" : "left-[-3px]"
               )}
             >
               <DrAlbrightFigure className="h-full w-full" />
@@ -1055,7 +1149,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       {!open && !place.tucked && (
         <button
           type="button"
-          onClick={() => place.setTucked(true)}
+          onClick={tuck}
           aria-label="Tuck Dr. Albright away"
           title="Tuck away"
           className={cn(
@@ -1073,6 +1167,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       )}
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-label="Ask Dr. Albright"
         className={cn(
