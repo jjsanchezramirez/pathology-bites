@@ -10,9 +10,21 @@
 
 import type { PathTalkTool } from "@/shared/services/pathtalk";
 
-export type AskSource = "outlines" | "pubmed" | "who" | "literature";
+export type AskSource = "outlines" | "pubmed" | "who" | "literature" | "cap";
 
-export const SOURCE_TOOL: Record<AskSource, PathTalkTool> = {
+/**
+ * The CAP Cancer Protocols as a source (kb-cap.ts): quoted as CAP, behind a
+ * kill switch (owner decision 2026-12-04). On unless CAP_PROTOCOLS_ENABLED is
+ * "false", "0", "off" or "no" — set that in Vercel and redeploy to stop
+ * quoting CAP. The knowledge-base half of the switch is
+ * `nccn_switch.py off --publisher CAP` plus a re-ship (the library leaves the KB).
+ */
+export function capEnabled(): boolean {
+  return !/^(0|false|off|no)$/i.test((process.env.CAP_PROTOCOLS_ENABLED ?? "").trim());
+}
+
+/** The PathTalk tool behind each corpus; CAP is read from the knowledge base instead. */
+export const SOURCE_TOOL: Record<Exclude<AskSource, "cap">, PathTalkTool> = {
   outlines: "search_pathology_outlines",
   pubmed: "search_path_pubmed",
   who: "search_who",
@@ -24,6 +36,7 @@ export const SOURCE_LABEL: Record<AskSource, string> = {
   pubmed: "PubMed",
   who: "WHO Classification",
   literature: "Literature",
+  cap: "CAP Cancer Protocols",
 };
 
 /**
@@ -68,14 +81,25 @@ export const TABLE_MAX_TOKENS = 600;
 /** Marker profiles: up to four groups of up to 12 cited bullets. */
 export const MARKER_MAX_TOKENS = 800;
 
+/** Wording only a CAP protocol answers: a TNM category ("pT3a", "the pN"), a FIGO stage, AJCC, the synoptic report. */
+const CAP_STRONG =
+  /\b(?:y?p|c)[tnm](?:is|x|[0-4](?:[a-d]|mi)?)(?=[nm][0-4x]|[^a-z0-9]|$)|\b[tn][0-4][a-d]\b|\by?p[tnm]\b|\bp?tnm\b|\bfigo\b|\bajcc\b|synoptic|cap (cancer )?protocol|cancer protocol/;
+/** Wording a CAP protocol answers best unless WHO is named: staging, grading, margins, nodes, treatment response. */
+const CAP_SIGNAL =
+  /\bstag(e|ed|es|ing)\b|\bmargins?\b|lymph nodes?\b.{0,40}\b(examined|involved|retrieved|harvested|submitted)\b|how many (lymph )?nodes|extranodal extension|tumou?r regression|treatment effect|residual (cancer|tumou?r)|(?<!-)\bgrad(e|ed|es|ing)\b|gleason|nottingham|grade group|fnclcc/;
+
 /**
  * Zero-token source guess for when the planner call fails. Only strong
  * signals move it off the textbook default.
  */
 export function heuristicSource(question: string): AskSource {
   const q = question.toLowerCase();
-  if (/\bwho\b|classification|\bgrad(e|ing)\b|nomenclature|definition|essential criteria/.test(q))
-    return "who";
+  // A TNM category, FIGO stage or synoptic element is CAP's, even asked as a "definition".
+  if (capEnabled() && CAP_STRONG.test(q)) return "cap";
+  if (/\bwho\b|classification|nomenclature|definition|essential criteria/.test(q)) return "who";
+  // Staging, grading, margins, nodes, treatment response: the CAP protocols (not "high-grade serous").
+  if (capEnabled() && CAP_SIGNAL.test(q)) return "cap";
+  if (/\bgrad(e|ing)\b/.test(q)) return "who";
   if (
     /\bstud(y|ies)\b|trial|surviv|prognos|incidence|prevalence|outcome|recent|meta-analysis/.test(q)
   )

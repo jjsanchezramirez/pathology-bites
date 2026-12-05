@@ -34,8 +34,9 @@ const perMinute = new APIRateLimiter({ windowMs: 60_000, maxRequests: 10 });
  *   post:
  *     summary: Ask Dr. Albright a short pathology question
  *     description: >
- *       Routes the question to one source (PathologyOutlines, PubMed or WHO via
- *       PathTalk) with a small Workers AI model, retrieves the top passages, and
+ *       Routes the question to one source (PathologyOutlines, PubMed, the
+ *       literature corpus or WHO via PathTalk, or the CAP Cancer Protocols in the
+ *       knowledge base) with a small Workers AI model, retrieves the top passages, and
  *       returns a brief cited answer. Each answer costs at most $0.002 ($0.003 when
  *       the fallback answer model had to take over). Send
  *       `Accept: application/x-ndjson` to stream it: one JSON object per line —
@@ -67,7 +68,7 @@ const perMinute = new APIRateLimiter({ windowMs: 60_000, maxRequests: 10 });
  *               type: object
  *               properties:
  *                 answer: { type: string }
- *                 source: { type: string, enum: [outlines, pubmed, who] }
+ *                 source: { type: string, enum: [outlines, pubmed, who, literature, cap] }
  *                 sourceLabel: { type: string }
  *                 cached: { type: boolean }
  *                 tokens: { type: integer }
