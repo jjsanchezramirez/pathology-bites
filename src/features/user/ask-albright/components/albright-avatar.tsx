@@ -56,11 +56,14 @@ export function AlbrightAvatar({
   mood,
   hovered,
   quiet = false,
+  mirrored = false,
 }: {
   mood: AlbrightMood;
   hovered: boolean;
   /** No speech bubbles (tucked away, where he may be drawn mirrored). */
   quiet?: boolean;
+  /** Face the other way (on the left edge), with smoke and bubbles on that side. */
+  mirrored?: boolean;
 }) {
   const [bubble, setBubble] = useState<string | null>(null);
   const last = useRef<string | null>(null);
@@ -121,12 +124,20 @@ export function AlbrightAvatar({
         thinking && "alb-thinking"
       )}
     >
-      <DrAlbrightFigure className="h-full w-full overflow-visible" />
+      <DrAlbrightFigure
+        className={cn("h-full w-full overflow-visible", mirrored && "-scale-x-100")}
+      />
 
       {/* Pipe smoke from the bowl (≈ 5px, 124px at this size): a slow drift
           always, faster while thinking. Negative delays stagger the puffs from
           the first frame instead of starting them together. */}
-      <span aria-hidden className="pointer-events-none absolute left-[2px] top-[120px]">
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute top-[120px]",
+          mirrored ? "right-[2px] -scale-x-100" : "left-[2px]"
+        )}
+      >
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
@@ -139,7 +150,12 @@ export function AlbrightAvatar({
       {bubble && !quiet && (
         <span
           role="status"
-          className="alb-bubble pointer-events-none absolute right-[calc(100%+6px)] top-[80px] whitespace-nowrap rounded-2xl rounded-br-sm border bg-background px-2.5 py-1 text-xs text-foreground shadow-md"
+          className={cn(
+            "alb-bubble pointer-events-none absolute top-[80px] whitespace-nowrap rounded-2xl border bg-background px-2.5 py-1 text-xs text-foreground shadow-md",
+            mirrored
+              ? "left-[calc(100%+6px)] rounded-bl-sm"
+              : "right-[calc(100%+6px)] rounded-br-sm"
+          )}
         >
           {bubble}
         </span>

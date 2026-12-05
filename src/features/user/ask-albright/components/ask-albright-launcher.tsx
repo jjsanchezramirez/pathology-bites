@@ -18,6 +18,7 @@ import { cn } from "@/shared/utils";
 import { hasLongLines, inlineLinks, parseAnswerBlocks, streamingText } from "../lib/answer-blocks";
 import type { AskVisual } from "../lib/visuals";
 import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
+import { DrAlbrightFigure } from "@/shared/components/common/dr-albright-figure";
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
@@ -1019,7 +1020,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
               : "Ask Dr. Albright (drag to move)"
         }
         className={cn(
-          "relative z-0 -mb-[10px] transition-[margin,transform] duration-300 ease-out focus-visible:outline-none motion-reduce:transition-none",
+          "relative z-0 -mb-[10px] transition-[margin,transform] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] focus-visible:outline-none motion-reduce:transition-none",
           // (160 pill - 72 avatar) / 2: centred over the pill; flush when tucked
           tucked ? "m-0" : left ? (open ? "ml-8" : "ml-[44px]") : open ? "mr-8" : "mr-[44px]",
           !open && "touch-none select-none",
@@ -1055,12 +1056,14 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
             mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
             hovered={hovered}
             quiet={tucked}
+            // On the left edge he faces the page, and talks on his right.
+            mirrored={left && !tucked}
           />
         </span>
       </button>
 
-      {/* Tucked: a slim tab on the edge. Hover or focus it and he peeks; click
-          and he comes back. */}
+      {/* Tucked: a little round chip with his face, half tucked into the edge.
+          Hover or focus it and he peeks round the edge; click and he comes back. */}
       {tucked && (
         <button
           type="button"
@@ -1070,18 +1073,28 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           aria-label="Bring Dr. Albright back"
           title="Dr. Albright"
           className={cn(
-            "pointer-events-auto absolute bottom-[54px] flex h-12 w-4 items-center focus-visible:outline-none",
-            left ? "left-0 justify-start" : "right-0 justify-end"
+            "pointer-events-auto absolute bottom-[50px] h-10 w-10 overflow-hidden rounded-full border bg-background shadow-md",
+            "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            left
+              ? "left-0 -translate-x-[18%] hover:translate-x-0.5 focus-visible:translate-x-0.5"
+              : "right-0 translate-x-[18%] hover:-translate-x-0.5 focus-visible:-translate-x-0.5",
+            // Out of his way while he peeks.
+            peeking && "scale-75 opacity-0"
           )}
         >
+          {/* His face, centred: the seated figure scaled down and shifted so
+              eyes and moustache sit in the middle of the chip. */}
           <span
+            aria-hidden
             className={cn(
-              "block h-10 w-[5px] bg-amber-300/80 shadow-sm transition-[background-color,opacity] duration-300 hover:bg-amber-400",
-              // Out of his way while he peeks.
-              peeking && "opacity-0",
-              left ? "rounded-r-full" : "rounded-l-full"
+              // His face sits a third of the way across the figure; facing the
+              // page (mirrored on the left), that puts it at the chip's centre.
+              "absolute top-[-24px] block h-[62px] w-[30px]",
+              left ? "left-0" : "right-0"
             )}
-          />
+          >
+            <DrAlbrightFigure className={cn("h-full w-full", left && "-scale-x-100")} />
+          </span>
         </button>
       )}
 
@@ -1110,7 +1123,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         role="dialog"
         aria-label="Ask Dr. Albright"
         className={cn(
-          "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-300 ease-out",
+          // Opens quick with a little spring past full width.
+          "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
           tucked && "hidden",
           // From md up the dashboard sidebar is a fixed 16rem rail (when
           // expanded) on the left: never let the card grow under it.
@@ -1133,7 +1147,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         {/* Body: grid-rows 0fr→1fr animates height without measuring it. */}
         <div
           className={cn(
-            "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+            "grid transition-[grid-template-rows,opacity] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
             open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
           )}
           aria-hidden={!open}
