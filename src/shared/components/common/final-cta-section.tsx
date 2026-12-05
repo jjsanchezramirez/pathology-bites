@@ -36,9 +36,9 @@ export function FinalCTASection() {
             <Link href="https://discord.gg/2v64p2fzsC" target="_blank" rel="noopener noreferrer">
               <Button
                 size="lg"
-                className="bg-[#5157B0] hover:bg-[#444A99] text-white px-8 py-4 text-lg font-semibold
+                className="bg-[#3E4392] hover:bg-[#32367A] text-white px-8 py-4 text-lg font-semibold
                   transform hover:scale-105 active:scale-95
-                  hover:shadow-xl hover:shadow-[#5157B0]/25
+                  hover:shadow-xl hover:shadow-[#3E4392]/25
                   transition-all duration-300 ease-in-out
                   flex items-center gap-3 w-48"
               >
