@@ -21,6 +21,15 @@ import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
+/** Tucked: how far past the edge he waits (out of sight), where he stops while
+ *  peeking (his body stays past the edge, his face leans in), and his tilt, px / deg. */
+const TUCK_PX = 116;
+const PEEK_SHIFT_PX = 12;
+const PEEK_TILT_DEG = 15;
+/** Tucked: how often he peeks in, and for how long, ms. */
+const PEEK_EVERY_MS = 45_000;
+const PEEK_MS = 3_200;
+
 interface AskResponse {
   answer: string;
   sourceLabel: string;
@@ -704,6 +713,25 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const figureRef = useRef<HTMLSpanElement>(null);
   const place = useAlbrightPlace(containerRef, figureRef);
   const left = place.side === "left";
+  const tucked = place.tucked && !open;
+  // Tucked, he waits out of sight and now and then peeks his head in as a
+  // reminder; hovering or focusing the edge tab brings the peek on demand.
+  const [timedPeek, setTimedPeek] = useState(false);
+  const [tabFocused, setTabFocused] = useState(false);
+  useEffect(() => {
+    setTimedPeek(false);
+    if (!tucked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const every = setInterval(() => {
+      setTimedPeek(true);
+      hide = setTimeout(() => setTimedPeek(false), PEEK_MS);
+    }, PEEK_EVERY_MS);
+    return () => {
+      clearInterval(every);
+      clearTimeout(hide);
+    };
+  }, [tucked]);
+  const peeking = tucked && (hovered || tabFocused || timedPeek);
   const viewport = useVisibleViewport(open);
   // Keyboard up: drop the seated figure (~140px) so the answer keeps the room.
   const keyboardUp = (viewport?.keyboard ?? 0) > 80;
@@ -943,7 +971,12 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   return (
     <div
       ref={containerRef}
-      className={cn("group/albright fixed z-40 flex flex-col", left ? "items-start" : "items-end")}
+      className={cn(
+        "group/albright fixed z-40 flex flex-col",
+        left ? "items-start" : "items-end",
+        // Tucked, only the edge tab (and the head while it peeks) takes clicks.
+        tucked && "pointer-events-none"
+      )}
       onMouseEnter={() => {
         setHovered(true);
         void loadHistory();
@@ -953,11 +986,10 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       style={{
         // Open, he comes down to the bottom so the card has the height it needs.
         bottom: open ? ALBRIGHT_EDGE : place.bottom,
-        // Tucked, flush with the edge so only his head peeks out; on the left,
-        // past the dashboard rail.
+        // Tucked, flush with the edge; on the left, past the dashboard rail.
         ...(left
-          ? { left: place.railInset + (place.tucked && !open ? 0 : ALBRIGHT_EDGE) }
-          : { right: place.tucked && !open ? 0 : ALBRIGHT_EDGE }),
+          ? { left: place.railInset + (tucked ? 0 : ALBRIGHT_EDGE) }
+          : { right: tucked ? 0 : ALBRIGHT_EDGE }),
         marginBottom: "env(safe-area-inset-bottom)",
         [left ? "marginLeft" : "marginRight"]: `env(safe-area-inset-${place.side})`,
         transition: place.still ? "none" : "bottom 300ms ease-out",
@@ -975,7 +1007,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           if (place.tucked) return place.setTucked(false);
           return open ? close() : void newQuestion();
         }}
-        {...(open ? {} : place.dragHandlers)}
+        {...(open || tucked ? {} : place.dragHandlers)}
         aria-label={
           place.tucked
             ? "Bring Dr. Albright back"
@@ -986,25 +1018,26 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         className={cn(
           "relative z-0 -mb-[10px] transition-[margin,transform] duration-300 ease-out focus-visible:outline-none motion-reduce:transition-none",
           // (160 pill - 72 avatar) / 2: centred over the pill; flush when tucked
-          place.tucked && !open
-            ? "m-0"
-            : left
-              ? open
-                ? "ml-8"
-                : "ml-[44px]"
-              : open
-                ? "mr-8"
-                : "mr-[44px]",
+          tucked ? "m-0" : left ? (open ? "ml-8" : "ml-[44px]") : open ? "mr-8" : "mr-[44px]",
           !open && "touch-none select-none",
-          !open && (place.dragging ? "cursor-grabbing" : "cursor-grab"),
-          // Tucked: off the edge, tilted, only his head showing; a little more on hover.
-          place.tucked &&
-            !open &&
-            (left
-              ? "-translate-x-[30%] rotate-[6deg] hover:-translate-x-[18%] focus-visible:-translate-x-[18%]"
-              : "translate-x-[30%] -rotate-[6deg] hover:translate-x-[18%] focus-visible:translate-x-[18%]"),
+          !open && !tucked && (place.dragging ? "cursor-grabbing" : "cursor-grab"),
+          // Tucked: tilted past the edge, head toward the page; he slides in just
+          // far enough for his face to lean round the edge while peeking.
+          tucked && "duration-500",
+          tucked && (peeking ? "pointer-events-auto cursor-pointer" : "invisible"),
           keyboardUp && "hidden"
         )}
+        style={
+          tucked
+            ? {
+                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)`,
+                // Shown at once on the way in; hidden only once the slide out is done.
+                transition: peeking
+                  ? "transform 500ms ease-out"
+                  : "transform 500ms ease-out, visibility 0s linear 500ms",
+              }
+            : undefined
+        }
       >
         <span ref={figureRef} className="block origin-bottom">
           <AlbrightAvatar
@@ -1013,6 +1046,30 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           />
         </span>
       </button>
+
+      {/* Tucked: a slim tab on the edge. Hover or focus it and he peeks; click
+          and he comes back. */}
+      {tucked && (
+        <button
+          type="button"
+          onClick={() => place.setTucked(false)}
+          onFocus={() => setTabFocused(true)}
+          onBlur={() => setTabFocused(false)}
+          aria-label="Bring Dr. Albright back"
+          title="Dr. Albright"
+          className={cn(
+            "pointer-events-auto absolute bottom-[54px] flex h-12 w-4 items-center focus-visible:outline-none",
+            left ? "left-0 justify-start" : "right-0 justify-end"
+          )}
+        >
+          <span
+            className={cn(
+              "block h-10 w-[5px] bg-amber-300/80 shadow-sm transition-colors hover:bg-amber-400",
+              left ? "rounded-r-full" : "rounded-l-full"
+            )}
+          />
+        </button>
+      )}
 
       {/* Tuck him away: shown on hover or focus (always faintly on touch). */}
       {!open && !place.tucked && (
@@ -1040,7 +1097,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         aria-label="Ask Dr. Albright"
         className={cn(
           "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-300 ease-out",
-          place.tucked && !open && "hidden",
+          tucked && "hidden",
           // From md up the dashboard sidebar is a fixed 16rem rail (when
           // expanded) on the left: never let the card grow under it.
           !open
