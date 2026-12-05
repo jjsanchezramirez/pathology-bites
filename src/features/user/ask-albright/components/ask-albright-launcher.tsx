@@ -1034,9 +1034,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         style={
           tucked
             ? {
-                // His pipe and arm are on his left; on the right edge he is mirrored so
-                // they point past the edge and only hair and eyes come round it.
-                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)${left ? "" : " scaleX(-1)"}`,
+                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)`,
                 // Shown at once on the way in; hidden only once the slide out is done.
                 transition: peeking
                   ? "transform 500ms ease-out"
@@ -1056,8 +1054,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
             mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
             hovered={hovered}
             quiet={tucked}
-            // On the left edge he faces the page, and talks on his right.
-            mirrored={left && !tucked}
+            // On the left edge he talks on his right, toward the page.
+            bubbleRight={left}
           />
         </span>
       </button>
@@ -1087,13 +1085,12 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           <span
             aria-hidden
             className={cn(
-              // His face sits a third of the way across the figure; facing the
-              // page (mirrored on the left), that puts it at the chip's centre.
-              "absolute top-[-24px] block h-[62px] w-[30px]",
-              left ? "left-0" : "right-0"
+              // His face sits a third of the way across the figure: 10px in
+              // puts it at the chip's centre.
+              "absolute left-[10px] top-[-24px] block h-[62px] w-[30px]"
             )}
           >
-            <DrAlbrightFigure className={cn("h-full w-full", left && "-scale-x-100")} />
+            <DrAlbrightFigure className="h-full w-full" />
           </span>
         </button>
       )}
