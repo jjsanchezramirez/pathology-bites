@@ -11,6 +11,7 @@ import {
 import {
   useVirtualSlideCount,
   formatSlideCountApprox,
+  SLIDE_COUNT_FALLBACK,
 } from "@/shared/hooks/use-virtual-slide-count";
 import { rankSlidesWithExpansion } from "@/shared/utils/domain/virtual-slide-search";
 import { isViewerSupported } from "@/shared/utils/domain/repository";
@@ -65,7 +66,7 @@ export function VirtualSlideSearchTeaser() {
   // Live slide count from the corpus manifest (auto-updates with each rebuild). Falls
   // back to a floored figure until the tiny manifest resolves.
   const slideCount = useVirtualSlideCount();
-  const slideCountLabel = slideCount ? formatSlideCountApprox(slideCount) : "65,000+";
+  const slideCountLabel = slideCount ? formatSlideCountApprox(slideCount) : SLIDE_COUNT_FALLBACK;
 
   // Open a slide in the in-house viewer when its repo is renderable; otherwise fall back to the
   // source site (login-walled / non-embeddable repos) so the homepage buttons never dead-end.

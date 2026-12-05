@@ -5,6 +5,7 @@ import { usePublicStats } from "@/shared/hooks/use-public-stats";
 import {
   useVirtualSlideCount,
   formatSlideCountApprox,
+  SLIDE_COUNT_FALLBACK,
 } from "@/shared/hooks/use-virtual-slide-count";
 
 interface PublicStatsSectionProps {
@@ -16,12 +17,12 @@ export function PublicStatsSection({
   className = "",
   variant = "landing",
 }: PublicStatsSectionProps) {
-  const { stats, loading: statsLoading } = usePublicStats();
+  const { stats } = usePublicStats();
 
   // Live count from the corpus manifest (auto-updates with each rebuild); floored fallback
   // until it resolves so the figure never overstates the live total.
   const slideCount = useVirtualSlideCount();
-  const slideCountLabel = slideCount ? formatSlideCountApprox(slideCount) : "65,000+";
+  const slideCountLabel = slideCount ? formatSlideCountApprox(slideCount) : SLIDE_COUNT_FALLBACK;
 
   const getLabels = () => {
     switch (variant) {
@@ -54,11 +55,11 @@ export function PublicStatsSection({
     <section className={`relative py-16 ${className}`}>
       <div className="container mx-auto px-4 relative">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 max-w-5xl mx-auto">
-          {/* Slide-based questions: the pre-written, fact-checked bank (1,546 sets at launch) */}
+          {/* Slide-based questions: the pre-written, fact-checked bank */}
           <div className="text-center group">
             <div className="relative">
               <div className="text-5xl md:text-6xl font-bold text-primary mb-2 group-hover:scale-110 transition-transform duration-300">
-                1,500+
+                {`${stats.slideQuestions.toLocaleString()}+`}
               </div>
               <div className="absolute -inset-4 bg-primary/5 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             </div>
@@ -72,7 +73,7 @@ export function PublicStatsSection({
           <div className="text-center group">
             <div className="relative">
               <div className="text-5xl md:text-6xl font-bold text-primary mb-2 group-hover:scale-110 transition-transform duration-300">
-                {statsLoading ? "..." : `${stats.expertQuestions}+`}
+                {`${stats.expertQuestions}+`}
               </div>
               <div className="absolute -inset-4 bg-primary/5 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             </div>
@@ -86,7 +87,7 @@ export function PublicStatsSection({
           <div className="text-center group">
             <div className="relative">
               <div className="text-5xl md:text-6xl font-bold text-primary mb-2 group-hover:scale-110 transition-transform duration-300">
-                {statsLoading ? "..." : `${stats.images.toLocaleString()}+`}
+                {`${stats.images.toLocaleString()}+`}
               </div>
               <div className="absolute -inset-4 bg-primary/5 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             </div>
