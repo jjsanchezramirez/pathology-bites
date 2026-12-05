@@ -65,6 +65,8 @@ export interface GeneratedQuestion {
     image_verification?: unknown;
     fallback_attempts?: number;
     successful_model?: string;
+    /** Pre-written questions only: the model that fact-checked the writer's draft. */
+    checker_model?: string | null;
     token_usage?: {
       prompt_tokens: number;
       completion_tokens: number;

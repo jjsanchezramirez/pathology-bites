@@ -1,6 +1,7 @@
 // src/shared/components/layout/unified-sidebar.tsx
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -84,6 +85,18 @@ export function UnifiedSidebar({
   isMobileMode = false,
 }: UnifiedSidebarProps) {
   const pathname = usePathname();
+
+  // Publish the fixed rail's resting width (not the hover-expanded one) so
+  // corner widgets on the left, such as Dr. Albright, sit beside it.
+  useEffect(() => {
+    const html = document.documentElement;
+    if (isMobileMode) delete html.dataset.appRail;
+    else html.dataset.appRail = String(isCollapsed ? 64 : 256);
+    return () => {
+      delete html.dataset.appRail;
+    };
+  }, [isCollapsed, isMobileMode]);
+
   const { canAccess, isAdmin, isLoading } = useUserRole();
   const { adminMode, isTransitioning } = useDashboardTheme();
   const { count: pendingInquiriesCount } = usePendingInquiriesCount();

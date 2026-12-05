@@ -39,6 +39,7 @@ export function slideFingerprint(diagnosis: string, tileSource: string): string 
 export interface PrewrittenServing extends AssembledWsiQuestion {
   id: string;
   writerModel: string;
+  checkerModel: string | null;
 }
 
 export async function findPrewrittenQuestion(
@@ -69,7 +70,7 @@ export async function findPrewrittenQuestion(
 
     const { data: row } = await db
       .from("wsi_prewritten_questions")
-      .select("id, parts, writer_model")
+      .select("id, parts, writer_model, checker_model")
       .eq("set_key", mapped.set_key)
       .eq("kind", kind)
       .eq("active", true)
@@ -82,6 +83,7 @@ export async function findPrewrittenQuestion(
       ...assembleQuestion(row.parts as WsiQuestionParts),
       id: row.id as string,
       writerModel: row.writer_model as string,
+      checkerModel: (row.checker_model as string | null) ?? null,
     };
   } catch (error) {
     log.warn("[WSI prewritten] lookup failed, generating at runtime:", error);

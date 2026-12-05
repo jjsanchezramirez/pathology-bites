@@ -6,7 +6,6 @@ import { HeroSection } from "@/shared/components/common/hero-section";
 import { DemoQuestionSection } from "@/shared/components/common/demo-question-section";
 import { FinalCTASection } from "@/shared/components/common/final-cta-section";
 import { ScrollReveal } from "@/shared/components/common/scroll-reveal";
-import { HomepageAskAlbright } from "@/features/user/ask-albright/components/homepage-ask-albright";
 import { ASK_ALBRIGHT_ENABLED } from "@/features/user/ask-albright/lib/enabled";
 
 // The virtual-slides corpus (~2 MB brotli / ~27 MB decompressed) is loaded LAZILY by
@@ -34,9 +33,15 @@ export function LandingPage() {
         <FinalCTASection />
       </ScrollReveal>
       {/* Dr. Albright owns the bottom-right corner; scroll-to-top moves left. */}
-      {/* z-30: under the open card, which spans the width on phones. */}
-      <ScrollToTopButton className={ASK_ALBRIGHT_ENABLED ? "left-8 right-auto z-30" : undefined} />
-      <HomepageAskAlbright />
+      {/* Dr. Albright holds a bottom corner: scroll-to-top takes the other one.
+          z-30: under his open card, which spans the width on phones. */}
+      <ScrollToTopButton
+        className={
+          ASK_ALBRIGHT_ENABLED
+            ? "left-8 right-auto z-30 [html[data-albright-side=left]_&]:left-auto [html[data-albright-side=left]_&]:right-8"
+            : undefined
+        }
+      />
     </>
   );
 }

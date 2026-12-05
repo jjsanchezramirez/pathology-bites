@@ -284,6 +284,7 @@ function buildOptimizedPrompt(
             generated_at: new Date().toISOString(),
             generation_time_ms: Date.now() - startTime,
             model: `prewritten:${prewritten.writerModel}`,
+            checker_model: prewritten.checkerModel,
             diagnosis: wsi.diagnosis,
             event_id: eventId,
           },
