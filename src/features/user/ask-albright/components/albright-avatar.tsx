@@ -55,13 +55,10 @@ const between = ([lo, hi]: [number, number]) => lo + Math.random() * (hi - lo);
 export function AlbrightAvatar({
   mood,
   hovered,
-  quiet = false,
   bubbleRight = false,
 }: {
   mood: AlbrightMood;
   hovered: boolean;
-  /** No speech bubbles (tucked away). */
-  quiet?: boolean;
   /** Speech bubbles on his right (he sits on the left edge, so the left would be off screen). */
   bubbleRight?: boolean;
 }) {
@@ -139,7 +136,7 @@ export function AlbrightAvatar({
         ))}
       </span>
 
-      {bubble && !quiet && (
+      {bubble && (
         <span
           role="status"
           className={cn(

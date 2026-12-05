@@ -22,18 +22,6 @@ import { DrAlbrightFigure } from "@/shared/components/common/dr-albright-figure"
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
-/** Tucked: how far past the edge he waits (out of sight), where he stops while
- *  peeking, and his tilt toward the page, px / deg. */
-const TUCK_PX = 116;
-const PEEK_SHIFT_PX = 4;
-const PEEK_TILT_DEG = 15;
-/** Tucked: everything below his moustache (hands, pipe bowl) fades out, so
- *  only his head comes round the edge. */
-const HEAD_ONLY_MASK = "linear-gradient(to bottom, black 80%, transparent 90%)";
-/** Tucked: how often he peeks in, and for how long, ms. */
-const PEEK_EVERY_MS = 45_000;
-const PEEK_MS = 3_200;
-
 interface AskResponse {
   answer: string;
   sourceLabel: string;
@@ -718,24 +706,6 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const place = useAlbrightPlace(containerRef, figureRef);
   const left = place.side === "left";
   const tucked = place.tucked && !open;
-  // Tucked, he waits out of sight and now and then peeks his head in as a
-  // reminder; hovering or focusing the edge tab brings the peek on demand.
-  const [timedPeek, setTimedPeek] = useState(false);
-  const [tabFocused, setTabFocused] = useState(false);
-  useEffect(() => {
-    setTimedPeek(false);
-    if (!tucked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let hide: ReturnType<typeof setTimeout> | undefined;
-    const every = setInterval(() => {
-      setTimedPeek(true);
-      hide = setTimeout(() => setTimedPeek(false), PEEK_MS);
-    }, PEEK_EVERY_MS);
-    return () => {
-      clearInterval(every);
-      clearTimeout(hide);
-    };
-  }, [tucked]);
-  const peeking = tucked && (hovered || tabFocused || timedPeek);
   const viewport = useVisibleViewport(open);
   // Keyboard up: drop the seated figure (~140px) so the answer keeps the room.
   const keyboardUp = (viewport?.keyboard ?? 0) > 80;
@@ -978,7 +948,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       className={cn(
         "group/albright fixed z-40 flex flex-col",
         left ? "items-start" : "items-end",
-        // Tucked, only the edge tab (and the head while it peeks) takes clicks.
+        // Tucked, only the face chip takes clicks.
         tucked && "pointer-events-none"
       )}
       onMouseEnter={() => {
@@ -1025,49 +995,26 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           tucked ? "m-0" : left ? (open ? "ml-8" : "ml-[44px]") : open ? "mr-8" : "mr-[44px]",
           !open && "touch-none select-none",
           !open && !tucked && (place.dragging ? "cursor-grabbing" : "cursor-grab"),
-          // Tucked: tilted past the edge, head toward the page; he slides in just
-          // far enough for his face to lean round the edge while peeking.
-          tucked && "duration-500",
-          tucked && (peeking ? "pointer-events-auto cursor-pointer" : "invisible"),
-          keyboardUp && "hidden"
+          // Tucked, the face chip below stands in for him.
+          (keyboardUp || tucked) && "hidden"
         )}
-        style={
-          tucked
-            ? {
-                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)`,
-                // Shown at once on the way in; hidden only once the slide out is done.
-                transition: peeking
-                  ? "transform 500ms ease-out"
-                  : "transform 500ms ease-out, visibility 0s linear 500ms",
-              }
-            : undefined
-        }
       >
-        <span
-          ref={figureRef}
-          className="block origin-bottom"
-          style={
-            tucked ? { maskImage: HEAD_ONLY_MASK, WebkitMaskImage: HEAD_ONLY_MASK } : undefined
-          }
-        >
+        <span ref={figureRef} className="block origin-bottom">
           <AlbrightAvatar
             mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
             hovered={hovered}
-            quiet={tucked}
             // On the left edge he talks on his right, toward the page.
             bubbleRight={left}
           />
         </span>
       </button>
 
-      {/* Tucked: a little round chip with his face, half tucked into the edge.
-          Hover or focus it and he peeks round the edge; click and he comes back. */}
+      {/* Tucked: a little round chip with his face, half tucked into the edge;
+          click and he comes back. */}
       {tucked && (
         <button
           type="button"
           onClick={() => place.setTucked(false)}
-          onFocus={() => setTabFocused(true)}
-          onBlur={() => setTabFocused(false)}
           aria-label="Bring Dr. Albright back"
           title="Dr. Albright"
           className={cn(
@@ -1075,9 +1022,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
             "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             left
               ? "left-0 -translate-x-[18%] hover:translate-x-0.5 focus-visible:translate-x-0.5"
-              : "right-0 translate-x-[18%] hover:-translate-x-0.5 focus-visible:-translate-x-0.5",
-            // Out of his way while he peeks.
-            peeking && "scale-75 opacity-0"
+              : "right-0 translate-x-[18%] hover:-translate-x-0.5 focus-visible:-translate-x-0.5"
           )}
         >
           {/* His face, centred: the seated figure scaled down and shifted so
@@ -1085,9 +1030,11 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           <span
             aria-hidden
             className={cn(
-              // His face sits a third of the way across the figure: 10px in
-              // puts it at the chip's centre.
-              "absolute left-[10px] top-[-24px] block h-[62px] w-[30px]"
+              // His face sits a third of the way across the figure: 10px in puts
+              // it at the chip's centre; nudged 3px off the edge, to the centre
+              // of the part that shows.
+              "absolute top-[-26px] block h-[62px] w-[30px]",
+              left ? "left-[13px]" : "left-[7px]"
             )}
           >
             <DrAlbrightFigure className="h-full w-full" />
