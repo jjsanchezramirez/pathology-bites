@@ -55,12 +55,12 @@ const between = ([lo, hi]: [number, number]) => lo + Math.random() * (hi - lo);
 export function AlbrightAvatar({
   mood,
   hovered,
-  quiet = false,
+  bubbleRight = false,
 }: {
   mood: AlbrightMood;
   hovered: boolean;
-  /** No speech bubbles (tucked away, where he may be drawn mirrored). */
-  quiet?: boolean;
+  /** Speech bubbles on his right (he sits on the left edge, so the left would be off screen). */
+  bubbleRight?: boolean;
 }) {
   const [bubble, setBubble] = useState<string | null>(null);
   const last = useRef<string | null>(null);
@@ -126,7 +126,7 @@ export function AlbrightAvatar({
       {/* Pipe smoke from the bowl (≈ 5px, 124px at this size): a slow drift
           always, faster while thinking. Negative delays stagger the puffs from
           the first frame instead of starting them together. */}
-      <span aria-hidden className="pointer-events-none absolute left-[2px] top-[120px]">
+      <span aria-hidden className={cn("pointer-events-none absolute top-[120px]", "left-[2px]")}>
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
@@ -136,10 +136,15 @@ export function AlbrightAvatar({
         ))}
       </span>
 
-      {bubble && !quiet && (
+      {bubble && (
         <span
           role="status"
-          className="alb-bubble pointer-events-none absolute right-[calc(100%+6px)] top-[80px] whitespace-nowrap rounded-2xl rounded-br-sm border bg-background px-2.5 py-1 text-xs text-foreground shadow-md"
+          className={cn(
+            "alb-bubble pointer-events-none absolute top-[80px] whitespace-nowrap rounded-2xl border bg-background px-2.5 py-1 text-xs text-foreground shadow-md",
+            bubbleRight
+              ? "left-[calc(100%+6px)] rounded-bl-sm"
+              : "right-[calc(100%+6px)] rounded-br-sm"
+          )}
         >
           {bubble}
         </span>

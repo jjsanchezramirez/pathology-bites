@@ -7,8 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
  *
  * He rests on the left or right edge at any height. Drag him by the seated
  * figure: he leans the way he is dragged, glides to the nearer edge on release
- * and settles with a small squash. Tucked, he slides off the edge and only his
- * head peeks out. Place and tuck are remembered per browser.
+ * and settles with a small squash. Tucked, he shrinks to a small pill at the
+ * same spot. Place and tuck are remembered per browser.
  *
  * Reduced motion: no lean, glide or squash; he moves straight to his spot.
  */
@@ -75,6 +75,7 @@ export function useAlbrightPlace(
     rect: DOMRect;
     moved: boolean;
     lastX: number;
+    lastY: number;
     lastT: number;
     lean: number;
   } | null>(null);
@@ -129,6 +130,7 @@ export function useAlbrightPlace(
       rect: containerRef.current.getBoundingClientRect(),
       moved: false,
       lastX: e.clientX,
+      lastY: e.clientY,
       lastT: e.timeStamp,
       lean: 0,
     };
@@ -138,13 +140,21 @@ export function useAlbrightPlace(
     const d = drag.current;
     const el = containerRef.current;
     if (!d || d.id !== e.pointerId || !el) return;
+    // The press ended somewhere we never heard about: a drag lands where it
+    // was let go (and snaps to its wall); a press that never moved is forgotten.
+    if (e.buttons === 0) return drop(d.lastX, d.lastY);
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved) {
       if (Math.hypot(dx, dy) < DRAG_START) return;
       d.moved = true;
       setDragging(true);
-      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      try {
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      } catch {
+        // No such active pointer (already released): the drag still follows
+        // moves over the button, and pointerup ends it as usual.
+      }
     }
     el.style.transform = `translate(${dx}px, ${dy}px)`;
     if (!reducedMotion() && figureRef.current) {
@@ -153,16 +163,22 @@ export function useAlbrightPlace(
       figureRef.current.style.transform = `rotate(${d.lean.toFixed(1)}deg)`;
     }
     d.lastX = e.clientX;
+    d.lastY = e.clientY;
     d.lastT = e.timeStamp;
   };
 
-  const onPointerUp = (e: React.PointerEvent) => {
+  /**
+   * End the press at (x, y). A drag always lands: he moves to the nearer wall
+   * at the height he was let go. (Every way a press can end comes here, so a
+   * missed pointerup can never leave him floating mid-page.)
+   */
+  const drop = (x: number, y: number) => {
     const d = drag.current;
     drag.current = null;
-    if (!d || d.id !== e.pointerId || !d.moved) return;
+    if (!d || !d.moved) return;
     suppressClick.current = true;
-    const dx = e.clientX - d.x;
-    const dy = e.clientY - d.y;
+    const dx = x - d.x;
+    const dy = y - d.y;
     const left = d.rect.left + dx;
     const top = d.rect.top + dy;
     dropFrom.current = { left, top };
@@ -176,6 +192,18 @@ export function useAlbrightPlace(
         window.innerHeight - d.rect.height - ALBRIGHT_EDGE
       ),
     });
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (drag.current?.id !== e.pointerId) return;
+    drop(e.clientX, e.clientY);
+  };
+
+  // Capture lost mid-drag (the button re-rendered away, the window lost
+  // focus): land where he was last seen.
+  const onLostPointerCapture = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (d && d.id === e.pointerId) drop(d.lastX, d.lastY);
   };
 
   const onPointerCancel = () => {
@@ -244,6 +272,12 @@ export function useAlbrightPlace(
     /** No CSS transition while dragging or in the commit a drop lands in. */
     still: dragging || settling,
     consumeDrag,
-    dragHandlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel },
+    dragHandlers: {
+      onPointerDown,
+      onPointerMove,
+      onPointerUp,
+      onPointerCancel,
+      onLostPointerCapture,
+    },
   };
 }
