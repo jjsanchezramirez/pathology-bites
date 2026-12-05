@@ -27,7 +27,7 @@ export interface QuestionData {
 
 // Normalize WSI object to handle both client-side and server-side formats
 
-function extractJSONFast(response: string): string | null {
+export function extractJSONFast(response: string): string | null {
   // Strategy 1: Smart brace counting (most common case)
   const firstBrace = response.indexOf("{");
   if (firstBrace === -1) return null;

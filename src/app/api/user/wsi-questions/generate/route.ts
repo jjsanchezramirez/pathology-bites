@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveModelId } from "@/shared/config/ai-models";
 import { VirtualSlide } from "@/shared/types/virtual-slides";
 import { parseBody } from "@/shared/utils/api/parse-body";
+import { findPrewrittenQuestion } from "@/features/user/wsi-questions/server/wsi-prewritten";
 import { runAITask } from "@/shared/services/ai-fallback";
 import { log } from "@/shared/utils/logging";
 import { buildQuestionPrompt, WSI_SYSTEM_PROMPT, normalizeWSI } from "./wsi-question-prompt";
@@ -255,6 +256,40 @@ function buildOptimizedPrompt(
         errorDetail: error,
       });
       return NextResponse.json({ success: false, error }, { status: 400 });
+    }
+
+    // A stored, fact-checked set for this slide wins over generating one. Every
+    // client request carries a customPrompt, so that cannot be the switch: the
+    // kind is. A pinned model is someone benchmarking the generator -- let them.
+    const prewritten =
+      kind && !pinnedModel ? await findPrewrittenQuestion(normalizedWSI, kind) : null;
+    if (prewritten) {
+      const eventId = await recordWsiQuestionEvent(request, {
+        outcome: "generated",
+        wsi: normalizedWSI,
+        questionKind: kind,
+        model: `prewritten:${prewritten.writerModel}`,
+        generationTimeMs: Date.now() - startTime,
+        prewritten: {
+          id: prewritten.id,
+          stem: prewritten.picks.stem,
+          distractors: prewritten.picks.distractors,
+        },
+      });
+      return NextResponse.json(
+        {
+          success: true,
+          question: prewritten.question,
+          metadata: {
+            generated_at: new Date().toISOString(),
+            generation_time_ms: Date.now() - startTime,
+            model: `prewritten:${prewritten.writerModel}`,
+            diagnosis: wsi.diagnosis,
+            event_id: eventId,
+          },
+        },
+        { status: 200, headers: { "Cache-Control": "no-cache, no-store, must-revalidate" } }
+      );
     }
 
     const prompt = buildOptimizedPrompt(normalizedWSI, context, customPrompt);
