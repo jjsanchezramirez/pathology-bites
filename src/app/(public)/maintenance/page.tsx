@@ -65,9 +65,9 @@ export default function MaintenancePage() {
                 >
                   <Button
                     size="lg"
-                    className="bg-[#5865F2] hover:bg-[#4752C4] text-white px-8 py-6 text-lg
+                    className="bg-[#3E4392] hover:bg-[#32367A] text-white px-8 py-6 text-lg
                       transform hover:scale-105 active:scale-95
-                      hover:shadow-xl hover:shadow-[#5865F2]/20
+                      hover:shadow-xl hover:shadow-[#3E4392]/20
                       transition-all duration-300 ease-in-out
                       relative overflow-hidden flex items-center gap-2"
                     aria-label="Join our Discord community"
