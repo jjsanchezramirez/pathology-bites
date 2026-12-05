@@ -62,9 +62,9 @@ export function AccessDenied({
           >
             <Button
               size="lg"
-              className="bg-[#5865F2] hover:bg-[#4752C4] text-white px-12 py-6 text-lg w-full
+              className="bg-[#5157B0] hover:bg-[#444A99] text-white px-12 py-6 text-lg w-full
                 transform hover:scale-105 active:scale-95
-                hover:shadow-xl hover:shadow-[#5865F2]/20
+                hover:shadow-xl hover:shadow-[#5157B0]/20
                 transition-all duration-300 ease-in-out
                 relative overflow-hidden flex items-center justify-center gap-2"
             >
