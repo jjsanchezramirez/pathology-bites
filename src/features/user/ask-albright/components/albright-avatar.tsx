@@ -52,7 +52,16 @@ const between = ([lo, hi]: [number, number]) => lo + Math.random() * (hi - lo);
  * aria-hidden figure, a polite status bubble, and no motion under
  * prefers-reduced-motion.
  */
-export function AlbrightAvatar({ mood, hovered }: { mood: AlbrightMood; hovered: boolean }) {
+export function AlbrightAvatar({
+  mood,
+  hovered,
+  quiet = false,
+}: {
+  mood: AlbrightMood;
+  hovered: boolean;
+  /** No speech bubbles (tucked away, where he may be drawn mirrored). */
+  quiet?: boolean;
+}) {
   const [bubble, setBubble] = useState<string | null>(null);
   const last = useRef<string | null>(null);
   const lastDone = useRef(0);
@@ -127,7 +136,7 @@ export function AlbrightAvatar({ mood, hovered }: { mood: AlbrightMood; hovered:
         ))}
       </span>
 
-      {bubble && (
+      {bubble && !quiet && (
         <span
           role="status"
           className="alb-bubble pointer-events-none absolute right-[calc(100%+6px)] top-[80px] whitespace-nowrap rounded-2xl rounded-br-sm border bg-background px-2.5 py-1 text-xs text-foreground shadow-md"

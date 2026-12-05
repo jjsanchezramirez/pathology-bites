@@ -22,10 +22,13 @@ import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
 /** Tucked: how far past the edge he waits (out of sight), where he stops while
- *  peeking (his body stays past the edge, his face leans in), and his tilt, px / deg. */
+ *  peeking, and his tilt toward the page, px / deg. */
 const TUCK_PX = 116;
-const PEEK_SHIFT_PX = 12;
+const PEEK_SHIFT_PX = 4;
 const PEEK_TILT_DEG = 15;
+/** Tucked: everything below his moustache (hands, pipe bowl) fades out, so
+ *  only his head comes round the edge. */
+const HEAD_ONLY_MASK = "linear-gradient(to bottom, black 80%, transparent 90%)";
 /** Tucked: how often he peeks in, and for how long, ms. */
 const PEEK_EVERY_MS = 45_000;
 const PEEK_MS = 3_200;
@@ -1030,7 +1033,9 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         style={
           tucked
             ? {
-                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)`,
+                // His pipe and arm are on his left; on the right edge he is mirrored so
+                // they point past the edge and only hair and eyes come round it.
+                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)${left ? "" : " scaleX(-1)"}`,
                 // Shown at once on the way in; hidden only once the slide out is done.
                 transition: peeking
                   ? "transform 500ms ease-out"
@@ -1039,10 +1044,17 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
             : undefined
         }
       >
-        <span ref={figureRef} className="block origin-bottom">
+        <span
+          ref={figureRef}
+          className="block origin-bottom"
+          style={
+            tucked ? { maskImage: HEAD_ONLY_MASK, WebkitMaskImage: HEAD_ONLY_MASK } : undefined
+          }
+        >
           <AlbrightAvatar
             mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
             hovered={hovered}
+            quiet={tucked}
           />
         </span>
       </button>
@@ -1064,7 +1076,9 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         >
           <span
             className={cn(
-              "block h-10 w-[5px] bg-amber-300/80 shadow-sm transition-colors hover:bg-amber-400",
+              "block h-10 w-[5px] bg-amber-300/80 shadow-sm transition-[background-color,opacity] duration-300 hover:bg-amber-400",
+              // Out of his way while he peeks.
+              peeking && "opacity-0",
               left ? "rounded-r-full" : "rounded-l-full"
             )}
           />
