@@ -36,6 +36,8 @@ export interface WsiEventInput {
   promptTokens?: number | null;
   completionTokens?: number | null;
   errorDetail?: string | null;
+  /** Set when the question was served from the pre-written store. */
+  prewritten?: { id: string; stem: number; distractors: number[] } | null;
 }
 
 /** Truncated so one pathological error string cannot bloat the table. */
@@ -108,6 +110,16 @@ export async function recordWsiQuestionEvent(
         prompt_tokens: input.promptTokens ?? null,
         completion_tokens: input.completionTokens ?? null,
         error_detail: clip(input.errorDetail, 500),
+        // Only sent for a pre-written serving, so a deploy that lands before the
+        // migration still writes runtime rows (the columns default).
+        ...(input.prewritten
+          ? {
+              source: "prewritten",
+              prewritten_id: input.prewritten.id,
+              stem_index: input.prewritten.stem,
+              distractor_picks: input.prewritten.distractors,
+            }
+          : {}),
       })
       .select("id")
       .single();

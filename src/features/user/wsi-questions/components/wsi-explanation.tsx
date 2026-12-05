@@ -85,8 +85,15 @@ export function WSIExplanation({
           <div className="pt-2 border-t">
             <div className="text-xs text-muted-foreground text-center mb-3 leading-relaxed">
               <div className="break-words">
-                {metadata.successful_model || metadata.model} •{" "}
-                {formatTokenUsage(metadata.token_usage)} • {metadata.generation_time_ms}ms
+                {(metadata.model || "").startsWith("prewritten:") ? (
+                  // Stored questions have no token count or generation time worth showing.
+                  <>Written ahead of time and fact-checked</>
+                ) : (
+                  <>
+                    {metadata.successful_model || metadata.model} •{" "}
+                    {formatTokenUsage(metadata.token_usage)} • {metadata.generation_time_ms}ms
+                  </>
+                )}
                 {(metadata.fallback_attempts || 0) > 1 && (
                   <span className="text-amber-600"> • Backup system used</span>
                 )}
