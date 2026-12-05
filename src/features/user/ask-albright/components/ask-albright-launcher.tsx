@@ -1018,26 +1018,35 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           aria-label="Bring Dr. Albright back"
           title="Dr. Albright"
           className={cn(
-            "pointer-events-auto absolute bottom-[50px] h-10 w-10 overflow-hidden rounded-full border bg-background shadow-md",
-            "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "group/chip pointer-events-auto absolute bottom-[50px] h-10 w-10 overflow-hidden rounded-full border bg-background shadow-md",
+            "transition-[transform,box-shadow] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] hover:scale-110 hover:shadow-lg focus-visible:scale-110 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             left
               ? "left-0 -translate-x-[18%] hover:translate-x-0.5 focus-visible:translate-x-0.5"
               : "right-0 translate-x-[18%] hover:-translate-x-0.5 focus-visible:-translate-x-0.5"
           )}
         >
-          {/* His face, centred: the seated figure scaled down and shifted so
-              eyes and moustache sit in the middle of the chip. */}
+          {/* His face, close up: the seated figure scaled so eyes and moustache
+              fill the chip. `alb` gives him his blink and moustache ruffle;
+              alb-chip-face a little head wobble now and then, and he tilts
+              toward the page on hover. */}
           <span
             aria-hidden
             className={cn(
-              // His face sits a third of the way across the figure: 10px in puts
-              // it at the chip's centre; nudged 3px off the edge, to the centre
-              // of the part that shows.
-              "absolute top-[-26px] block h-[62px] w-[30px]",
-              left ? "left-[13px]" : "left-[7px]"
+              "alb alb-chip-face absolute inset-0 block transition-transform duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
+              left ? "group-hover/chip:rotate-[8deg]" : "group-hover/chip:-rotate-[8deg]"
             )}
           >
-            <DrAlbrightFigure className="h-full w-full" />
+            <span
+              className={cn(
+                // His face sits a third of the way across the figure and three
+                // quarters down: these offsets put it at the centre of the part
+                // of the chip that shows.
+                "absolute top-[-52px] block h-[92px] w-[45px]",
+                left ? "left-[8px]" : "left-[2px]"
+              )}
+            >
+              <DrAlbrightFigure className="h-full w-full" />
+            </span>
           </span>
         </button>
       )}

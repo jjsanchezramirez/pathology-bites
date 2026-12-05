@@ -44,6 +44,11 @@ export function AlbrightMotionStyles() {
       .alb-bubble {
         animation: alb-pop 200ms ease-out;
       }
+      /* The tucked face chip: a small head wobble every few seconds. */
+      .alb-chip-face {
+        transform-origin: 50% 85%;
+        animation: alb-wobble 7s ease-in-out infinite;
+      }
       @keyframes alb-blink {
         0%,
         93%,
@@ -107,6 +112,22 @@ export function AlbrightMotionStyles() {
           opacity: 0;
         }
       }
+      @keyframes alb-wobble {
+        0%,
+        84%,
+        100% {
+          rotate: 0deg;
+        }
+        87% {
+          rotate: -9deg;
+        }
+        91% {
+          rotate: 7deg;
+        }
+        95% {
+          rotate: -3deg;
+        }
+      }
       @keyframes alb-pop {
         from {
           transform: translateY(4px) scale(0.95);
@@ -118,7 +139,8 @@ export function AlbrightMotionStyles() {
         .alb .alb-moustache,
         .alb-thinking .alb-eyes,
         .alb-thinking .alb-moustache,
-        .alb-bubble {
+        .alb-bubble,
+        .alb-chip-face {
           animation: none;
         }
         .alb .alb-puff {
