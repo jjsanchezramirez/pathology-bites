@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -18,20 +18,17 @@ import { cn } from "@/shared/utils";
 import { hasLongLines, inlineLinks, parseAnswerBlocks, streamingText } from "../lib/answer-blocks";
 import type { AskVisual } from "../lib/visuals";
 import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
+import { DrAlbrightFigure } from "@/shared/components/common/dr-albright-figure";
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
-/** Tucked: how far past the edge he waits (out of sight), where he stops while
- *  peeking, and his tilt toward the page, px / deg. */
-const TUCK_PX = 116;
-const PEEK_SHIFT_PX = 4;
-const PEEK_TILT_DEG = 15;
-/** Tucked: everything below his moustache (hands, pipe bowl) fades out, so
- *  only his head comes round the edge. */
-const HEAD_ONLY_MASK = "linear-gradient(to bottom, black 80%, transparent 90%)";
-/** Tucked: how often he peeks in, and for how long, ms. */
-const PEEK_EVERY_MS = 45_000;
-const PEEK_MS = 3_200;
+/** Chip ⇄ pill morph: springy out, quick in. */
+const UNFOLD: KeyframeAnimationOptions = {
+  duration: 420,
+  easing: "cubic-bezier(0.34, 1.45, 0.64, 1)",
+};
+const FOLD: KeyframeAnimationOptions = { duration: 220, easing: "ease-in", fill: "forwards" };
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface AskResponse {
   answer: string;
@@ -717,24 +714,89 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const place = useAlbrightPlace(containerRef, figureRef);
   const left = place.side === "left";
   const tucked = place.tucked && !open;
-  // Tucked, he waits out of sight and now and then peeks his head in as a
-  // reminder; hovering or focusing the edge tab brings the peek on demand.
-  const [timedPeek, setTimedPeek] = useState(false);
-  const [tabFocused, setTabFocused] = useState(false);
-  useEffect(() => {
-    setTimedPeek(false);
-    if (!tucked || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let hide: ReturnType<typeof setTimeout> | undefined;
-    const every = setInterval(() => {
-      setTimedPeek(true);
-      hide = setTimeout(() => setTimedPeek(false), PEEK_MS);
-    }, PEEK_EVERY_MS);
-    return () => {
-      clearInterval(every);
-      clearTimeout(hide);
-    };
-  }, [tucked]);
-  const peeking = tucked && (hovered || tabFocused || timedPeek);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const chipRef = useRef<HTMLButtonElement>(null);
+  // Bring him back: the chip unfolds into the pill and he grows out of it.
+  const unfoldFrom = useRef<DOMRect | null>(null);
+  // Tuck him away: pill and figure fold toward the edge first; the fold's
+  // end state is held until the chip has replaced them, then dropped.
+  const folding = useRef<Animation[]>([]);
+  const untuck = () => {
+    unfoldFrom.current = chipRef.current?.getBoundingClientRect() ?? null;
+    place.setTucked(false);
+  };
+  const tuck = () => {
+    const pill = dialogRef.current;
+    const fig = figureRef.current;
+    if (reducedMotion() || !pill || !fig) return place.setTucked(true);
+    const out = left ? -1 : 1;
+    folding.current = [
+      pill.animate(
+        [
+          { width: `${pill.offsetWidth}px`, opacity: 1, transform: "none" },
+          { width: "44px", opacity: 0, transform: `translateX(${out * 24}px)` },
+        ],
+        FOLD
+      ),
+      fig.animate(
+        [
+          { transform: "none", opacity: 1 },
+          { transform: `translate(${out * 40}px, 40px) scale(0.3)`, opacity: 0 },
+        ],
+        FOLD
+      ),
+    ];
+    void Promise.all(folding.current.map((a) => a.finished)).then(() => place.setTucked(true));
+  };
+  useLayoutEffect(() => {
+    if (place.tucked) {
+      folding.current.forEach((a) => a.cancel());
+      folding.current = [];
+      return;
+    }
+    const from = unfoldFrom.current;
+    unfoldFrom.current = null;
+    const pill = dialogRef.current;
+    const fig = figureRef.current;
+    if (!from || !pill || !fig || reducedMotion()) return;
+    const to = pill.getBoundingClientRect();
+    pill.animate(
+      [
+        {
+          width: `${from.width}px`,
+          height: `${from.height}px`,
+          transform: `translate(${left ? from.left - to.left : from.right - to.right}px, ${from.bottom - to.bottom}px)`,
+        },
+        { width: `${to.width}px`, height: `${to.height}px`, transform: "none" },
+      ],
+      UNFOLD
+    );
+    // The label waits until the pill has room for it.
+    for (const child of Array.from(pill.children)) {
+      (child as HTMLElement).animate(
+        [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }],
+        {
+          duration: 420,
+        }
+      );
+    }
+    // He grows out of the chip: his face (three quarters down the figure)
+    // starts at the chip's centre, small, and springs up to full size. The
+    // figure scales from its bottom centre.
+    const f = fig.getBoundingClientRect();
+    const k = 0.3;
+    const dx = from.left + from.width / 2 - (f.left + f.width / 2);
+    const dy = from.top + from.height / 2 - (f.bottom - f.height * 0.25 * k);
+    fig.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${k})`, opacity: 0.5 },
+        { transform: "none", opacity: 1 },
+      ],
+      { ...UNFOLD, duration: 520 }
+    );
+    // Reads refs and the side only; runs when the tuck flips.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place.tucked]);
   const viewport = useVisibleViewport(open);
   // Keyboard up: drop the seated figure (~140px) so the answer keeps the room.
   const keyboardUp = (viewport?.keyboard ?? 0) > 80;
@@ -977,7 +1039,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       className={cn(
         "group/albright fixed z-40 flex flex-col",
         left ? "items-start" : "items-end",
-        // Tucked, only the edge tab (and the head while it peeks) takes clicks.
+        // Tucked, only the face chip takes clicks.
         tucked && "pointer-events-none"
       )}
       onMouseEnter={() => {
@@ -1007,7 +1069,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         type="button"
         onClick={() => {
           if (place.consumeDrag()) return;
-          if (place.tucked) return place.setTucked(false);
+          if (place.tucked) return untuck();
           return open ? close() : void newQuestion();
         }}
         {...(open || tucked ? {} : place.dragHandlers)}
@@ -1019,69 +1081,67 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
               : "Ask Dr. Albright (drag to move)"
         }
         className={cn(
-          "relative z-0 -mb-[10px] transition-[margin,transform] duration-300 ease-out focus-visible:outline-none motion-reduce:transition-none",
+          "relative z-0 -mb-[10px] transition-[margin,transform] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] focus-visible:outline-none motion-reduce:transition-none",
           // (160 pill - 72 avatar) / 2: centred over the pill; flush when tucked
           tucked ? "m-0" : left ? (open ? "ml-8" : "ml-[44px]") : open ? "mr-8" : "mr-[44px]",
           !open && "touch-none select-none",
           !open && !tucked && (place.dragging ? "cursor-grabbing" : "cursor-grab"),
-          // Tucked: tilted past the edge, head toward the page; he slides in just
-          // far enough for his face to lean round the edge while peeking.
-          tucked && "duration-500",
-          tucked && (peeking ? "pointer-events-auto cursor-pointer" : "invisible"),
-          keyboardUp && "hidden"
+          // Tucked, the face chip below stands in for him.
+          (keyboardUp || tucked) && "hidden"
         )}
-        style={
-          tucked
-            ? {
-                // His pipe and arm are on his left; on the right edge he is mirrored so
-                // they point past the edge and only hair and eyes come round it.
-                transform: `translateX(${(left ? -1 : 1) * (peeking ? PEEK_SHIFT_PX : TUCK_PX)}px) rotate(${(left ? 1 : -1) * PEEK_TILT_DEG}deg)${left ? "" : " scaleX(-1)"}`,
-                // Shown at once on the way in; hidden only once the slide out is done.
-                transition: peeking
-                  ? "transform 500ms ease-out"
-                  : "transform 500ms ease-out, visibility 0s linear 500ms",
-              }
-            : undefined
-        }
       >
-        <span
-          ref={figureRef}
-          className="block origin-bottom"
-          style={
-            tucked ? { maskImage: HEAD_ONLY_MASK, WebkitMaskImage: HEAD_ONLY_MASK } : undefined
-          }
-        >
+        <span ref={figureRef} className="block origin-bottom">
           <AlbrightAvatar
             mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
             hovered={hovered}
-            quiet={tucked}
+            // On the left edge he talks on his right, toward the page.
+            bubbleRight={left}
           />
         </span>
       </button>
 
-      {/* Tucked: a slim tab on the edge. Hover or focus it and he peeks; click
-          and he comes back. */}
+      {/* Tucked: a little round chip with his face, half tucked into the edge;
+          click and he comes back. */}
       {tucked && (
         <button
           type="button"
-          onClick={() => place.setTucked(false)}
-          onFocus={() => setTabFocused(true)}
-          onBlur={() => setTabFocused(false)}
+          ref={chipRef}
+          onClick={untuck}
           aria-label="Bring Dr. Albright back"
           title="Dr. Albright"
           className={cn(
-            "pointer-events-auto absolute bottom-[54px] flex h-12 w-4 items-center focus-visible:outline-none",
-            left ? "left-0 justify-start" : "right-0 justify-end"
+            "group/chip pointer-events-auto absolute bottom-[50px] h-10 w-10 overflow-hidden rounded-full border bg-background shadow-md",
+            // Pops in as the pill folds away.
+            "animate-in fade-in zoom-in-50 [animation-duration:300ms] motion-reduce:animate-none",
+            "transition-[transform,box-shadow] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] hover:scale-110 hover:shadow-lg focus-visible:scale-110 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            left
+              ? "left-0 -translate-x-[18%] hover:translate-x-0.5 focus-visible:translate-x-0.5"
+              : "right-0 translate-x-[18%] hover:-translate-x-0.5 focus-visible:-translate-x-0.5"
           )}
         >
+          {/* His face, close up: the seated figure scaled so eyes and moustache
+              fill the chip. `alb` gives him his blink and moustache ruffle;
+              alb-chip-face a little head wobble now and then, and he tilts
+              toward the page on hover. */}
           <span
+            aria-hidden
             className={cn(
-              "block h-10 w-[5px] bg-amber-300/80 shadow-sm transition-[background-color,opacity] duration-300 hover:bg-amber-400",
-              // Out of his way while he peeks.
-              peeking && "opacity-0",
-              left ? "rounded-r-full" : "rounded-l-full"
+              "alb alb-chip-face absolute inset-0 block transition-transform duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
+              left ? "group-hover/chip:rotate-[8deg]" : "group-hover/chip:-rotate-[8deg]"
             )}
-          />
+          >
+            <span
+              className={cn(
+                // His face sits a third of the way across the figure and three
+                // quarters down: these offsets put it at the centre of the part
+                // of the chip that shows.
+                "absolute top-[-72px] block h-[118px] w-[58px]",
+                left ? "left-[4px]" : "left-[-3px]"
+              )}
+            >
+              <DrAlbrightFigure className="h-full w-full" />
+            </span>
+          </span>
         </button>
       )}
 
@@ -1089,7 +1149,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       {!open && !place.tucked && (
         <button
           type="button"
-          onClick={() => place.setTucked(true)}
+          onClick={tuck}
           aria-label="Tuck Dr. Albright away"
           title="Tuck away"
           className={cn(
@@ -1107,10 +1167,12 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       )}
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-label="Ask Dr. Albright"
         className={cn(
-          "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-300 ease-out",
+          // Opens quick with a little spring past full width.
+          "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
           tucked && "hidden",
           // From md up the dashboard sidebar is a fixed 16rem rail (when
           // expanded) on the left: never let the card grow under it.
@@ -1133,7 +1195,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         {/* Body: grid-rows 0fr→1fr animates height without measuring it. */}
         <div
           className={cn(
-            "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+            "grid transition-[grid-template-rows,opacity] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
             open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
           )}
           aria-hidden={!open}

@@ -138,13 +138,24 @@ export function useAlbrightPlace(
     const d = drag.current;
     const el = containerRef.current;
     if (!d || d.id !== e.pointerId || !el) return;
+    // The press ended somewhere we never heard about (released off the button
+    // before it became a drag): forget it rather than drag on a plain hover.
+    if (e.buttons === 0) {
+      drag.current = null;
+      return;
+    }
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved) {
       if (Math.hypot(dx, dy) < DRAG_START) return;
       d.moved = true;
       setDragging(true);
-      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      try {
+        (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      } catch {
+        // No such active pointer (already released): the drag still follows
+        // moves over the button, and pointerup ends it as usual.
+      }
     }
     el.style.transform = `translate(${dx}px, ${dy}px)`;
     if (!reducedMotion() && figureRef.current) {
