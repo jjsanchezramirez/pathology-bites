@@ -27,14 +27,20 @@ export function PublicStatsSection({
     switch (variant) {
       case "about":
         return {
-          aiQuestions: { title: "AI-Generated Questions", subtitle: "Unlimited practice material" },
+          slideQuestions: {
+            title: "Slide-Based Questions",
+            subtitle: "New patient scenario every time",
+          },
           expertQuestions: { title: "Expert-Curated Questions", subtitle: "High-quality content" },
           images: { title: "Pathology Images", subtitle: "Across our question bank" },
           virtualSlides: { title: "Virtual Slides", subtitle: "Searchable WSI library" },
         };
       default: // landing
         return {
-          aiQuestions: { title: "AI-Generated Questions", subtitle: "Unlimited practice material" },
+          slideQuestions: {
+            title: "Slide-Based Questions",
+            subtitle: "New patient scenario every time",
+          },
           expertQuestions: { title: "Expert-Curated Questions", subtitle: "High-quality content" },
           images: { title: "Pathology Images", subtitle: "Across our question bank" },
           virtualSlides: { title: "Virtual Slides", subtitle: "Searchable WSI library" },
@@ -48,18 +54,18 @@ export function PublicStatsSection({
     <section className={`relative py-16 ${className}`}>
       <div className="container mx-auto px-4 relative">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 max-w-5xl mx-auto">
-          {/* AI-Generated Questions */}
+          {/* Slide-based questions: the pre-written, fact-checked bank (1,546 sets at launch) */}
           <div className="text-center group">
             <div className="relative">
               <div className="text-5xl md:text-6xl font-bold text-primary mb-2 group-hover:scale-110 transition-transform duration-300">
-                {statsLoading ? "..." : "∞"}
+                1,500+
               </div>
               <div className="absolute -inset-4 bg-primary/5 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
             </div>
             <div className="text-lg font-semibold text-foreground mb-1">
-              {labels.aiQuestions.title}
+              {labels.slideQuestions.title}
             </div>
-            <div className="text-sm text-muted-foreground">{labels.aiQuestions.subtitle}</div>
+            <div className="text-sm text-muted-foreground">{labels.slideQuestions.subtitle}</div>
           </div>
 
           {/* Expert-Curated Questions */}
