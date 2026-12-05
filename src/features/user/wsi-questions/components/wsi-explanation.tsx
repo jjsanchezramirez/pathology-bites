@@ -87,7 +87,10 @@ export function WSIExplanation({
               <div className="break-words">
                 {(metadata.model || "").startsWith("prewritten:") ? (
                   // Stored questions have no token count or generation time worth showing.
-                  <>Written ahead of time and fact-checked</>
+                  <>
+                    Written by {metadata.model.slice("prewritten:".length)}
+                    {metadata.checker_model && <> • Fact-checked by {metadata.checker_model}</>}
+                  </>
                 ) : (
                   <>
                     {metadata.successful_model || metadata.model} •{" "}
