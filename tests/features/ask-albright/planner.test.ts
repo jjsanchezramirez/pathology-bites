@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   FORMAT_INSTRUCTION,
   CHAT_SYSTEM,
@@ -165,6 +165,24 @@ describe("parsePlan", () => {
 
   it("returns the fallback plan for non-JSON", () => {
     expect(parsePlan("I think WHO", Q)).toEqual(fallbackPlan(Q));
+  });
+});
+
+describe("parsePlan — CAP protocols", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const Q_CAP = "Definition of pT3 in colon cancer";
+
+  it("accepts CAP as a source, with WHO as its fallback", () => {
+    const plan = parsePlan(JSON.stringify({ source: "cap" }), Q_CAP);
+    expect(plan.source).toBe("cap");
+    expect(plan.fallback).toBe("who");
+  });
+  it("reads WHO instead when the CAP switch is off", () => {
+    vi.stubEnv("CAP_PROTOCOLS_ENABLED", "off");
+    const plan = parsePlan(JSON.stringify({ source: "cap", fallback: "cap" }), Q_CAP);
+    expect(plan.source).toBe("who");
+    expect(plan.fallback).not.toBe("cap");
+    expect(fallbackPlan("Nottingham grade components").source).not.toBe("cap");
   });
 });
 

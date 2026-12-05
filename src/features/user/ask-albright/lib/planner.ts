@@ -18,7 +18,7 @@
  * Pure parsing/validation lives here; the model call is in ask.ts.
  */
 
-import { ANSWER_RULES, type AskSource, heuristicSource } from "./router";
+import { ANSWER_RULES, type AskSource, capEnabled, heuristicSource } from "./router";
 import { KNOWN_STAINS } from "./tables";
 
 export type AnswerFormat = "sentence" | "bullets" | "paragraph" | "table" | "marker" | "criteria";
@@ -74,9 +74,9 @@ export const PLANNER_HEDGE_MODEL = "groq:openai/gpt-oss-20b";
 export const PLANNER_HEDGE_FALLBACK_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 
 export const PLANNER_SYSTEM = `You plan answers for a pathology Q&A tool. Reply with JSON only:
-{"scope":"ok"|"chat"|"off_topic"|"too_broad","source":"who"|"outlines"|"pubmed"|"literature","fallback":"who"|"outlines"|"pubmed"|"literature","query":"...","focus":"...","format":"sentence"|"bullets"|"paragraph"|"table"|"marker","items":["..."],"visual":"diagram"|"images"|"none"}
+{"scope":"ok"|"chat"|"off_topic"|"too_broad","source":"who"|"outlines"|"pubmed"|"literature"|"cap","fallback":"who"|"outlines"|"pubmed"|"literature"|"cap","query":"...","focus":"...","format":"sentence"|"bullets"|"paragraph"|"table"|"marker","items":["..."],"visual":"diagram"|"images"|"none"}
 - scope: chat only for greetings, thanks or small talk with no pathology in it; any question about a disease, finding, stain or test is ok. off_topic only if clearly not about pathology or medicine and not small talk. A request for a picture, image, figure or diagram of a pathology subject is ok. A bare term, eponym, named algorithm, score, classification or test (a person's name followed by "algorithm", "criteria", "classification") is ok: assume the pathology meaning. too_broad only if it asks for a whole organ system or field rather than named diagnoses (\"explain all of soft tissue pathology\", \"all bone tumours\"). Comparing any list of named diagnoses is ok, however long (e.g. an IHC table of eight lymphomas).
-- source: who = WHO classification, definitions, grading, diagnostic criteria; outlines = textbook morphology, immunostains, differentials, IHC panels; pubmed = study results, sensitivity/specificity, percentages, outcomes; literature = newer or detailed findings. fallback: the next best, different from source.
+- source: who = WHO classification, definitions, WHO grade and nomenclature, diagnostic criteria; cap = the CAP cancer protocols: pTNM and FIGO staging categories (what pT3a or pN1 means), how a cancer is graded (Nottingham, Gleason / grade group, FIGO grade), margins, lymph node counts, treatment response, what a cancer report must include, and CAP's notes on these; outlines = textbook morphology, immunostains, differentials, IHC panels; pubmed = study results, sensitivity/specificity, percentages, outcomes; literature = newer or detailed findings. fallback: the next best, different from source.
 - query: 3-8 search words: diagnosis, marker, gene or feature names (expand abbreviations, correct misspellings, keep marker names). For a marker question: the marker name plus \"immunostain\".
 - focus: what to look for in the sources, under 12 words. Never state an answer or a fact. A bare comparison that names no aspect ("A vs B vs C", "difference between A and B") needs the features that tell the items apart across clinical setting, morphology, immunophenotype and genetics, not immunostains alone; when the question names an aspect (IHC, stains, genetics, morphology), focus on that aspect.
 - format: marker when the question is about an immunostain itself (what it stains, where it is positive or negative), not about one diagnosis; table for comparing 2+ items, including any \"X vs Y\"; bullets for lists; sentence for a single fact; else paragraph. Marker questions use source outlines.
@@ -180,7 +180,7 @@ export function namesMarker(question: string): boolean {
   );
 }
 
-const SOURCES: AskSource[] = ["who", "outlines", "pubmed", "literature"];
+const SOURCES: AskSource[] = ["who", "outlines", "pubmed", "literature", "cap"];
 const FORMATS: AnswerFormat[] = ["sentence", "bullets", "paragraph", "table", "marker"];
 const SCOPES: PlanScope[] = ["ok", "chat", "off_topic", "too_broad"];
 
@@ -235,7 +235,7 @@ export function fallbackPlan(question: string): Plan {
   return {
     scope: isChat(question) ? "chat" : "ok",
     source,
-    fallback: source === "outlines" ? "pubmed" : "outlines",
+    fallback: source === "outlines" ? "pubmed" : source === "cap" ? "who" : "outlines",
     query: question,
     focus: "",
     // Also the plan when the planner misses its deadline, so wording rules
@@ -271,9 +271,12 @@ export function parsePlan(raw: string, question: string): Plan {
   // answered pathology from memory, without sources.
   const picked = pick(j.scope, SCOPES, "ok");
   const scope = isChat(question) ? "chat" : picked === "chat" ? "ok" : picked;
-  const source = pick(j.source, SOURCES, base.source);
-  let fallback = pick(j.fallback, SOURCES, base.fallback);
-  if (fallback === source) fallback = source === "outlines" ? "pubmed" : "outlines";
+  // CAP switched off (capEnabled): a plan that names it reads WHO instead.
+  const allowed = capEnabled() ? SOURCES : SOURCES.filter((x) => x !== "cap");
+  const source = pick(j.source === "cap" && !capEnabled() ? "who" : j.source, allowed, base.source);
+  let fallback = pick(j.fallback, allowed, base.fallback);
+  if (fallback === source)
+    fallback = source === "outlines" ? "pubmed" : source === "cap" ? "who" : "outlines";
   const query =
     typeof j.query === "string" && j.query.trim().length >= 3
       ? j.query.trim().slice(0, 120)

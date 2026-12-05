@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   comparisonFollowUps,
   buildAnswerPrompt,
@@ -27,6 +27,30 @@ describe("heuristicSource", () => {
   });
   it("does not match 'who' inside other words", () => {
     expect(heuristicSource("Patients whose tumors express CK7")).toBe("outlines");
+  });
+});
+
+describe("heuristicSource — CAP protocols", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("sends TNM categories, FIGO and AJCC to CAP, even asked as a definition", () => {
+    expect(heuristicSource("Definition of pT3 in colon cancer")).toBe("cap");
+    expect(heuristicSource("What does ypT0N0 mean after neoadjuvant therapy?")).toBe("cap");
+    expect(heuristicSource("FIGO staging of endometrial carcinoma")).toBe("cap");
+  });
+  it("sends staging, nodes and grading systems to CAP unless WHO is named", () => {
+    expect(heuristicSource("How many lymph nodes should be examined in a colectomy?")).toBe("cap");
+    expect(heuristicSource("Nottingham grade components")).toBe("cap");
+    expect(heuristicSource("WHO grade of meningioma")).toBe("who");
+  });
+  it("does not read 'high-grade' as a grading question", () => {
+    expect(heuristicSource("Morphology of high-grade serous carcinoma")).not.toBe("cap");
+  });
+  it("never picks CAP when the switch is off", () => {
+    vi.stubEnv("CAP_PROTOCOLS_ENABLED", "false");
+    expect(heuristicSource("Definition of pT3 in colon cancer")).toBe("who");
+    expect(heuristicSource("Nottingham grade components")).toBe("who");
+    expect(heuristicSource("Margins in a colectomy")).toBe("outlines");
   });
 });
 

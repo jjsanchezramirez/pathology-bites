@@ -107,6 +107,8 @@ import {
 } from "./synonyms";
 import { isFactRequest } from "./fact";
 import { randomKbFact } from "./kb-fact";
+import { searchCap } from "./kb-cap";
+import { tnmCategories } from "./cap-pick";
 import { guideFollowUps, matchGuide } from "./site-guide";
 import { matchScoring, scoringCitations, scoringFollowUps } from "./scoring-guide";
 import {
@@ -374,16 +376,16 @@ async function searchCorpus(
 ): Promise<{ candidates: Candidate[]; failed: boolean }> {
   let hits: PathTalkHit[] = [];
   let failed = false;
+  const tool = source === "cap" ? "cap-library" : SOURCE_TOOL[source];
   try {
-    hits = await searchPathTalk(SOURCE_TOOL[source], query, {
-      limit: SEARCH_LIMIT,
-      timeoutMs,
-    });
+    // CAP is read from the knowledge base (kb-cap.ts), one hit per protocol; the rest is PathTalk.
+    hits =
+      source === "cap"
+        ? await searchCap(query, question, { timeoutMs })
+        : await searchPathTalk(SOURCE_TOOL[source], query, { limit: SEARCH_LIMIT, timeoutMs });
   } catch (err) {
     failed = true;
-    log.warn(
-      `[ask-albright] ${SOURCE_TOOL[source]} failed: ${err instanceof Error ? err.message : err}`
-    );
+    log.warn(`[ask-albright] ${tool} failed: ${err instanceof Error ? err.message : err}`);
   }
   const pages = rankPages(
     mergeByHref(hits.map((h): SourcedHit => ({ ...h, source }))),
@@ -427,9 +429,14 @@ async function searchCorpus(
  * The specific names a question is about: ones with a digit (TRPS1, CD117,
  * MEF2B, BCL2) or a known marker name from the knowledge base (KIT), each with
  * all its synonyms. Plain acronyms like RCC or NLPHL are often written out in
- * full, so they are left out.
+ * full, so they are left out. A TNM category also counts as named the way
+ * staging text prints it: CAP's esophagus protocol says "pT0", never "ypT0",
+ * and the missing word sent a well-scored CAP answer on to search WHO.
  */
-function subjectsOf(question: string, aliasGroups: Array<{ aliases: string[] }>): string[][] {
+export function subjectsOf(
+  question: string,
+  aliasGroups: Array<{ aliases: string[] }>
+): string[][] {
   const known = new Set(aliasGroups.flatMap((g) => g.aliases.map((a) => a.toLowerCase())));
   return (question.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) ?? ([] as string[]))
     .filter(
@@ -438,7 +445,7 @@ function subjectsOf(question: string, aliasGroups: Array<{ aliases: string[] }>)
     .map(
       (w) =>
         aliasGroups.find((g) => g.aliases.some((a) => a.toLowerCase() === w.toLowerCase()))
-          ?.aliases ?? [w]
+          ?.aliases ?? [w, ...tnmCategories(w)]
     );
 }
 
@@ -837,7 +844,9 @@ export async function* askAlbrightStream(
       guessSource,
       q,
       subject,
-      `${subject} ${syn.flatMap((g) => g.aliases).join(" ")}`,
+      // "T3a" also as "pt3a", the way staging text prints it, so the excerpt the
+      // reranker reads holds the category (CAP's renal hit: 0.01 -> 0.87).
+      `${subject} ${syn.flatMap((g) => g.aliases).join(" ")} ${tnmCategories(subject).join(" ")}`,
       termAlternatives(keyTerms(subject), syn),
       { timeoutMs: SEARCH_DEADLINE_MS, budget }
     );
@@ -961,7 +970,8 @@ export async function* askAlbrightStream(
   const searchQuery = synonymGroups.length
     ? `${plan.query} (${synonymGroups.map((g) => g.aliases.join(" / ")).join("; ")})`
     : plan.query;
-  const expanded = `${question} ${plan.focus} ${aliasWords.join(" ")}`;
+  // "ypT0N0" also as "pt0 pn0", as in the first search above.
+  const expanded = `${question} ${plan.focus} ${aliasWords.join(" ")} ${tnmCategories(question).join(" ")}`;
   const alternatives = termAlternatives(keyTerms(question), synonymGroups);
   const searchTimeout = () => Math.max(1_500, SEARCH_DEADLINE_MS + 3_000 - since());
   const pastDeadline = () => since() >= SEARCH_DEADLINE_MS;
