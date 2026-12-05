@@ -8,6 +8,7 @@ import { SWRCacheProvider } from "@/shared/contexts/swr-cache-provider";
 import { cn } from "@/shared/utils";
 import "@/styles/globals.css";
 import { AuthProvider } from "@/features/auth/components/auth-provider";
+import { GlobalAskAlbright } from "@/features/user/ask-albright/components/global-ask-albright";
 import { AnalyticsProvider } from "@/shared/contexts/analytics-provider";
 import { OrganizationSchema, WebsiteSchema } from "@/shared/components/seo/structured-data";
 import { NotificationRefreshProvider } from "@/shared/contexts/notification-refresh-context";
@@ -158,6 +159,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <div className="relative flex min-h-screen flex-col">
                   <AuthProvider>
                     <div>{children}</div>
+                    <GlobalAskAlbright />
                   </AuthProvider>
                 </div>
                 <SonnerToaster />

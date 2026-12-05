@@ -3,13 +3,23 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ExternalLink, LoaderCircle, SendHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  LoaderCircle,
+  SendHorizontal,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from "lucide-react";
 
 import { cn } from "@/shared/utils";
 import { hasLongLines, inlineLinks, parseAnswerBlocks, streamingText } from "../lib/answer-blocks";
 import type { AskVisual } from "../lib/visuals";
 import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
 import { AlbrightAvatar } from "./albright-avatar";
+import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
 interface AskResponse {
   answer: string;
@@ -72,7 +82,14 @@ interface AskTable {
 }
 
 // An active quiz must not get an answer button, and Anki owns its full screen.
-const HIDDEN = [/^\/dashboard\/quiz\/(?!new$)[^/]+$/, /^\/dashboard\/anki$/];
+const HIDDEN = [
+  /^\/dashboard\/quiz\/(?!new$)[^/]+$/,
+  /^\/dashboard\/anki$/,
+  // Sign-in and account pages, maintenance, and pages built to be embedded.
+  /^\/(login|signup|forgot-password|reset-password|reset-success|verify-email|check-email|auth-error|link-expired|email-verified|email-already-verified)(\/|$)/,
+  /^\/maintenance$/,
+  /^\/embed(\/|$)/,
+];
 
 /** Touch-first device: no autofocus (it pops the keyboard over the card), bigger tap targets. */
 const isCoarsePointer = () =>
@@ -683,6 +700,10 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const [answeredQuestion, setAnsweredQuestion] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const close = useCallback(() => setOpen(false), []);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const figureRef = useRef<HTMLSpanElement>(null);
+  const place = useAlbrightPlace(containerRef, figureRef);
+  const left = place.side === "left";
   const viewport = useVisibleViewport(open);
   // Keyboard up: drop the seated figure (~140px) so the answer keeps the room.
   const keyboardUp = (viewport?.keyboard ?? 0) > 80;
@@ -921,7 +942,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-40 flex flex-col items-end"
+      ref={containerRef}
+      className={cn("group/albright fixed z-40 flex flex-col", left ? "items-start" : "items-end")}
       onMouseEnter={() => {
         setHovered(true);
         void loadHistory();
@@ -929,8 +951,16 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       onFocus={() => void loadHistory()}
       onMouseLeave={() => setHovered(false)}
       style={{
+        // Open, he comes down to the bottom so the card has the height it needs.
+        bottom: open ? ALBRIGHT_EDGE : place.bottom,
+        // Tucked, flush with the edge so only his head peeks out; on the left,
+        // past the dashboard rail.
+        ...(left
+          ? { left: place.railInset + (place.tucked && !open ? 0 : ALBRIGHT_EDGE) }
+          : { right: place.tucked && !open ? 0 : ALBRIGHT_EDGE }),
         marginBottom: "env(safe-area-inset-bottom)",
-        marginRight: "env(safe-area-inset-right)",
+        [left ? "marginLeft" : "marginRight"]: `env(safe-area-inset-${place.side})`,
+        transition: place.still ? "none" : "bottom 300ms ease-out",
         // Sit on top of the on-screen keyboard instead of behind it.
         transform: keyboardUp ? `translateY(-${viewport!.keyboard}px)` : undefined,
       }}
@@ -940,25 +970,77 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           on it. */}
       <button
         type="button"
-        onClick={() => (open ? close() : void newQuestion())}
-        aria-label={open ? "Close Ask Dr. Albright" : "Ask Dr. Albright"}
+        onClick={() => {
+          if (place.consumeDrag()) return;
+          if (place.tucked) return place.setTucked(false);
+          return open ? close() : void newQuestion();
+        }}
+        {...(open ? {} : place.dragHandlers)}
+        aria-label={
+          place.tucked
+            ? "Bring Dr. Albright back"
+            : open
+              ? "Close Ask Dr. Albright"
+              : "Ask Dr. Albright (drag to move)"
+        }
         className={cn(
-          "relative z-0 -mb-[10px] transition-[margin,transform] duration-300 ease-out focus-visible:outline-none",
-          open ? "mr-8" : "mr-[44px]", // (160 pill - 72 avatar) / 2: centred
+          "relative z-0 -mb-[10px] transition-[margin,transform] duration-300 ease-out focus-visible:outline-none motion-reduce:transition-none",
+          // (160 pill - 72 avatar) / 2: centred over the pill; flush when tucked
+          place.tucked && !open
+            ? "m-0"
+            : left
+              ? open
+                ? "ml-8"
+                : "ml-[44px]"
+              : open
+                ? "mr-8"
+                : "mr-[44px]",
+          !open && "touch-none select-none",
+          !open && (place.dragging ? "cursor-grabbing" : "cursor-grab"),
+          // Tucked: off the edge, tilted, only his head showing; a little more on hover.
+          place.tucked &&
+            !open &&
+            (left
+              ? "-translate-x-[30%] rotate-[6deg] hover:-translate-x-[18%] focus-visible:-translate-x-[18%]"
+              : "translate-x-[30%] -rotate-[6deg] hover:translate-x-[18%] focus-visible:translate-x-[18%]"),
           keyboardUp && "hidden"
         )}
       >
-        <AlbrightAvatar
-          mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
-          hovered={hovered}
-        />
+        <span ref={figureRef} className="block origin-bottom">
+          <AlbrightAvatar
+            mood={waiting ? "thinking" : justAnswered ? "done" : "idle"}
+            hovered={hovered}
+          />
+        </span>
       </button>
+
+      {/* Tuck him away: shown on hover or focus (always faintly on touch). */}
+      {!open && !place.tucked && (
+        <button
+          type="button"
+          onClick={() => place.setTucked(true)}
+          aria-label="Tuck Dr. Albright away"
+          title="Tuck away"
+          className={cn(
+            "absolute bottom-[42px] z-20 flex h-6 w-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100",
+            "opacity-0 group-hover/albright:opacity-100 [@media(pointer:coarse)]:opacity-70",
+            left ? "-left-2" : "-right-2"
+          )}
+        >
+          {left ? (
+            <ChevronLeft className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5" />
+          )}
+        </button>
+      )}
 
       <div
         role="dialog"
         aria-label="Ask Dr. Albright"
         className={cn(
           "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-300 ease-out",
+          place.tucked && !open && "hidden",
           // From md up the dashboard sidebar is a fixed 16rem rail (when
           // expanded) on the left: never let the card grow under it.
           !open
