@@ -6,7 +6,9 @@
  * marked `shown` (verified) ever reach these tables. On the diagnosis page each
  * row also lists the sentences behind it, each with its own source, its own
  * result and its own figure as printed — so a reader can always see where the
- * answer came from and whether the sources differ.
+ * answer came from and whether the sources differ. A verified fact limited to
+ * a subgroup of the diagnosis is never a row of its own: it is nested under
+ * its parent row (owner, 2026-12-06: verified scoped rows only).
  *
  * Frequency words follow the owner's rule: shown only when a source gave a
  * percentage or case counts; otherwise the fact is "reported".
@@ -14,6 +16,7 @@
  * Server component. Expand/collapse is native <details>, so no client JS ships.
  */
 import Link from "next/link";
+import { Fragment } from "react";
 
 import { Badge } from "@/shared/components/ui/badge";
 import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
@@ -32,6 +35,7 @@ import type {
   FactCore,
   FactSource,
   MarkerFact,
+  ScopedFact,
 } from "@/features/public/knowledge/lib/types";
 
 const TABLE_BADGE = "text-[10px] px-1.5 py-0";
@@ -199,6 +203,47 @@ function factKey(f: FactCore, i: number): string {
   return `${f.kind}-${(f.objects ?? []).map((o) => o.id).join("+")}-${i}`;
 }
 
+/**
+ * A verified fact limited to a subgroup of the diagnosis, nested under its
+ * parent row: the same test in a subgroup, or a variant's share of its
+ * gene-level alteration (PDGFRA p.D842V, 55% "among PDGFRA mutations").
+ */
+function ScopedRow({ f, parent }: { f: ScopedFact; parent: EntityFact }) {
+  const sameObject = f.object?.id === parent.object?.id;
+  const subgroup = f.scope?.name ?? f.scope_note;
+  return (
+    <tr className="border-b bg-muted/20 align-top last:border-0">
+      <td className="py-2 pl-8 pr-4">
+        <div className="border-l-2 border-muted-foreground/30 pl-3">
+          {!sameObject && f.object && (
+            <div>
+              <ConceptLink c={f.object} />
+              <div className="mt-1">
+                <MarkerKindBadge kind={markerKindOf(f.object)} className={TABLE_BADGE} />
+              </div>
+            </div>
+          )}
+          {subgroup && (
+            <p className={`text-xs ${sameObject ? "" : "mt-1"}`}>
+              <span className="text-muted-foreground">Subgroup: </span>
+              {subgroup}
+            </p>
+          )}
+        </div>
+      </td>
+      <td className="whitespace-nowrap px-4 py-2">
+        <ResultCell f={f} />
+      </td>
+      <td className="whitespace-nowrap px-4 py-2">
+        <FrequencyCell f={f} />
+      </td>
+      <td className="min-w-[20rem] px-4 py-2">
+        <SourcesCell f={f} />
+      </td>
+    </tr>
+  );
+}
+
 /** The diagnosis page: one row per verified fact, with the sentences behind it. */
 export function EntityFactTable({ facts, testLabel }: { facts: EntityFact[]; testLabel: string }) {
   return (
@@ -214,20 +259,25 @@ export function EntityFactTable({ facts, testLabel }: { facts: EntityFact[]; tes
         </thead>
         <tbody>
           {facts.map((f, i) => (
-            <tr key={factKey(f, i)} className="border-b align-top last:border-0">
-              <td className="px-4 py-2">
-                <ObjectCell f={f} />
-              </td>
-              <td className="whitespace-nowrap px-4 py-2">
-                <ResultCell f={f} />
-              </td>
-              <td className="whitespace-nowrap px-4 py-2">
-                <FrequencyCell f={f} />
-              </td>
-              <td className="min-w-[20rem] px-4 py-2">
-                <SourcesCell f={f} />
-              </td>
-            </tr>
+            <Fragment key={factKey(f, i)}>
+              <tr className="border-b align-top last:border-0">
+                <td className="px-4 py-2">
+                  <ObjectCell f={f} />
+                </td>
+                <td className="whitespace-nowrap px-4 py-2">
+                  <ResultCell f={f} />
+                </td>
+                <td className="whitespace-nowrap px-4 py-2">
+                  <FrequencyCell f={f} />
+                </td>
+                <td className="min-w-[20rem] px-4 py-2">
+                  <SourcesCell f={f} />
+                </td>
+              </tr>
+              {(f.scoped ?? []).map((s, j) => (
+                <ScopedRow key={`${factKey(f, i)}-scoped-${j}`} f={s} parent={f} />
+              ))}
+            </Fragment>
           ))}
         </tbody>
       </table>

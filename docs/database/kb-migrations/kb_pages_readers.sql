@@ -12,6 +12,8 @@
 --
 -- Rules these functions keep:
 --   * Only facts with shown = true are returned as facts. Unverified facts never reach a page.
+--   * A fact limited to a subgroup (scope_id / scope_note) is never a row of its own: a shown one is nested under its
+--     parent on /e (kb_pages_scoped_facts) and is left out of /m rows and /g counts (2026-12-06).
 --   * Each shown fact carries the statements behind it, each attributed to its own source, with
 --     the sentence as a byte-span quote (capped at 400 characters).
 --   * WHO excerpts are the first paragraph of each section of each chapter, cut to 600 characters
@@ -125,6 +127,58 @@ language sql stable security invoker set search_path = public, pg_temp as $$
   where y.rn <= p_limit
 $$;
 
+-- The shown facts limited to a subgroup of the subject (scope_id / scope_note) that belong under one shown parent row.
+-- Each goes under the first kind of parent that exists:
+--   1. a shown row about the same object (p_object);
+--   2. a gene-level alteration it is a variant of (is_a, facet molecular; p_object): PDGFRA p.D842V, 55% "among PDGFRA
+--      mutations", under PDGFRA mutation;
+--   3. an either-or row that lists it (p_members): glomus NOTCH2 rearrangement, 88% "among NOTCH gene fusions", under
+--      "one or more of NOTCH1/2/3/4 rearrangement".
+-- A scoped fact is never a row of its own on any page, and only a verified one (shown) is ever nested (owner,
+-- 2026-12-06: "verified only"). One with a qualifier (germline, somatic) is not nested: the row does not print it.
+create or replace function public.kb_pages_scoped_facts(p_subject uuid, p_kind text, p_object uuid, p_members uuid[])
+returns jsonb
+language sql stable security invoker set search_path = public, pg_temp as $$
+  with own as (  -- objects with a shown, unscoped, unqualified single-object row of their own
+    select p.object_id from facts p
+    where p.shown and p.subject_id = p_subject and p.kind = p_kind and not p.alternative
+      and p.scope_id is null and p.scope_note is null and p.qualifier is null
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'kind', f.kind,
+      'object', public.kb_pages_concept(f.object_id),
+      'objects', jsonb_build_array(public.kb_pages_concept(f.object_id)),
+      'alternative', false,
+      'scope_note', f.scope_note,
+      'scope', case when f.scope_id is not null then public.kb_pages_concept(f.scope_id) end,
+      'result', f.result, 'frequency', f.frequency,
+      'frequency_stated', f.frequency_stated, 'number_stated', f.number_stated,
+      'pooled_positive', f.pooled_positive, 'pooled_total', f.pooled_total,
+      'pooled_pct', f.pooled_pct, 'basis', f.basis,
+      'pct_low_seen', f.pct_low_seen, 'pct_high_seen', f.pct_high_seen,
+      'n_sources', f.n_sources, 'n_statements', f.n_statements,
+      'intensity', f.intensity, 'conflicting', f.conflicting, 'rolled_up', false,
+      'sources', public.kb_pages_fact_sources(f.subject_id, f.kind, f.object_id, array[f.object_id], false, false,
+                   null, f.scope_id, f.scope_note, f.qualifier))
+    order by f.object_id = p_object desc, oc.name, f.scope_note), '[]'::jsonb)
+  from facts f join concepts oc on oc.id = f.object_id
+  where f.shown and f.subject_id = p_subject and f.kind = p_kind and not f.alternative and f.qualifier is null
+    and (f.scope_id is not null or f.scope_note is not null)
+    and case
+          when p_object is not null then                                        -- 1, 2
+            f.object_id = p_object
+            or (not exists (select 1 from own where own.object_id = f.object_id)
+                and exists (select 1 from relationships r where r.from_id = f.object_id and r.to_id = p_object
+                            and r.type = 'is_a' and r.facet = 'molecular'))
+          when p_members is not null then                                       -- 3
+            f.object_id = any(p_members)
+            and not exists (select 1 from own where own.object_id = f.object_id)
+            and not exists (select 1 from relationships r join own on own.object_id = r.to_id
+                            where r.from_id = f.object_id and r.type = 'is_a' and r.facet = 'molecular')
+          else false
+        end
+$$;
+
 -- ───────────────────────────── /e/<slug> ─────────────────────────────
 
 create or replace function public.kb_pages_entity(p_slug text)
@@ -232,10 +286,17 @@ begin
           'variants', (select jsonb_agg(public.kb_pages_concept(v) order by ord)
                        from unnest(f.variant_ids) with ordinality u(v, ord)),
           'sources', public.kb_pages_fact_sources(f.subject_id, f.kind, f.object_id, f.object_ids,
-                       f.alternative, f.rolled_up, f.variant_ids, f.scope_id, f.scope_note, f.qualifier))
+                       f.alternative, f.rolled_up, f.variant_ids, f.scope_id, f.scope_note, f.qualifier),
+          -- verified subgroup rows, nested under this one (an unqualified row only)
+          'scoped', case when f.qualifier is null
+                         then public.kb_pages_scoped_facts(f.subject_id, f.kind,
+                                case when not f.alternative then f.object_id end,
+                                case when f.alternative then f.object_ids end)
+                         else '[]'::jsonb end)
         order by f.kind desc, f.n_sources desc, coalesce(oc.name, ''))
       from facts f left join concepts oc on oc.id = f.object_id
-      where f.subject_id = c.id and f.shown and f.kind in ('test_result','carries')), '[]'::jsonb)
+      where f.subject_id = c.id and f.shown and f.kind in ('test_result','carries')
+        and f.scope_id is null and f.scope_note is null), '[]'::jsonb)
   )
   into v_out
   from concepts c where c.id = v_id;
@@ -292,7 +353,8 @@ begin
           'n_sources', f.n_sources, 'intensity', f.intensity, 'conflicting', f.conflicting)
         order by f.alternative, f.n_sources desc, sc.name)
       from facts f join concepts sc on sc.id = f.subject_id
-      where f.shown and (f.object_id = c.id or (f.alternative and c.id = any(f.object_ids)))), '[]'::jsonb)
+      where f.shown and f.scope_id is null and f.scope_note is null  -- a subgroup figure only under its parent on /e
+        and (f.object_id = c.id or (f.alternative and c.id = any(f.object_ids)))), '[]'::jsonb)
   )
   into v_out
   from concepts c where c.id = v_id;
@@ -330,8 +392,8 @@ begin
       select jsonb_agg(jsonb_build_object(
           'marker', public.kb_pages_concept(m.id), 'role', m.role,
           'n_diagnoses', (select count(distinct f.subject_id) from facts f
-                          where f.shown and (f.object_id = m.id
-                                             or (f.alternative and m.id = any(f.object_ids)))))
+                          where f.shown and f.scope_id is null and f.scope_note is null
+                            and (f.object_id = m.id or (f.alternative and m.id = any(f.object_ids)))))
         order by m.sort, m.name)
       from (
         select r.from_id as id, null::text as role, 0 as sort, p.name
@@ -357,23 +419,28 @@ end $$;
 --   markers:  an /m concept with a shown fact about it (as itself, or as one of an either-or set);
 --   genes:    a /g gene whose protein, or an alteration naming it, has a shown fact.
 -- The kinds are exactly those kb_pages_entity / kb_pages_marker serve, so every listed address
--- resolves. Entities and markers are current slugs; genes are symbols (the /g address).
+-- resolves. Entities and markers are current slugs; genes are symbols (the /g address). A shown
+-- subgroup fact (scope_id / scope_note) counts for none of them: it is only ever nested under its
+-- parent row, which is a shown fact of its own.
 -- Every other page answers `noindex, follow`, by the same tests run on what the page shows
 -- (src/features/public/knowledge/lib/indexing.ts): change one, change the other.
 create or replace function public.kb_pages_sitemap()
 returns jsonb
 language sql stable security invoker set search_path = public, pg_temp as $$
-  with shown_obj as (
-    select f.object_id as id from facts f where f.shown and f.object_id is not null
+  with top as (
+    select * from facts f where f.shown and f.scope_id is null and f.scope_note is null
+  ),
+  shown_obj as (
+    select f.object_id as id from top f where f.object_id is not null
     union
-    select unnest(f.object_ids) from facts f where f.shown and f.alternative
+    select unnest(f.object_ids) from top f where f.alternative
   )
   select jsonb_build_object(
     'entities', coalesce((
       select jsonb_agg(c.slug order by c.slug) from concepts c
        where c.kind in ('diagnosis','category','syndrome') and c.status = 'active'
-         and (c.id in (select f.subject_id from facts f
-                        where f.shown and f.kind in ('test_result','carries'))
+         and (c.id in (select f.subject_id from top f
+                        where f.kind in ('test_result','carries'))
               or c.id in (select r.from_id from relationships r
                             join sources ch on ch.id = r.source_id and ch.kind = 'classification_chapter'
                             join source_copies sc on sc.source_id = ch.id and sc.is_current
@@ -406,6 +473,7 @@ revoke all on function public.kb_pages_resolve(text, text[]) from public, anon, 
 revoke all on function public.kb_pages_source(uuid) from public, anon, authenticated;
 revoke all on function public.kb_pages_concept(uuid) from public, anon, authenticated;
 revoke all on function public.kb_pages_fact_sources(uuid, text, uuid, uuid[], boolean, boolean, uuid[], uuid, text, text, int) from public, anon, authenticated;
+revoke all on function public.kb_pages_scoped_facts(uuid, text, uuid, uuid[]) from public, anon, authenticated;
 revoke all on function public.kb_pages_entity(text) from public, anon, authenticated;
 revoke all on function public.kb_pages_marker(text) from public, anon, authenticated;
 revoke all on function public.kb_pages_gene(text) from public, anon, authenticated;
@@ -414,6 +482,7 @@ grant execute on function public.kb_pages_resolve(text, text[]) to service_role;
 grant execute on function public.kb_pages_source(uuid) to service_role;
 grant execute on function public.kb_pages_concept(uuid) to service_role;
 grant execute on function public.kb_pages_fact_sources(uuid, text, uuid, uuid[], boolean, boolean, uuid[], uuid, text, text, int) to service_role;
+grant execute on function public.kb_pages_scoped_facts(uuid, text, uuid, uuid[]) to service_role;
 grant execute on function public.kb_pages_entity(text) to service_role;
 grant execute on function public.kb_pages_marker(text) to service_role;
 grant execute on function public.kb_pages_gene(text) to service_role;

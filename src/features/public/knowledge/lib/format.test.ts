@@ -6,6 +6,7 @@ import {
   frequencyText,
   plainText,
   selectExcerpts,
+  sourceFigure,
   sourceFrequency,
   sourceLabel,
 } from "./format";
@@ -95,6 +96,65 @@ describe("frequencyText", () => {
         .figure
     ).toBe("17/52 cases");
   });
+
+  it("says 'up to' when the only % stated is an upper bound", () => {
+    expect(
+      frequencyText(fact({ number_stated: true, frequency: "often", pct_low_seen: null, pct_high_seen: 67 }))
+    ).toEqual({ word: "often", figure: "up to 67%" });
+  });
+
+  it("shows a lone lower bound as its number, since the extraction does not mark one reliably", () => {
+    expect(frequencyText(fact({ number_stated: true, pct_low_seen: 90, pct_high_seen: null })).figure).toBe("90%");
+  });
+});
+
+describe("sourceFigure", () => {
+  const line: FactSource = {
+    source: {
+      id: "s",
+      kind: "classification_chapter",
+      publisher: "WHO/IARC",
+      title: "Example tumour",
+      book: null,
+      edition: null,
+      year: null,
+      journal: null,
+      pmid: null,
+      doi: null,
+      url: null,
+    },
+    result: "present",
+    frequency: null,
+    pct_low: null,
+    pct_high: null,
+    n_positive: null,
+    n_total: null,
+    pattern: null,
+    intensity: null,
+    quote: null,
+    pmids: [],
+  };
+
+  it("reads an upper bound as one: 'as many as two thirds' is up to 67%, not 67%", () => {
+    expect(sourceFigure({ ...line, pct_high: 67 })).toBe("up to 67%");
+  });
+
+  it("keeps a point value and a range as printed", () => {
+    expect(sourceFigure({ ...line, pct_low: 55, pct_high: 55 })).toBe("55%");
+    expect(sourceFigure({ ...line, pct_low: 10, pct_high: 15 })).toBe("10%–15%");
+  });
+
+  it("shows a lone lower bound as its number", () => {
+    expect(sourceFigure({ ...line, pct_low: 90 })).toBe("90%");
+  });
+
+  it("puts case counts first", () => {
+    expect(sourceFigure({ ...line, n_positive: 3, n_total: 6, pct_low: 50, pct_high: 50 })).toBe("3/6 cases · 50%");
+  });
+
+  it("returns null when the source gave no number", () => {
+    expect(sourceFigure(line)).toBeNull();
+  });
 });
 
 describe("sourceFrequency", () => {
@@ -137,6 +197,10 @@ describe("sourceFrequency", () => {
     expect(
       sourceFrequency({ ...sentence, result: "negative", frequency: "never", n_positive: 0, n_total: 11 })
     ).toBe("never");
+  });
+
+  it("keeps the word beside an upper bound, which is a number too", () => {
+    expect(sourceFrequency({ ...sentence, frequency: "sometimes", pct_high: 20 })).toBe("sometimes");
   });
 });
 

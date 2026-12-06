@@ -84,6 +84,20 @@ export interface EntityFact extends FactCore {
   variants: ConceptRef[] | null;
   /** Up to 8 sentences, WHO first. */
   sources: FactSource[];
+  /**
+   * Verified facts limited to a subgroup of the subject, nested under this row
+   * (kb_pages_scoped_facts): the same object, or a variant of this gene-level
+   * alteration. Absent from readers older than 2026-12-06.
+   */
+  scoped?: ScopedFact[];
+}
+
+/** A shown fact limited to a subgroup of the subject: PDGFRA p.D842V, 55% "among PDGFRA mutations". */
+export interface ScopedFact extends Omit<EntityFact, "scoped"> {
+  /** The subgroup as the source names it. */
+  scope_note: string | null;
+  /** The subgroup as a concept, when it is one. */
+  scope: ConceptRef | null;
 }
 
 export interface MarkerFact extends FactCore {
