@@ -17,8 +17,8 @@ type Params = { params: Promise<{ symbol: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!KNOWLEDGE_PAGES_ENABLED) return { title: "Not found" };
-  // Next has already decoded the segment: decoding it again served /g/TP%25353 as TP53, and a
-  // stray "%" as a URI error
+  // The segment arrives already decoded (in production even twice: /g/TP%25353 reaches TP53), so
+  // the page must not decode it again; the canonical below folds such stray addresses into one.
   const { symbol } = await params;
   const d = await genePage(symbol);
   if (!d) return { title: "Not found" };
