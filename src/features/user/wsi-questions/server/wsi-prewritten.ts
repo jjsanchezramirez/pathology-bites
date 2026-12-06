@@ -3,9 +3,10 @@
  *
  * A slide maps to a question set (wsi_prewritten_slides), a set holds parts per
  * kind (wsi_prewritten_questions), and one serving is a draw from those parts
- * (assembleQuestion). Anything short of a clean hit returns null and the caller
- * generates at runtime as before -- a missing table, a missing row and a slide
- * whose id now points at a different case are all "no pre-written question".
+ * (assembleQuestion). Anything short of a clean hit returns null -- a missing table, a
+ * missing row and a slide whose id now points at a different case are all "no
+ * pre-written question". There is no runtime fallback: the caller offers
+ * another slide instead of writing one on the spot.
  *
  * Service role only: both tables have RLS on and no policy.
  */
@@ -86,7 +87,57 @@ export async function findPrewrittenQuestion(
       checkerModel: (row.checker_model as string | null) ?? null,
     };
   } catch (error) {
-    log.warn("[WSI prewritten] lookup failed, generating at runtime:", error);
+    log.warn("[WSI prewritten] lookup failed:", error);
     return null;
   }
+}
+
+const PAGE = 1000;
+
+/**
+ * Which kinds each slide can be served, for the client to narrow its slide pool
+ * to slides that actually have a stored question. Fingerprints are NOT checked
+ * here (the client has no tile source to compare); a slide whose id has since
+ * moved is rejected at serve time and the client simply draws another.
+ *
+ * Both tables are paged in key order -- an unordered range read drops rows.
+ */
+export async function listPrewrittenCoverage(): Promise<Record<string, WsiQuestionKind[]>> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return {};
+  const db = createServiceClient(url, key, { auth: { persistSession: false } });
+
+  const kindsBySet = new Map<string, Set<WsiQuestionKind>>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from("wsi_prewritten_questions")
+      .select("id, set_key, kind")
+      .eq("active", true)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const r of data ?? []) {
+      const set = kindsBySet.get(r.set_key as string) ?? new Set<WsiQuestionKind>();
+      set.add(r.kind as WsiQuestionKind);
+      kindsBySet.set(r.set_key as string, set);
+    }
+    if (!data || data.length < PAGE) break;
+  }
+
+  const coverage: Record<string, WsiQuestionKind[]> = {};
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from("wsi_prewritten_slides")
+      .select("slide_id, set_key")
+      .order("slide_id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const r of data ?? []) {
+      const kinds = kindsBySet.get(r.set_key as string);
+      if (kinds && kinds.size > 0) coverage[r.slide_id as string] = [...kinds];
+    }
+    if (!data || data.length < PAGE) break;
+  }
+  return coverage;
 }

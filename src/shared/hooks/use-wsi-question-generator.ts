@@ -3,14 +3,10 @@ import { useClientWSIData } from "./use-client-wsi-data";
 import { VirtualSlide } from "@/shared/types/virtual-slides";
 import { getWSIHistoryTracker } from "@/features/user/wsi-questions/utils/wsi-history-tracker";
 import { slideMatchesCategory } from "@/features/user/wsi-questions/components/wsi-question-generator-utils";
-import { candidateAlterations } from "@/features/user/wsi-questions/utils/wsi-question-options";
 import { isViewerSupported } from "@/shared/utils/domain/repository";
 import {
   WSI_QUESTION_KINDS,
-  buildWsiQuestionPrompt,
-  chooseKind,
   DEFAULT_WSI_KINDS,
-  slideSupportsKind,
   type WsiQuestionKind,
 } from "@/features/user/wsi-questions/utils/wsi-question-kinds";
 
@@ -27,6 +23,31 @@ function prefetchKey(category: string | undefined, kinds: WsiQuestionKind[]): st
   return `${category || "all"}|${[...kinds].sort().join(",")}`;
 }
 import { log } from "@/shared/utils/logging";
+
+/**
+ * Slides that have a stored question, and the kinds each can be served. Questions
+ * are no longer written on demand, so the pool is exactly this set. Loaded once
+ * per page load; a failed load is not cached, so the next request retries.
+ */
+let coveragePromise: Promise<Record<string, WsiQuestionKind[]>> | null = null;
+function loadCoverage(): Promise<Record<string, WsiQuestionKind[]>> {
+  if (!coveragePromise) {
+    coveragePromise = fetch("/api/user/wsi-questions/coverage")
+      .then(async (res) => {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error("Your session has expired. Please sign in again to generate questions.");
+        }
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success) throw new Error("Could not load the question list.");
+        return data.coverage as Record<string, WsiQuestionKind[]>;
+      })
+      .catch((e) => {
+        coveragePromise = null;
+        throw e;
+      });
+  }
+  return coveragePromise;
+}
 
 interface QuestionData {
   stem: string;
@@ -143,27 +164,11 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
    * re-request forever against an expired session).
    */
   const requestQuestion = useCallback(
-    async (
-      wsi: VirtualSlide,
-      kind: WsiQuestionKind,
-      candidates: string[] = []
-    ): Promise<QuestionGenerationResponse> => {
-      // The prompt is built client-side per question kind. IHC and molecular
-      // questions must be handed their correct answer (the case's own recorded
-      // profile) rather than asked to invent one — a model asked to produce both
-      // the question and its own ground truth writes something plausible and
-      // wrong, and nothing downstream can catch it.
+    async (wsi: VirtualSlide, kind: WsiQuestionKind): Promise<QuestionGenerationResponse> => {
       const response = await fetch("/api/user/wsi-questions/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wsi,
-          // `kind` is sent alongside the prompt it produced. The server cannot
-          // recover it from customPrompt, and which kinds learners actually
-          // reach for is one of the things the event log is there to answer.
-          kind,
-          customPrompt: buildWsiQuestionPrompt(wsi, kind, candidates),
-        }),
+        body: JSON.stringify({ wsi, kind }),
       });
 
       if (!response.ok) {
@@ -253,22 +258,20 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
           finalWSIData = renderable;
         }
 
-        // Only slides that can carry at least ONE of the enabled kinds. Diagnosis
-        // accepts everything; IHC and molecular need the case to record the answer,
-        // which roughly half and a third of the corpus respectively do. Which kind a
-        // given slide actually gets is decided after it is picked (chooseKind), so
-        // enabling IHC alone narrows the pool while enabling it alongside diagnosis
-        // does not.
+        // Only slides with a stored question for at least ONE enabled kind. Nothing
+        // is written on demand, so a slide without a stored set cannot be asked.
+        // Which kind a given slide gets is decided after it is picked.
         const active = kinds.length > 0 ? kinds : DEFAULT_WSI_KINDS;
-        if (!active.includes("diagnosis")) {
-          const eligible = finalWSIData.filter((slide) =>
-            active.some((k) => slideSupportsKind(slide, k))
-          );
+        const coverage = await loadCoverage();
+        const kindsFor = (slide: VirtualSlide) =>
+          (coverage[slide.id] ?? []).filter((k) => active.includes(k));
+        {
+          const eligible = finalWSIData.filter((slide) => kindsFor(slide).length > 0);
           if (eligible.length === 0) {
             throw new Error(
-              active.length === 1
-                ? `No slides in this corpus record ${active[0] === "ihc" ? "an immunoprofile" : "molecular findings"}.`
-                : "No slides in this corpus record the findings these question types need."
+              active.length === 1 && active[0] !== "diagnosis"
+                ? `No slides have ${active[0] === "ihc" ? "immunohistochemistry" : "molecular"} questions yet. Switch Diagnosis on to include more.`
+                : "No slides have questions for these question types yet."
             );
           }
           finalWSIData = eligible;
@@ -383,17 +386,14 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
 
           // The slide is chosen first, then the kind from what it can support: the
           // other order would reject most slides for most kinds.
-          const kind = chooseKind(selectedWSI, active);
+          const usable = kindsFor(selectedWSI);
+          const kind = usable[Math.floor(Math.random() * usable.length)];
           attempted.add(selectedWSI.id);
           try {
             // Molecular distractors are drawn from other entities in the same
             // chapter rather than invented: supplying the material is what keeps a
             // breast question from offering leukaemia translocations.
-            questionData = await requestQuestion(
-              selectedWSI,
-              kind,
-              kind === "molecular" ? candidateAlterations(finalWSIData, selectedWSI) : []
-            );
+            questionData = await requestQuestion(selectedWSI, kind);
             if (!questionData.success || !questionData.question) {
               throw new Error("Failed to generate question");
             }

@@ -5,7 +5,7 @@ import { Info, RefreshCw } from "lucide-react";
 import { FakeSelectionHighlight } from "@/shared/components/common/fake-selection-highlight";
 import { VirtualSlide } from "@/shared/types/virtual-slides";
 import { type GeneratedQuestion } from "@/shared/hooks/use-wsi-question-generator";
-import { getOptionLabel, formatTokenUsage } from "./wsi-question-generator-utils";
+import { getOptionLabel } from "./wsi-question-generator-utils";
 
 interface WSIExplanationProps {
   question: GeneratedQuestion["question"];
@@ -85,18 +85,8 @@ export function WSIExplanation({
           <div className="pt-2 border-t">
             <div className="text-xs text-muted-foreground text-center mb-3 leading-relaxed">
               <div className="break-words">
-                {(metadata.model || "").startsWith("prewritten:") ? (
-                  // Stored questions have no token count or generation time worth showing.
-                  <>
-                    Written by {metadata.model.slice("prewritten:".length)}
-                    {metadata.checker_model && <> • Fact-checked by {metadata.checker_model}</>}
-                  </>
-                ) : (
-                  <>
-                    {metadata.successful_model || metadata.model} •{" "}
-                    {formatTokenUsage(metadata.token_usage)} • {metadata.generation_time_ms}ms
-                  </>
-                )}
+                Written by {(metadata.model || "").replace(/^prewritten:/, "")}
+                {metadata.checker_model && <> • Fact-checked by {metadata.checker_model}</>}
                 {(metadata.fallback_attempts || 0) > 1 && (
                   <span className="text-amber-600"> • Backup system used</span>
                 )}
