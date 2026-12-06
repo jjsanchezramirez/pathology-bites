@@ -109,7 +109,7 @@ function pct(n: number): string {
 }
 
 /** "29–90%", "67%", or null. */
-export function pctRange(lo: number | null, hi: number | null): string | null {
+function pctRange(lo: number | null, hi: number | null): string | null {
   if (lo === null && hi === null) return null;
   if (lo !== null && hi !== null && lo !== hi) return `${pct(lo)}–${pct(hi)}`;
   return pct((lo ?? hi) as number);
@@ -138,6 +138,15 @@ export function sourceFigure(s: FactSource): string | null {
   const p = pctRange(s.pct_low, s.pct_high);
   if (p) parts.push(p);
   return parts.length ? parts.join(" · ") : null;
+}
+
+/**
+ * One source's own frequency word, under the same "numbers only" rule as
+ * frequencyText (owner, 2026-12-05): shown only beside that source's own
+ * percentage or case counts, else null. The sentence itself is on the line.
+ */
+export function sourceFrequency(s: FactSource): string | null {
+  return sourceFigure(s) ? s.frequency : null;
 }
 
 /** Who printed it, and where to read it. */
