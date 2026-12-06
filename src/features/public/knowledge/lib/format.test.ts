@@ -6,9 +6,10 @@ import {
   frequencyText,
   plainText,
   selectExcerpts,
+  sourceFrequency,
   sourceLabel,
 } from "./format";
-import type { FactCore, RawExcerpt, SourceRef } from "./types";
+import type { FactCore, FactSource, RawExcerpt, SourceRef } from "./types";
 
 describe("firstSentence", () => {
   it("stops at the first sentence end, keeping citation markers", () => {
@@ -93,6 +94,49 @@ describe("frequencyText", () => {
       frequencyText(fact({ number_stated: true, pooled_positive: 17, pooled_total: 52, pct_low_seen: 67 }))
         .figure
     ).toBe("17/52 cases");
+  });
+});
+
+describe("sourceFrequency", () => {
+  // one sentence behind a fact; `frequency` is the word our extractor read from it
+  const sentence: FactSource = {
+    source: {
+      id: "s",
+      kind: "web_page",
+      publisher: "PathologyOutlines",
+      title: "Example tumour",
+      book: null,
+      edition: null,
+      year: null,
+      journal: null,
+      pmid: null,
+      doi: null,
+      url: null,
+    },
+    result: "positive",
+    frequency: "usually",
+    pct_low: null,
+    pct_high: null,
+    n_positive: null,
+    n_total: null,
+    pattern: null,
+    intensity: null,
+    quote: "An example sentence that gives no number.",
+    pmids: [],
+  };
+
+  it("leaves out the word when that source gave no number", () => {
+    expect(sourceFrequency(sentence)).toBeNull();
+  });
+
+  it("keeps the word beside the source's own percentage", () => {
+    expect(sourceFrequency({ ...sentence, frequency: "sometimes", pct_low: 10, pct_high: 15 })).toBe("sometimes");
+  });
+
+  it("keeps the word beside the source's own case counts, a count of zero included", () => {
+    expect(
+      sourceFrequency({ ...sentence, result: "negative", frequency: "never", n_positive: 0, n_total: 11 })
+    ).toBe("never");
   });
 });
 

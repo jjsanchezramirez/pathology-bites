@@ -23,6 +23,7 @@ import {
   frequencyText,
   markerKindOf,
   sourceFigure,
+  sourceFrequency,
   sourceLabel,
 } from "@/features/public/knowledge/lib/format";
 import type {
@@ -114,11 +115,12 @@ function FrequencyCell({ f }: { f: FactCore }) {
 function SourceLine({ s }: { s: FactSource }) {
   const label = sourceLabel(s.source);
   const figure = sourceFigure(s);
+  const word = sourceFrequency(s);
   return (
     <li className="flex flex-col gap-1 py-1.5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
         <CallBadge call={s.result} className={TABLE_BADGE} />
-        {s.frequency && <span className="text-muted-foreground">{s.frequency}</span>}
+        {word && <span className="text-muted-foreground">{word}</span>}
         {figure && <span className="font-mono">{figure}</span>}
         {s.pattern && <span className="text-muted-foreground">({s.pattern})</span>}
         <span className="text-muted-foreground/60" aria-hidden="true">
