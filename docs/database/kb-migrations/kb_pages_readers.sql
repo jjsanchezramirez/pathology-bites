@@ -422,6 +422,8 @@ end $$;
 -- resolves. Entities and markers are current slugs; genes are symbols (the /g address). A shown
 -- subgroup fact (scope_id / scope_note) counts for none of them: it is only ever nested under its
 -- parent row, which is a shown fact of its own.
+-- Every other page answers `noindex, follow`, by the same tests run on what the page shows
+-- (src/features/public/knowledge/lib/indexing.ts): change one, change the other.
 create or replace function public.kb_pages_sitemap()
 returns jsonb
 language sql stable security invoker set search_path = public, pg_temp as $$

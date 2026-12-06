@@ -1,14 +1,12 @@
 /**
  * Whether /e, /m and /g are served.
  *
- * OFF in production. These pages read curation that is still being audited —
- * parent links, organ tagging and alias lists have all moved in the last day —
- * and a public URL is a promise that what it shows is settled. It is not yet.
+ * ON in production since 2026-12-05: the Vercel project sets
+ * NEXT_PUBLIC_KNOWLEDGE_PAGES=1 (without it, production serves none of them).
+ * Pages with nothing to show yet are served, but kept out of search results
+ * (./indexing.ts).
  *
- * They stay ON everywhere else, so `npm run dev` and preview deploys keep
- * working on them.
- *
- * To turn them on in production, set NEXT_PUBLIC_KNOWLEDGE_PAGES=1.
+ * Everywhere else they are always on, so `npm run dev` keeps working on them.
  *
  * Verified in a real production build: the NODE_ENV half folds away and the
  * server bundle keeps `"1" === process.env.NEXT_PUBLIC_KNOWLEDGE_PAGES`, read at

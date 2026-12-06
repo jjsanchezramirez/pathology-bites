@@ -1,0 +1,42 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { markerPage } = vi.hoisted(() => ({ markerPage: vi.fn() }));
+vi.mock("@/features/public/knowledge/lib/queries", () => ({ markerPage }));
+vi.mock("@/features/public/knowledge/lib/enabled", () => ({ KNOWLEDGE_PAGES_ENABLED: true }));
+
+import { generateMetadata } from "./page";
+
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+// a made-up marker; the real ones come from kb_pages_marker()
+const marker = (facts: unknown[]) => ({
+  concept: {
+    id: "00000000-0000-0000-0000-000000000003",
+    slug: "protein-ex1",
+    name: "EX1 protein",
+    kind: "protein",
+    definition: null,
+  },
+  via_former_slug: false,
+  alteration: null,
+  genes: [],
+  names: [],
+  facts,
+});
+
+// the same test kb_pages_sitemap() applies: a marker is listed when a diagnosis has a shown fact about it
+describe("/m/[slug]", () => {
+  beforeEach(() => markerPage.mockReset());
+
+  it("keeps a marker with no verified finding out of search results, links still followed", async () => {
+    markerPage.mockResolvedValue(marker([]));
+    expect((await generateMetadata(params("protein-ex1"))).robots).toEqual({
+      index: false,
+      follow: true,
+    });
+  });
+
+  it("leaves a marker with a verified finding to the site's default robots", async () => {
+    markerPage.mockResolvedValue(marker([{ kind: "test_result" }]));
+    expect(await generateMetadata(params("protein-ex1"))).not.toHaveProperty("robots");
+  });
+});
