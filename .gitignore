@@ -29,7 +29,7 @@ pids/
 *.pid.lock
 
 # Testing
-coverage/
+/coverage/
 .nyc_output/
 
 # OS files
