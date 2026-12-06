@@ -55,22 +55,6 @@ export const WSI_KINDS_STORAGE_KEY = "wsi-question-kinds";
 /** The set a reader starts with, and what an empty selection falls back to. */
 export const DEFAULT_WSI_KINDS: WsiQuestionKind[] = ["diagnosis"];
 
-/**
- * Pick which kind of question this slide gets, among the ones the reader has
- * enabled. Random rather than ordered: with diagnosis and IHC both on, a fixed
- * order would mean every slide recording an immunoprofile always came back as
- * an IHC question and the reader would never see it asked the other way.
- */
-export function chooseKind(
-  slide: VirtualSlide,
-  enabled: WsiQuestionKind[],
-  random: () => number = Math.random
-): WsiQuestionKind {
-  const usable = enabled.filter((k) => slideSupportsKind(slide, k));
-  if (usable.length === 0) return "diagnosis";
-  return usable[Math.floor(random() * usable.length)];
-}
-
 function meta(slide: VirtualSlide): Record<string, unknown> {
   return (slide.source_metadata ?? {}) as Record<string, unknown>;
 }
