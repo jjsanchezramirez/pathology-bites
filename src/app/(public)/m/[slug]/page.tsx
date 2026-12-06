@@ -12,8 +12,16 @@ import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled
 import { markerHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 import type { ConceptRef } from "@/features/public/knowledge/lib/types";
 
-export const revalidate = 3600;
+/* Rendered on the first request, then served from Vercel's cache for a day (ISR). The
+ * knowledge base changes only when it is re-shipped, and a deploy starts a fresh cache. */
+export const revalidate = 86400;
 export const dynamicParams = true;
+
+/** Empty on purpose: nothing is built ahead of time, but the route becomes ISR, not
+ * render-on-every-request (see the note on generateStaticParams in e/[slug]/page.tsx). */
+export function generateStaticParams(): { slug: string }[] {
+  return [];
+}
 
 type Params = { params: Promise<{ slug: string }> };
 

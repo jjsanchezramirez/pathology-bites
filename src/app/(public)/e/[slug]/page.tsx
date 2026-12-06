@@ -14,11 +14,23 @@ import { EntityFactTable } from "@/features/public/knowledge/components/fact-tab
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { entityHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 
-/* Rendered on demand and cached for an hour. Pre-rendering every diagnosis at
- * build time would add thousands of queries to every deploy for pages most of
- * which nobody asks for that day. */
-export const revalidate = 3600;
+/* Rendered on the first request and then served from Vercel's cache for a day
+ * (ISR), like /m and /g. The knowledge base changes only when it is re-shipped, and a
+ * deploy starts a fresh cache. */
+export const revalidate = 86400;
 export const dynamicParams = true;
+
+/**
+ * No page is built ahead of time: pre-rendering every diagnosis would add
+ * thousands of queries to every deploy for pages most of which nobody asks for
+ * that day. Returning an empty list still matters. Without generateStaticParams
+ * Next treats a dynamic route as fully dynamic and renders it on every request,
+ * which `revalidate` alone does not change (the build listed /e, /m and /g as
+ * "ƒ Dynamic"); with it, each page is rendered once and then cached.
+ */
+export function generateStaticParams(): { slug: string }[] {
+  return [];
+}
 
 type Params = { params: Promise<{ slug: string }> };
 
