@@ -11,7 +11,10 @@
  * Verified in a real production build: the NODE_ENV half folds away and the
  * server bundle keeps `"1" === process.env.NEXT_PUBLIC_KNOWLEDGE_PAGES`, read at
  * request time. These are server components, so setting the variable and
- * restarting is enough — no rebuild. (The NEXT_PUBLIC_ prefix would also inline
+ * restarting is enough — no rebuild. On Vercel a changed variable takes effect with the
+ * next deploy, which also empties the pages' cache (they are ISR: cached for a day, so
+ * without a deploy a page already served would stay up until it expires). (The
+ * NEXT_PUBLIC_ prefix would also inline
  * it into a client bundle, which is why the same name is safe to read from
  * either side without the two disagreeing.)
  *
