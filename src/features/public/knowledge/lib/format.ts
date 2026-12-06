@@ -115,12 +115,13 @@ function pct(n: number): string {
  * thirds", "< 1%" -> pct_low null, pct_high 67 (an upper bound; 134 of the 137
  * behind shown facts state one, 2026-12-06), and "> 90%" -> pct_low 90,
  * pct_high null. A lone LOWER bound is printed as its number, not "over 90%":
- * 48 of the 279 behind shown facts are point values the extractor wrote that
- * way ("MALT1 (in 43%)"), so the shape alone cannot say which is which.
+ * 48 of the 279 behind shown facts were point values the extractor wrote that
+ * way ("MALT1 (in 43%)"; 46 fixed with l7c on 2026-12-06, the other 2 are real
+ * bounds), so the shape alone could not say which is which.
  *
- * A fact's own range (pct_low_seen / pct_high_seen) never has the upper-bound
- * shape today — facts_live folds a bound into the low end — so this changes
- * the source lines only until facts carry it.
+ * A fact's own range (pct_low_seen / pct_high_seen) has had the upper-bound
+ * shape since the 2026-12-06 ship: facts_live leaves pct_low_seen null when no
+ * source states a lower end.
  */
 function pctRange(lo: number | null, hi: number | null): string | null {
   if (lo === null && hi === null) return null;
