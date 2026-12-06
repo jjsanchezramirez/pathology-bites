@@ -1,7 +1,14 @@
 // src/app/sitemap.ts
 import { MetadataRoute } from "next";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
+import { sitemapSlugs } from "@/features/public/knowledge/lib/queries";
+import { knowledgeSitemap } from "@/features/public/knowledge/lib/sitemap-entries";
+
+/* Rebuilt daily: the knowledge pages change whenever the knowledge base is re-shipped. */
+export const revalidate = 86400;
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Trim like robots.ts: the production env value carries a trailing newline,
   // which otherwise lands inside every <loc> after the homepage.
   const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com")
@@ -9,7 +16,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     .replace(/\/+$/, "");
   const currentDate = new Date();
 
-  return [
+  const fixed: MetadataRoute.Sitemap = [
     // Homepage - highest priority
     {
       url: baseUrl,
@@ -136,4 +143,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.2,
     },
   ];
+
+  // the knowledge pages with content; none when they are off (a failed read: see sitemap-entries.ts)
+  return [...fixed, ...(await knowledgeSitemap(baseUrl, sitemapSlugs, KNOWLEDGE_PAGES_ENABLED))];
 }

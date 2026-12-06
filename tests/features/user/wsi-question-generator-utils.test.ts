@@ -7,7 +7,6 @@ import {
   getRepositoryFromId,
   ensureWSIRepository,
   getOptionLabel,
-  formatTokenUsage,
   extractCategories,
   slideMatchesCategory,
 } from "@/features/user/wsi-questions/components/wsi-question-generator-utils";
@@ -45,17 +44,6 @@ describe("getOptionLabel", () => {
   it("falls back to a letter by index", () => {
     expect(getOptionLabel("", 0)).toBe("A");
     expect(getOptionLabel("", 2)).toBe("C");
-  });
-});
-
-describe("formatTokenUsage", () => {
-  it("formats a numeric total with thousands separators", () => {
-    expect(formatTokenUsage({ total_tokens: 1234 })).toBe("1,234 tokens");
-  });
-
-  it("returns N/A when total is missing or non-numeric", () => {
-    expect(formatTokenUsage(null)).toBe("Tokens: N/A");
-    expect(formatTokenUsage({})).toBe("Tokens: N/A");
   });
 });
 

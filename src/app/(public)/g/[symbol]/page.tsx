@@ -17,12 +17,16 @@ type Params = { params: Promise<{ symbol: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!KNOWLEDGE_PAGES_ENABLED) return { title: "Not found" };
+  // The segment arrives already decoded (in production even twice: /g/TP%25353 reaches TP53), so
+  // the page must not decode it again; the canonical below folds such stray addresses into one.
   const { symbol } = await params;
-  const d = await genePage(decodeURIComponent(symbol));
+  const d = await genePage(symbol);
   if (!d) return { title: "Not found" };
   return {
     title: d.gene.symbol,
     description: d.full_name ?? `${d.gene.symbol}: the tests and alterations that reference it.`,
+    // the address the app's links and the sitemap use (fact-table.tsx, sitemap-entries.ts)
+    alternates: { canonical: `/g/${encodeURIComponent(d.gene.symbol)}` },
   };
 }
 
@@ -31,7 +35,7 @@ const ROLE: Record<string, string> = { five_prime: "5′ partner", three_prime: 
 export default async function GenePage({ params }: Params) {
   if (!KNOWLEDGE_PAGES_ENABLED) notFound();
   const { symbol } = await params;
-  const d = await genePage(decodeURIComponent(symbol));
+  const d = await genePage(symbol);
   if (!d) notFound();
   const { gene, full_name, hgnc, cytoband, markers } = d;
 

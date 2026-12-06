@@ -66,13 +66,6 @@ export function getOptionLabel(id: string, index: number): string {
   return id || String.fromCharCode(65 + index);
 }
 
-export function formatTokenUsage(tokenUsage: { total_tokens?: number } | null | undefined): string {
-  if (tokenUsage && typeof tokenUsage.total_tokens === "number") {
-    return `${tokenUsage.total_tokens.toLocaleString()} tokens`;
-  }
-  return "Tokens: N/A";
-}
-
 /** Unique, non-empty, sorted category list from the loaded WSI data. */
 export function extractCategories(wsiData: { category?: string | null }[]): string[] {
   return Array.from(new Set(wsiData.map((slide) => (slide.category || "").toString().trim())))
