@@ -28,6 +28,7 @@ import { selectExcerpts } from "./format";
 import type {
   EntityPageData,
   GenePageData,
+  KnowledgeSitemapSlugs,
   MarkerPageData,
   RawExcerpt,
 } from "./types";
@@ -84,3 +85,11 @@ export const genePage = cache(async (symbol: string): Promise<GenePageData | nul
   if (!raw?.gene) return null;
   return { ...raw, markers: raw.markers ?? [] };
 });
+
+/**
+ * The pages the sitemap lists: /e with a shown fact or WHO text, /m and /g with a shown fact
+ * (owner, 2026-12-06). One call returning jsonb, so the 1,000-row cap cannot truncate it.
+ */
+export async function sitemapSlugs(): Promise<Partial<KnowledgeSitemapSlugs> | null> {
+  return rpcJson<Partial<KnowledgeSitemapSlugs>>("kb_pages_sitemap", {});
+}

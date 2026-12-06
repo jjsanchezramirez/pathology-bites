@@ -351,6 +351,48 @@ begin
   return v_out;
 end $$;
 
+-- Every page worth listing in the sitemap (owner, 2026-12-06: "Pages with content"):
+--   entities: an /e concept with a shown fact, or WHO text (an is_a link cited to a current WHO chapter);
+--   markers:  an /m concept with a shown fact about it (as itself, or as one of an either-or set);
+--   genes:    a /g gene whose protein, or an alteration naming it, has a shown fact.
+-- The kinds are exactly those kb_pages_entity / kb_pages_marker serve, so every listed address
+-- resolves. Entities and markers are current slugs; genes are symbols (the /g address).
+create or replace function public.kb_pages_sitemap()
+returns jsonb
+language sql stable security invoker set search_path = public, pg_temp as $$
+  with shown_obj as (
+    select f.object_id as id from facts f where f.shown and f.object_id is not null
+    union
+    select unnest(f.object_ids) from facts f where f.shown and f.alternative
+  )
+  select jsonb_build_object(
+    'entities', coalesce((
+      select jsonb_agg(c.slug order by c.slug) from concepts c
+       where c.kind in ('diagnosis','category','syndrome') and c.status = 'active'
+         and (c.id in (select f.subject_id from facts f
+                        where f.shown and f.kind in ('test_result','carries'))
+              or c.id in (select r.from_id from relationships r
+                            join sources ch on ch.id = r.source_id and ch.kind = 'classification_chapter'
+                            join source_copies sc on sc.source_id = ch.id and sc.is_current
+                           where r.type = 'is_a'))), '[]'::jsonb),
+    'markers', coalesce((
+      select jsonb_agg(c.slug order by c.slug) from concepts c
+       where c.kind in ('protein','antibody','stain','probe','lab_test','alteration') and c.status = 'active'
+         and c.id in (select id from shown_obj)), '[]'::jsonb),
+    'genes', coalesce((
+      select jsonb_agg(x.name order by x.name) from (
+        select distinct gc.name from concepts gc
+         where gc.kind = 'gene'
+           and gc.id in (select r.to_id from relationships r join shown_obj s on s.id = r.from_id
+                          where r.type = 'made_by_gene'
+                         union
+                         select a.gene_id from alterations a join shown_obj s on s.id = a.concept_id
+                         union
+                         select a.partner_gene_id from alterations a join shown_obj s on s.id = a.concept_id)
+      ) x), '[]'::jsonb)
+  )
+$$;
+
 -- ───────────────────────────── grants ─────────────────────────────
 revoke all on function public.kb_pages_resolve(text, text[]) from public, anon, authenticated;
 revoke all on function public.kb_pages_source(uuid) from public, anon, authenticated;
@@ -359,6 +401,7 @@ revoke all on function public.kb_pages_fact_sources(uuid, text, uuid, uuid[], bo
 revoke all on function public.kb_pages_entity(text) from public, anon, authenticated;
 revoke all on function public.kb_pages_marker(text) from public, anon, authenticated;
 revoke all on function public.kb_pages_gene(text) from public, anon, authenticated;
+revoke all on function public.kb_pages_sitemap() from public, anon, authenticated;
 grant execute on function public.kb_pages_resolve(text, text[]) to service_role;
 grant execute on function public.kb_pages_source(uuid) to service_role;
 grant execute on function public.kb_pages_concept(uuid) to service_role;
@@ -366,3 +409,4 @@ grant execute on function public.kb_pages_fact_sources(uuid, text, uuid, uuid[],
 grant execute on function public.kb_pages_entity(text) to service_role;
 grant execute on function public.kb_pages_marker(text) to service_role;
 grant execute on function public.kb_pages_gene(text) to service_role;
+grant execute on function public.kb_pages_sitemap() to service_role;

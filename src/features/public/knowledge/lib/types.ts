@@ -174,3 +174,10 @@ export interface GenePageData {
     n_diagnoses: number;
   }[];
 }
+
+/** kb_pages_sitemap(): the pages with content, per route (slugs; gene symbols for /g). */
+export interface KnowledgeSitemapSlugs {
+  entities: string[];
+  markers: string[];
+  genes: string[];
+}
