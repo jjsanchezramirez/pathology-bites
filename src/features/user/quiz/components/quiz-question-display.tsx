@@ -174,6 +174,8 @@ export function QuizQuestionDisplay({
             persistKey={`quiz-q-${question.id}`}
             allSlides={allSlides}
             onViewSlide={setViewerSlide}
+            // After the answer is revealed, mark each option that has an in-house slide.
+            autoTerms={showExplanation ? answerOptions.map((o) => o.text) : undefined}
             className="space-y-6"
           >
             {/* Status banner: question was flagged/archived/etc. after this user answered it.

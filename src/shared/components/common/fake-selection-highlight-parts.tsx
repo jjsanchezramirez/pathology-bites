@@ -192,6 +192,54 @@ export function useTopWsiMatch(
   return top;
 }
 
+// Terms (e.g. a quiz's answer options) that the slide corpus can answer with a slide the
+// in-house viewer can render, so the host can mark them and open the viewer in one click.
+// Same bar as the selection bubble's WSI action: a confident top match, then the best
+// viewable slide among the near-ties. Terms with no such slide are simply absent.
+export function useAutoSlideTerms(
+  terms: string[] | undefined,
+  allSlides: VirtualSlide[] | null
+): Map<string, VirtualSlide> {
+  const [found, setFound] = useState<Map<string, VirtualSlide>>(new Map());
+  const key = terms ? terms.join("\u0000") : "";
+  useEffect(() => {
+    let mounted = true;
+    if (!terms || terms.length === 0 || !allSlides || allSlides.length === 0) {
+      setFound(new Map());
+      return;
+    }
+    (async () => {
+      const out = new Map<string, VirtualSlide>();
+      for (const term of terms) {
+        if (countWords(term) > SEARCH_WORD_LIMIT) continue;
+        try {
+          const { scoredSlides, topScore } = await rankSlidesWithExpansion(allSlides, term);
+          if (!mounted) return;
+          if (!scoredSlides || scoredSlides.length === 0 || topScore == null) continue;
+          const minScore = isWhoAcronymMatch(scoredSlides[0].slide, term)
+            ? TOP_MATCH_MIN_SCORE_WHO
+            : TOP_MATCH_MIN_SCORE_OTHER;
+          if (topScore < minScore) continue;
+          const tierFloor = topScore - PATHPRESENTER_TIE_DELTA;
+          const pick = scoredSlides.find(
+            ({ slide, score }) => score >= tierFloor && isViewerSupported(slide.repository)
+          );
+          if (pick) out.set(term, pick.slide);
+        } catch {
+          // a failed rank just leaves that term unmarked
+        }
+      }
+      if (mounted) setFound(out);
+    })();
+    return () => {
+      mounted = false;
+    };
+    // `terms` is identified by `key` so a new array with the same strings doesn't re-rank.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, allSlides]);
+  return found;
+}
+
 // =============================================================================
 // Bubble menu — Editor.js-inspired toolbar that pops near a text selection.
 // =============================================================================
@@ -437,6 +485,7 @@ function BubbleButton({
   shortcut,
   badge,
   accent,
+  text,
   onClick,
   disabled,
 }: {
@@ -446,6 +495,9 @@ function BubbleButton({
   shortcut?: string;
   badge?: string;
   accent?: AccentKey;
+  // When set, the button shows this caption next to the icon (always visible, not
+  // tooltip-only) — used for the action we want people to notice.
+  text?: string;
   onClick: () => void;
   disabled?: boolean;
 }) {
@@ -493,21 +545,32 @@ function BubbleButton({
       disabled={disabled}
       aria-label={label}
       style={
-        flashColors
+        text
           ? {
-              background: flashColors.bg,
-              color: flashColors.fg,
+              background: flashColors ? flashColors.bg : "#dbeafe",
+              color: flashColors ? flashColors.fg : "#1d4ed8",
               transition: `background-color ${FLASH_MS}ms ease-out, color ${FLASH_MS}ms ease-out`,
             }
-          : {
-              transition: `background-color ${FLASH_MS}ms ease-out, color ${FLASH_MS}ms ease-out`,
-            }
+          : flashColors
+            ? {
+                background: flashColors.bg,
+                color: flashColors.fg,
+                transition: `background-color ${FLASH_MS}ms ease-out, color ${FLASH_MS}ms ease-out`,
+              }
+            : {
+                transition: `background-color ${FLASH_MS}ms ease-out, color ${FLASH_MS}ms ease-out`,
+              }
       }
-      className={`relative inline-flex h-7 w-7 items-center justify-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40 ${
-        disabled ? "text-slate-400" : "text-slate-700 hover:bg-slate-100 active:bg-slate-200"
-      }`}
+      className={
+        text
+          ? `relative inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 hover:bg-blue-100 active:bg-blue-200 disabled:cursor-not-allowed disabled:opacity-40`
+          : `relative inline-flex h-7 w-7 items-center justify-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40 ${
+              disabled ? "text-slate-400" : "text-slate-700 hover:bg-slate-100 active:bg-slate-200"
+            }`
+      }
     >
       <Icon className="h-3.5 w-3.5" strokeWidth={2} />
+      {text && <span className="whitespace-nowrap">{text}</span>}
       {badge && (
         <span
           aria-hidden="true"
@@ -611,6 +674,7 @@ export function SearchActionsBar({
             <BubbleButton
               icon={ImageIcon}
               label="Google Image Search"
+              text="Google Images"
               shortcut="⌘⬆G"
               accent="blue"
               onClick={() => {
@@ -875,7 +939,7 @@ export function ContextSelectionMenu({
         position: "fixed",
         top: y,
         left: x,
-        zIndex: 70,
+        zIndex: 110,
         background: "white",
         borderRadius: 10,
         padding: 4,
