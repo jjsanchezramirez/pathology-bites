@@ -26,7 +26,12 @@ export function WSIAnswerOptions({
   onViewSlide,
 }: WSIAnswerOptionsProps) {
   return (
-    <FakeSelectionHighlight allSlides={allSlides} onViewSlide={onViewSlide}>
+    <FakeSelectionHighlight
+      allSlides={allSlides}
+      onViewSlide={onViewSlide}
+      // Once answered, underline options that have an in-house slide (hover for a preview).
+      autoTerms={isAnswered ? options?.map((o) => o.text) : undefined}
+    >
       <div className="grid gap-2" role="listbox" aria-label="Answer options">
         {options
           ?.sort((a, b) => a.id.localeCompare(b.id)) // consistent A, B, C, D, E order

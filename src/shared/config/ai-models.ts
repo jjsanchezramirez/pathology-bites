@@ -292,19 +292,6 @@ export const VISION_FALLBACK_CHAIN: string[] = [
 export const VISION_CAPABLE_MODELS = new Set<string>(VISION_FALLBACK_CHAIN);
 
 export const AI_TASKS = {
-  /** User-facing WSI question generation. maxDuration 45s. */
-  "wsi-question": {
-    chain: TEXT_FALLBACK_CHAIN,
-    // The prompt caps explanations at 2 sentences; observed completions dropped
-    // to ~700-800, so 1600 keeps ~2x headroom. Groq bills its daily cap against
-    // the RESERVED figure, so this is a 20% cut in daily-cap burn as well as a
-    // latency win. Raise it back if anything starts truncating.
-    maxTokens: 1600,
-    temperature: 0.7,
-    timeoutMs: 12_000,
-    deadlineMs: 35_000,
-    jsonMode: false, // parser already handles fenced output; don't change today's behaviour
-  },
   /**
    * Pre-writing WSI questions offline (scripts/wsi-prewrite.mts), never a
    * request path. The output is PARTS -- two stems and a pool of distractors --
@@ -317,7 +304,7 @@ export const AI_TASKS = {
     temperature: 0.5,
     timeoutMs: 60_000,
     deadlineMs: 90_000,
-    jsonMode: false, // same fenced-output parser as wsi-question
+    jsonMode: false, // fenced-output parser handles it
   },
   /** Admin question generation. maxDuration 60s. */
   "admin-question": {

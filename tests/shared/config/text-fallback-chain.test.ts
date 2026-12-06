@@ -9,12 +9,7 @@
  * accidental.
  */
 import { describe, it, expect } from "vitest";
-import {
-  AI_TASKS,
-  TEXT_FALLBACK_CHAIN,
-  getModelProvider,
-  ACTIVE_AI_MODELS,
-} from "@/shared/config/ai-models";
+import { TEXT_FALLBACK_CHAIN, getModelProvider, ACTIVE_AI_MODELS } from "@/shared/config/ai-models";
 
 /** Measured seconds to produce a full WSI question. */
 const MEASURED_SECONDS: Record<string, number> = {
@@ -78,7 +73,9 @@ describe("TEXT_FALLBACK_CHAIN", () => {
   });
 
   it("puts every model that fits the WSI deadline ahead of every model that does not", () => {
-    const budget = AI_TASKS["wsi-question"].timeoutMs / 1000;
+    // The per-attempt budget the retired runtime task used (12s); the offline
+    // pre-writer shares this chain.
+    const budget = 12;
     const fits = TEXT_FALLBACK_CHAIN.map((m) => (MEASURED_SECONDS[m] ?? 0) < budget);
     const firstMiss = fits.indexOf(false);
     if (firstMiss !== -1) {

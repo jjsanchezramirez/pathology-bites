@@ -85,9 +85,21 @@ function okResponse(model: string) {
   };
 }
 
+// Questions come only from stored sets, so the hook first asks which slides have
+// one. fetchMock keeps counting generate calls only.
+const COVERAGE = { s1: ["diagnosis"], s2: ["diagnosis"], s3: ["diagnosis", "ihc"] };
+
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", (url: string, init?: unknown) =>
+    String(url).includes("/wsi-questions/coverage")
+      ? Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, coverage: COVERAGE }),
+        })
+      : fetchMock(url, init)
+  );
 });
 
 describe("WSI question prefetch", () => {
