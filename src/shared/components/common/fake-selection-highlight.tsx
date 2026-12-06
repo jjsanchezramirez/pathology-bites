@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, Microscope } from "lucide-react";
 import type { VirtualSlide } from "@/shared/types/virtual-slides";
 import {
   MIN_CHARS,
@@ -41,6 +42,7 @@ import {
   useDelayedPresence,
   useTopMatches,
   useTopWsiMatch,
+  useAutoSlideTerms,
   useCoarsePointer,
   SearchActionsBar,
   ContextSelectionMenu,
@@ -80,6 +82,10 @@ type FakeSelectionHighlightProps = {
   // re-anchored (by text + occurrence) when the component remounts — e.g. navigating
   // away from a quiz question and back.
   persistKey?: string;
+  // Terms to mark when the slide corpus has an in-house-viewable slide for them (needs
+  // `onViewSlide`). Each gets a dotted underline and a small microscope chip that opens the
+  // viewer — the 'auto-selected' counterpart of selecting the term and picking View Slide.
+  autoTerms?: string[];
 };
 
 export function FakeSelectionHighlight(props: FakeSelectionHighlightProps) {
@@ -101,6 +107,7 @@ function FakeSelectionHighlightImpl({
   style,
   onViewSlide,
   persistKey,
+  autoTerms,
 }: FakeSelectionHighlightProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -137,6 +144,79 @@ function FakeSelectionHighlightImpl({
   const queryText = useDebouncedValue(liveQueryText, MATCH_QUERY_DEBOUNCE_MS);
   const topMatch = useTopWsiMatch(queryText, allSlides);
   const topMatches = useTopMatches(queryText, allSlides, 8);
+
+  const autoMatches = useAutoSlideTerms(onViewSlide ? autoTerms : undefined, allSlides);
+  const [autoMarks, setAutoMarks] = useState<
+    Array<{ term: string; slide: VirtualSlide; rects: LocalRect[] }>
+  >([]);
+  const recomputeAutoMarks = useCallback(() => {
+    const container = containerRef.current;
+    if (!container || autoMatches.size === 0) {
+      setAutoMarks((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    const next: Array<{ term: string; slide: VirtualSlide; rects: LocalRect[] }> = [];
+    autoMatches.forEach((slide, term) => {
+      const resolved = resolveSerializedHighlight(container, {
+        cleanText: term.replace(/\s+/g, " ").trim(),
+        occurrence: 0,
+      });
+      if (resolved) next.push({ term, slide, rects: resolved.rects });
+    });
+    setAutoMarks((prev) => {
+      const same =
+        prev.length === next.length &&
+        prev.every((p, i) => p.term === next[i].term && rectsEqual(p.rects, next[i].rects));
+      return same ? prev : next;
+    });
+  }, [autoMatches]);
+  const [hoverTerm, setHoverTerm] = useState<string | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+  const autoMarksRef = useRef(autoMarks);
+  autoMarksRef.current = autoMarks;
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const clearTimer = () => {
+      if (hoverTimerRef.current != null) {
+        window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+    };
+    const onMove = (e: MouseEvent) => {
+      if (dragRef.current || selectionRef.current || autoMarksRef.current.length === 0) return;
+      const box = el.getBoundingClientRect();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      const hit = autoMarksRef.current.find((m) =>
+        m.rects.some(
+          (r) => x >= r.left && x <= r.left + r.width && y >= r.top - 2 && y <= r.top + r.height + 2
+        )
+      );
+      clearTimer();
+      if (hit) {
+        hoverTimerRef.current = window.setTimeout(() => setHoverTerm(hit.term), 250);
+      } else {
+        hoverTimerRef.current = window.setTimeout(() => setHoverTerm(null), 180);
+      }
+    };
+    const onLeave = () => {
+      clearTimer();
+      hoverTimerRef.current = window.setTimeout(() => setHoverTerm(null), 180);
+    };
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mouseleave", onLeave);
+    return () => {
+      clearTimer();
+      el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
+    };
+  }, []);
+  const recomputeAutoMarksRef = useRef(recomputeAutoMarks);
+  recomputeAutoMarksRef.current = recomputeAutoMarks;
+  useEffect(() => {
+    recomputeAutoMarks();
+  }, [recomputeAutoMarks]);
 
   const toggleHighlight = useCallback(() => {
     const sel = selectionRef.current;
@@ -622,6 +702,7 @@ function FakeSelectionHighlightImpl({
         }
       }
     }
+    recomputeAutoMarksRef.current();
     setHighlights((prev) => {
       if (prev.length === 0) return prev;
       let changed = false;
@@ -788,13 +869,84 @@ function FakeSelectionHighlightImpl({
               width: rect.width,
               height: rect.height,
               background: HIGHLIGHT_COLOR,
+              // The rect sits ON TOP of the text (it is an overlay, not a CSS background), so
+              // a plain translucent fill washed the glyphs out. multiply tints only what is
+              // light — the page behind — and leaves dark text exactly as dark as it was.
+              mixBlendMode: "multiply",
               pointerEvents: "none",
-              zIndex: 40,
+              zIndex: 1,
               borderRadius: 2,
             }}
           />
         ))
       )}
+      {autoMarks.map((m) =>
+        m.rects.map((rect, i) => (
+          <div
+            key={`auto-${m.term}-${i}`}
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              top: rect.top + rect.height - 2,
+              left: rect.left,
+              width: rect.width,
+              height: 0,
+              borderBottom: "2px dotted rgba(37, 99, 235, 0.85)",
+              pointerEvents: "none",
+              zIndex: 1,
+            }}
+          />
+        ))
+      )}
+      {(() => {
+        const m = autoMarks.find((a) => a.term === hoverTerm);
+        const last = m?.rects[m.rects.length - 1];
+        if (!m || !last) return null;
+        const slide = m.slide;
+        return (
+          <div
+            data-no-highlight
+            onMouseEnter={() => setHoverTerm(m.term)}
+            onMouseLeave={() => setHoverTerm(null)}
+            style={{
+              position: "absolute",
+              top: last.top + last.height,
+              left: Math.max(0, last.left),
+              paddingTop: 6,
+              zIndex: 100,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setHoverTerm(null);
+                onViewSlide?.(slide);
+              }}
+              className="block w-60 overflow-hidden rounded-lg bg-white text-left shadow-lg ring-1 ring-slate-900/10 hover:ring-blue-300"
+            >
+              {slide.preview_image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={slide.preview_image_url} alt="" className="h-24 w-full object-cover" />
+              ) : (
+                <span className="flex h-24 w-full items-center justify-center bg-blue-50 text-blue-700">
+                  <Microscope className="h-7 w-7" />
+                </span>
+              )}
+              <span className="flex items-center justify-between gap-2 px-2.5 py-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-medium text-slate-800">
+                    {(slide.diagnosis || m.term).replace(/<[^>]+>/g, "")}
+                  </span>
+                  <span className="block truncate text-[10px] text-slate-500">
+                    {[slide.repository, slide.stain_type].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                <ArrowUpRight className="h-4 w-4 flex-none text-blue-700" strokeWidth={2.25} />
+              </span>
+            </button>
+          </div>
+        );
+      })()}
       {/* One layer that fades in ONCE when the selection first appears. The individual rect
           divs inside carry no animation: during a drag the rect set changes shape/count every
           frame, and a per-rect mount animation replayed its 90ms fade on every remount —
@@ -805,7 +957,7 @@ function FakeSelectionHighlightImpl({
         <div
           aria-hidden="true"
           className="fake-selection-layer"
-          style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 30 }}
+          style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1 }}
         >
           {selection.rects.map((rect, i) => (
             <div
@@ -831,7 +983,9 @@ function FakeSelectionHighlightImpl({
             opacity: contextMenu ? 0 : menuVisible ? 1 : 0,
             pointerEvents: contextMenu ? "none" : "auto",
             transition: `opacity ${MENU_FADE_DURATION_MS}ms ease-out`,
-            zIndex: 50,
+            // Floating chrome must clear every sibling surface (site search dropdown, navbar,
+            // cards); the highlight/selection layers above stay at 1, far underneath it.
+            zIndex: 100,
           }}
         >
           <SearchActionsBar
