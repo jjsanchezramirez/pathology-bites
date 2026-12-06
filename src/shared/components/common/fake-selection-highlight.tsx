@@ -815,12 +815,20 @@ function FakeSelectionHighlightImpl({
           // below the selection's last line instead.
           const BAR_CLEARANCE_PX = 40;
           const containerTop = containerRef.current?.getBoundingClientRect().top ?? 0;
+          // The bar is centred on the selection, so a selection near an edge pushed it out of
+          // the card and it got clipped. Keep its (approx.) half-width inside the container.
+          const BAR_HALF_PX = 150;
+          const containerWidth = containerRef.current?.clientWidth ?? 0;
+          const clampX = (x: number) =>
+            containerWidth > BAR_HALF_PX * 2
+              ? Math.max(BAR_HALF_PX, Math.min(containerWidth - BAR_HALF_PX, x))
+              : x;
           const fitsAbove = containerTop + first.top - BAR_CLEARANCE_PX >= VIEWPORT_TOP_SAFE_PX;
           if (fitsAbove) {
             return {
               position: "absolute" as const,
               top: first.top - 8,
-              left: first.left + first.width / 2,
+              left: clampX(first.left + first.width / 2),
               transform: "translate(-50%, -100%)",
             };
           }
@@ -828,7 +836,7 @@ function FakeSelectionHighlightImpl({
           return {
             position: "absolute" as const,
             top: last.top + last.height + 8,
-            left: last.left + last.width / 2,
+            left: clampX(last.left + last.width / 2),
             transform: "translate(-50%, 0)",
           };
         })()
