@@ -27,7 +27,7 @@ tests/
 .gitignore
 
 # Testing & logs
-coverage
+/coverage
 *.log
 
 # Temporary files
