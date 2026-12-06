@@ -352,7 +352,8 @@ begin
 end $$;
 
 -- Every page worth listing in the sitemap (owner, 2026-12-06: "Pages with content"):
---   entities: an /e concept with a shown fact, or WHO text (an is_a link cited to a current WHO chapter);
+--   entities: an /e concept with a shown fact, or WHO text the page can show (an is_a link cited to a
+--             current WHO chapter that has a passage kb_pages_entity excerpts);
 --   markers:  an /m concept with a shown fact about it (as itself, or as one of an either-or set);
 --   genes:    a /g gene whose protein, or an alteration naming it, has a shown fact.
 -- The kinds are exactly those kb_pages_entity / kb_pages_marker serve, so every listed address
@@ -374,7 +375,12 @@ language sql stable security invoker set search_path = public, pg_temp as $$
               or c.id in (select r.from_id from relationships r
                             join sources ch on ch.id = r.source_id and ch.kind = 'classification_chapter'
                             join source_copies sc on sc.source_id = ch.id and sc.is_current
-                           where r.type = 'is_a'))), '[]'::jsonb),
+                           where r.type = 'is_a'
+                             -- a passage the page can show: the conditions of kb_pages_entity's 'excerpts'
+                             and exists (select 1 from source_text t join topics tp on tp.code = t.topic
+                                          where t.copy_id = sc.id and t.topic <> 'terminology'
+                                            and t.kind in ('paragraph','list_item')
+                                            and not t.says_not_applicable)))), '[]'::jsonb),
     'markers', coalesce((
       select jsonb_agg(c.slug order by c.slug) from concepts c
        where c.kind in ('protein','antibody','stain','probe','lab_test','alteration') and c.status = 'active'
