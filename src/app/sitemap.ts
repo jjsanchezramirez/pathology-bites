@@ -144,6 +144,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // the knowledge pages with content; none when they are off or the knowledge base cannot be read
+  // the knowledge pages with content; none when they are off (a failed read: see sitemap-entries.ts)
   return [...fixed, ...(await knowledgeSitemap(baseUrl, sitemapSlugs, KNOWLEDGE_PAGES_ENABLED))];
 }

@@ -34,14 +34,25 @@ describe("knowledgeSitemap", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
-  it("leaves them out when the knowledge base call fails", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("throws when the knowledge base call fails at runtime, so Next keeps the last good sitemap", async () => {
     const fail = async () => {
       throw new Error("knowledge base unreachable");
     };
+    await expect(knowledgeSitemap(BASE, fail, true)).rejects.toThrow("knowledge base unreachable");
+  });
+
+  it("leaves them out of a build when the knowledge base call fails, and logs why", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    // made-up message; the words "KEY" / "JWT" are what the log sanitizer redacts in plain strings
+    const fail = async () => {
+      throw new Error("EXAMPLE_SERVICE_ROLE_KEY is not set");
+    };
     expect(await knowledgeSitemap(BASE, fail, true)).toEqual([]);
     expect(logged).toHaveBeenCalledOnce();
+    expect(JSON.stringify(logged.mock.calls[0])).toContain("EXAMPLE_SERVICE_ROLE_KEY is not set");
     logged.mockRestore();
+    vi.unstubAllEnvs();
   });
 
   it("treats a missing list as empty", async () => {

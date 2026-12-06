@@ -7,6 +7,7 @@
  * (sitemap-entries.test.ts) without a knowledge base.
  */
 import type { MetadataRoute } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 import { log } from "@/shared/utils/logging";
 
@@ -21,20 +22,26 @@ const ROUTES = [
   { key: "genes", path: "g", priority: 0.4 },
 ] as const;
 
-/** A failed read must not cost the fixed pages their sitemap; say why the knowledge pages are missing. */
+/**
+ * At runtime a failed read throws: Next then keeps serving the last good sitemap and retries,
+ * instead of caching one without the knowledge pages for a day. During a build it leaves them out
+ * (a knowledge-base outage must not block a deploy) and logs the error itself, since the logger
+ * redacts plain strings that mention keys or tokens, which is most of these messages.
+ */
 async function loadOrNull(load: Loader): Promise<Partial<KnowledgeSitemapSlugs> | null> {
   try {
     return await load();
   } catch (err) {
-    log.error("sitemap: knowledge pages left out:", err instanceof Error ? err.message : err);
+    if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) throw err;
+    log.error("sitemap: knowledge pages left out of this build:", err);
     return null;
   }
 }
 
 /**
- * Sitemap entries for the knowledge pages, or none when the pages are switched off or the
- * knowledge base cannot be read. No lastModified: the knowledge base keeps no per-page date, and
- * "now" on every URL teaches crawlers to ignore the field.
+ * Sitemap entries for the knowledge pages, or none when the pages are switched off. No
+ * lastModified: the knowledge base keeps no per-page date, and "now" on every URL teaches crawlers
+ * to ignore the field.
  */
 export async function knowledgeSitemap(
   baseUrl: string,
