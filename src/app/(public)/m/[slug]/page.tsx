@@ -9,6 +9,7 @@ import { Separator } from "@/shared/components/ui/separator";
 import { MarkerFactTable } from "@/features/public/knowledge/components/fact-table";
 import { markerPage } from "@/features/public/knowledge/lib/queries";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
+import { markerHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 import type { ConceptRef } from "@/features/public/knowledge/lib/types";
 
 export const revalidate = 3600;
@@ -25,6 +26,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: d.concept.name,
     description: `${d.concept.name}: the diagnoses it is reported in, and how.`,
     alternates: { canonical: `/m/${d.concept.slug}` },
+    ...noindexUnless(markerHasContent(d)),
   };
 }
 

@@ -41,4 +41,35 @@ describe("/g/[symbol]", () => {
     const meta = await generateMetadata(params("EX#1"));
     expect(meta.alternates?.canonical).toBe("/g/EX%231");
   });
+
+  // the same test kb_pages_sitemap() applies: a gene is listed when a marker naming it has a shown fact
+  it("keeps a gene whose markers have no verified finding out of search results, links still followed", async () => {
+    genePage.mockResolvedValue({ ...gene("EX1"), markers: [marker(0)] });
+    expect((await generateMetadata(params("EX1"))).robots).toEqual({ index: false, follow: true });
+  });
+
+  it("keeps a gene that no test or alteration references out of search results", async () => {
+    genePage.mockResolvedValue(gene("EX1"));
+    expect((await generateMetadata(params("EX1"))).robots).toEqual({ index: false, follow: true });
+  });
+
+  it("leaves a gene with a verified finding to the site's default robots", async () => {
+    genePage.mockResolvedValue({ ...gene("EX1"), markers: [marker(0), marker(2)] });
+    expect(await generateMetadata(params("EX1"))).not.toHaveProperty("robots");
+  });
 });
+
+/** A made-up marker naming the gene, with `n` diagnoses holding a shown fact about it. */
+function marker(n: number) {
+  return {
+    marker: {
+      id: `00000000-0000-0000-0000-00000000010${n}`,
+      slug: `protein-ex1-${n}`,
+      name: `EX1 protein ${n}`,
+      kind: "protein",
+      alteration_kind: null,
+    },
+    role: null,
+    n_diagnoses: n,
+  };
+}

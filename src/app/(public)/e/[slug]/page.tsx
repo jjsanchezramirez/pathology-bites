@@ -12,6 +12,7 @@ import type { Excerpt, NameRow } from "@/features/public/knowledge/lib/types";
 import { AttributedExcerpt } from "@/features/public/knowledge/components/attributed-excerpt";
 import { EntityFactTable } from "@/features/public/knowledge/components/fact-table";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
+import { entityHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 
 /* Rendered on demand and cached for an hour. Pre-rendering every diagnosis at
  * build time would add thousands of queries to every deploy for pages most of
@@ -39,6 +40,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     // An old KB slug renders the page in place (no redirect); the canonical
     // address is the current slug, so search engines index one copy.
     alternates: { canonical: `/e/${d.concept.slug}` },
+    ...noindexUnless(entityHasContent(d)),
   };
 }
 

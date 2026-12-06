@@ -9,6 +9,7 @@ import { Separator } from "@/shared/components/ui/separator";
 import { genePage } from "@/features/public/knowledge/lib/queries";
 import { markerKindOf } from "@/features/public/knowledge/lib/format";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
+import { geneHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 
 export const revalidate = 3600;
 export const dynamicParams = true;
@@ -27,6 +28,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description: d.full_name ?? `${d.gene.symbol}: the tests and alterations that reference it.`,
     // the address the app's links and the sitemap use (fact-table.tsx, sitemap-entries.ts)
     alternates: { canonical: `/g/${encodeURIComponent(d.gene.symbol)}` },
+    ...noindexUnless(geneHasContent(d)),
   };
 }
 

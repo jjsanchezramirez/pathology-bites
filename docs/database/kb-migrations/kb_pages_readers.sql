@@ -358,6 +358,8 @@ end $$;
 --   genes:    a /g gene whose protein, or an alteration naming it, has a shown fact.
 -- The kinds are exactly those kb_pages_entity / kb_pages_marker serve, so every listed address
 -- resolves. Entities and markers are current slugs; genes are symbols (the /g address).
+-- Every other page answers `noindex, follow`, by the same tests run on what the page shows
+-- (src/features/public/knowledge/lib/indexing.ts): change one, change the other.
 create or replace function public.kb_pages_sitemap()
 returns jsonb
 language sql stable security invoker set search_path = public, pg_temp as $$
