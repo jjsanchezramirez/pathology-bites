@@ -10,7 +10,9 @@
  *
  * What the readers guarantee, and the pages rely on:
  *   - only `facts.shown = true` rows are returned as facts (the verified stain
- *     and alteration set); every other fact stays in the database;
+ *     and alteration set); every other fact stays in the database. A fact
+ *     limited to a subgroup is never a row of its own: a shown one comes nested
+ *     under its parent as `scoped`;
  *   - a slug is a current concept slug first, then an old KB slug
  *     (`names.name_type = 'former_slug'`), so links written against the old
  *     knowledge base keep working, without a redirect;
@@ -64,7 +66,11 @@ export const entityPage = cache(async (slug: string): Promise<EntityPageData | n
     parents: raw.parents ?? [],
     children: raw.children ?? [],
     excerpts: selectExcerpts(raw.excerpts ?? []),
-    facts: (raw.facts ?? []).map((f) => ({ ...f, sources: f.sources ?? [] })),
+    facts: (raw.facts ?? []).map((f) => ({
+      ...f,
+      sources: f.sources ?? [],
+      scoped: (f.scoped ?? []).map((s) => ({ ...s, sources: s.sources ?? [] })),
+    })),
   };
 });
 

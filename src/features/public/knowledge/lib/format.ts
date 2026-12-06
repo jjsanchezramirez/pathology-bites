@@ -108,11 +108,25 @@ function pct(n: number): string {
   return `${Number.isInteger(n) ? n : Number(n.toFixed(1))}%`;
 }
 
-/** "29–90%", "67%", or null. */
+/**
+ * "29–90%", "67%", "up to 67%", or null.
+ *
+ * The extractor writes a bound as one side only: "up to 67%", "as many as two
+ * thirds", "< 1%" -> pct_low null, pct_high 67 (an upper bound; 134 of the 137
+ * behind shown facts state one, 2026-12-06), and "> 90%" -> pct_low 90,
+ * pct_high null. A lone LOWER bound is printed as its number, not "over 90%":
+ * 48 of the 279 behind shown facts are point values the extractor wrote that
+ * way ("MALT1 (in 43%)"), so the shape alone cannot say which is which.
+ *
+ * A fact's own range (pct_low_seen / pct_high_seen) never has the upper-bound
+ * shape today — facts_live folds a bound into the low end — so this changes
+ * the source lines only until facts carry it.
+ */
 function pctRange(lo: number | null, hi: number | null): string | null {
   if (lo === null && hi === null) return null;
-  if (lo !== null && hi !== null && lo !== hi) return `${pct(lo)}–${pct(hi)}`;
-  return pct((lo ?? hi) as number);
+  if (lo === null) return `up to ${pct(hi as number)}`;
+  if (hi !== null && lo !== hi) return `${pct(lo)}–${pct(hi)}`;
+  return pct(lo);
 }
 
 /**
