@@ -26,7 +26,7 @@ describe("/g/[symbol]", () => {
 
   it("looks the symbol up as Next decoded it, without decoding it again", async () => {
     genePage.mockResolvedValue(null);
-    await generateMetadata(params("EX%31")); // the address was /g/EX%2531
+    await generateMetadata(params("EX%31")); // a symbol still holding a %-escape reaches the lookup as is
     expect(genePage).toHaveBeenCalledWith("EX%31");
   });
 
