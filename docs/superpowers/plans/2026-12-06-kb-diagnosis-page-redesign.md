@@ -88,7 +88,7 @@
     - `lg` and up: a vertical list.
     - Below `lg`: a `sticky top-14` full-bleed bar of `h-10` chips (`overflow-x-auto`, scrollbar hidden). The active chip is kept in view with `scrollIntoView({inline:"center",block:"nearest"})`.
   - `WhoSentences({ sentences }: { sentences: MergedSentence[] })` — each sentence a serif paragraph via `ProseText`, followed by one chip per book (`WHO <label>`, link to chapter, `rounded-full border-slate-200 bg-slate-50 text-xs`).
-  - `AtAGlance({ glance, slideHref }: { glance: Glance; slideHref: string | null })` — blocks in order Diagnosis (an "Essential" bullet list, then a "Desirable" bullet list in muted text, then the book chip; on mobile, more than 4 essential items show 4 + "Show all") / Immunoprofile (positive chips emerald, negative chips rose, figure from `frequencyText(f).figure` when present, each links `/m/<slug>`) / Molecular / Classified as / ICD-O + "Virtual slide" link; every block hidden when empty; whole panel returns `null` when all are empty.
+  - `AtAGlance({ glance }: { glance: Glance })` — blocks in order Diagnosis (an "Essential" bullet list, then a "Desirable" bullet list in muted text, then the book chip; on mobile, more than 4 essential items show 4 + "Show all") / Immunoprofile (positive chips emerald, negative chips rose, figure from `frequencyText(f).figure` when present, each links `/m/<slug>`) / Molecular / Classified as / ICD-O; every block hidden when empty; whole panel returns `null` when all are empty.
 
 - [ ] **Step 1:** Implement the three components (visuals per the mockup's variant B).
 - [ ] **Step 2: Run** `npx tsc --noEmit -p . 2>&1 | grep knowledge` — expect no output; `npx eslint src/features/public/knowledge` — clean.
