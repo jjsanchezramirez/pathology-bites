@@ -129,6 +129,25 @@ describe("mergeSentences", () => {
     ]);
     expect(out).toHaveLength(2);
   });
+
+  it("never merges a longer sentence into a shorter one (GIST criteria, Digestive 6e vs 5e)", () => {
+    const out = mergeSentences([
+      ex({
+        topic: "criteria",
+        excerpt:
+          "Essential: an intramural, submucosal, or subserosal mass; spindle cell, epithelioid, or mixed morphology; KIT and/or DOG1 expression.",
+      }),
+      ex({
+        topic: "criteria",
+        book: "Digestive System Tumours (5th ed.)",
+        edition: 5,
+        excerpt:
+          "Essential: an intramural, submucosal, or subserosal mass; spindle cell, epithelioid, or mixed morphology; KIT and/or DOG1 immunopositivity; SDHB loss in SDH-deficient GISTs.",
+      }),
+    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0].books).toEqual([{ label: "Digestive System 6e", url: null }]);
+  });
 });
 
 describe("orderSections", () => {

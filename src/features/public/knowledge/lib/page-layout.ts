@@ -51,17 +51,19 @@ function sameSentence(a: string, b: string): boolean {
   if (numbers(a) !== numbers(b)) return false;
   const wa = words(a);
   const wb = words(b);
-  const min = Math.min(wa.size, wb.size);
-  if (min === 0) return false;
+  // Divide by the LARGER set: a longer sentence never merges into a shorter one,
+  // so a book is never credited with text it did not print.
+  const max = Math.max(wa.size, wb.size);
+  if (max === 0) return false;
   let shared = 0;
   for (const w of wa) if (wb.has(w)) shared++;
-  return shared / min > 0.75;
+  return shared / max > 0.75;
 }
 
 /**
  * The same WHO sentence printed by several books, once, with each book as a
- * chip. Two sentences merge only when most of their words match AND their
- * numbers are identical, so a 5th-edition figure never hides under a 6th.
+ * chip. Two sentences merge only when more than 3/4 of the words of the longer
+ * one appear in the other AND their numbers are identical, so a 5th-edition figure never hides under a 6th.
  */
 export function mergeSentences(items: Excerpt[]): MergedSentence[] {
   const out: MergedSentence[] = [];
