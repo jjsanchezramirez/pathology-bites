@@ -3,14 +3,9 @@ import { Source_Serif_4 } from "next/font/google";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { SlideMatch } from "@/features/public/tools/ihc/components/reference-media";
+import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
 import { entityCriteria, entityImages, entityPage } from "@/features/public/knowledge/lib/queries";
-import {
-  bookTitle,
-  clampText,
-  frequencyText,
-  plainText,
-} from "@/features/public/knowledge/lib/format";
+import { bookTitle, clampText, plainText } from "@/features/public/knowledge/lib/format";
 import {
   SECTION_ORDER,
   criteriaOf,
@@ -23,7 +18,7 @@ import {
 import type { EntityFact } from "@/features/public/knowledge/lib/types";
 import { AtAGlance } from "@/features/public/knowledge/components/at-a-glance";
 import { EntityFactTable } from "@/features/public/knowledge/components/fact-table";
-import { ImageGallery } from "@/features/public/knowledge/components/image-gallery";
+import { MediaSection } from "@/features/public/knowledge/components/media-section";
 import { PageToc, type PageTocItem } from "@/features/public/knowledge/components/page-toc";
 import { WhoBookChip, WhoSentences } from "@/features/public/knowledge/components/who-sentences";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
@@ -103,27 +98,7 @@ function Section({
   );
 }
 
-/** "Either CD117 or DOG1: positive, usually (95%–99%) · 5 sources" — one muted line per either-or row. */
-function AlternativeLines({ facts }: { facts: EntityFact[] }) {
-  if (facts.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-1 font-sans">
-      {facts.map((f, i) => {
-        const fr = frequencyText(f);
-        const names = (f.objects ?? []).map((o) => o.name);
-        return (
-          <p key={i} className="text-xs text-muted-foreground">
-            Either {names.join(" or ")}: {f.result}, {fr.word}
-            {fr.figure && ` (${fr.figure})`} · {f.n_sources}{" "}
-            {f.n_sources === 1 ? "source" : "sources"}
-          </p>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Verified rows in the table, either-or rows as muted lines, then WHO's own sentences. */
+/** Verified rows (either-or rows included, with their sources), then WHO's own sentences. */
 function FactSection({
   id,
   title,
@@ -139,19 +114,16 @@ function FactSection({
   who: PageSection | undefined;
   intro?: string;
 }) {
-  const single = facts.filter((f) => !f.alternative);
-  const either = facts.filter((f) => f.alternative);
   return (
     <Section id={id} title={title}>
-      {intro && single.length > 0 && (
+      {intro && facts.length > 0 && (
         <p className="font-sans text-sm leading-relaxed text-muted-foreground">{intro}</p>
       )}
-      {single.length > 0 && (
+      {facts.length > 0 && (
         <div className="overflow-x-auto rounded-lg border font-sans">
-          <EntityFactTable facts={single} testLabel={testLabel} />
+          <EntityFactTable facts={facts} testLabel={testLabel} />
         </div>
       )}
-      <AlternativeLines facts={either} />
       {who && <WhoSentences sentences={who.sentences} />}
     </Section>
   );
@@ -205,10 +177,7 @@ export default async function EntityPage({ params }: Params) {
   const hasIhc = stains.length > 0 || whoIhc !== undefined;
   const hasMolecular = alterations.length > 0 || whoMolecular !== undefined;
 
-  const factCount = (list: EntityFact[]) => {
-    const n = list.filter((f) => !f.alternative).length;
-    return n > 0 ? n : undefined;
-  };
+  const factCount = (list: EntityFact[]) => (list.length > 0 ? list.length : undefined);
   const toc: PageTocItem[] = [
     ...(images.length > 0 ? [{ id: "media", label: "Images", count: images.length }] : []),
     ...before.map((s) => ({ id: s.id, label: s.label })),
@@ -236,8 +205,8 @@ export default async function EntityPage({ params }: Params) {
       className={`${serif.variable} mx-auto w-full max-w-7xl px-4 pt-24 pb-16 md:pt-28 md:pb-20`}
     >
       <header className="flex flex-col gap-4 border-b border-slate-200 pb-8">
-        <div className="font-sans text-xs font-medium tracking-wide text-slate-500 uppercase">
-          {concept.kind}
+        <div className="font-sans">
+          <EntityKindBadge kind={concept.kind} />
         </div>
         <h1 className="font-sans text-4xl font-semibold tracking-tight text-slate-900 md:text-5xl">
           {concept.name}
@@ -277,15 +246,8 @@ export default async function EntityPage({ params }: Params) {
 
         <PageToc items={toc} />
 
-        <main className="mt-6 flex min-w-0 flex-col gap-12 lg:col-start-2 lg:row-start-1 lg:mt-0">
-          {images.length > 0 && (
-            <Section id="media" title="Images">
-              <div className="flex flex-col gap-6 font-sans">
-                <ImageGallery images={images} />
-                <SlideMatch name={concept.name} aliases={also} />
-              </div>
-            </Section>
-          )}
+        <article className="mt-6 flex min-w-0 flex-col gap-12 lg:col-start-2 lg:row-start-1 lg:mt-0">
+          <MediaSection id="media" name={concept.name} aliases={also} images={images} />
 
           {before.map(whoSection)}
 
@@ -370,7 +332,7 @@ export default async function EntityPage({ params }: Params) {
             they cite. Every finding lists the sentences behind it, attributed to the source that
             printed them.
           </p>
-        </main>
+        </article>
       </div>
     </div>
   );

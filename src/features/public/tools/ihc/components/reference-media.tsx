@@ -157,9 +157,25 @@ interface SlideResult {
  *    slide is shown inline; a better-scoring un-embeddable one is offered as a
  *    link to its host instead of being silently dropped.
  */
-export function SlideMatch({ name, aliases }: { name: string; aliases?: string[] }) {
+export function SlideMatch({
+  name,
+  aliases,
+  onResult,
+  quietWhilePending = false,
+}: {
+  name: string;
+  aliases?: string[];
+  /** Told once the search settles: true when a slide (inline or external) will be shown. */
+  onResult?: (found: boolean) => void;
+  /** Render nothing (no skeleton) until the search settles. */
+  quietWhilePending?: boolean;
+}) {
   const slides = useAllVirtualSlides(true);
   const [result, setResult] = useState<SlideResult | null>(null);
+
+  useEffect(() => {
+    if (result) onResult?.(Boolean(result.viewable || result.external));
+  }, [result, onResult]);
   // Depend on a stable string, not the array (a fresh `[]` each render would loop).
   const aliasKey = JSON.stringify(aliases ?? []);
 
@@ -194,6 +210,7 @@ export function SlideMatch({ name, aliases }: { name: string; aliases?: string[]
   }, [slides, name, aliasKey]);
 
   if (!slides || !result) {
+    if (quietWhilePending) return null;
     return (
       <div>
         <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
