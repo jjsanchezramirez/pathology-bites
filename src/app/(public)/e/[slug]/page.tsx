@@ -1,18 +1,37 @@
 import type { Metadata } from "next";
+import { Source_Serif_4 } from "next/font/google";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { Badge } from "@/shared/components/ui/badge";
-import { Card, CardContent } from "@/shared/components/ui/card";
 import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
-import { Separator } from "@/shared/components/ui/separator";
-import { entityPage } from "@/features/public/knowledge/lib/queries";
+import { entityCriteria, entityImages, entityPage } from "@/features/public/knowledge/lib/queries";
 import { bookTitle, clampText, plainText } from "@/features/public/knowledge/lib/format";
-import type { Excerpt, NameRow } from "@/features/public/knowledge/lib/types";
-import { AttributedExcerpt } from "@/features/public/knowledge/components/attributed-excerpt";
+import {
+  SECTION_ORDER,
+  criteriaOf,
+  glanceOf,
+  nameLine,
+  orderSections,
+  shortBook,
+  type PageSection,
+} from "@/features/public/knowledge/lib/page-layout";
+import type { EntityFact } from "@/features/public/knowledge/lib/types";
+import { AtAGlance } from "@/features/public/knowledge/components/at-a-glance";
 import { EntityFactTable } from "@/features/public/knowledge/components/fact-table";
+import { MediaSection } from "@/features/public/knowledge/components/media-section";
+import { PageToc, type PageTocItem } from "@/features/public/knowledge/components/page-toc";
+import { WhoBookChip, WhoSentences } from "@/features/public/knowledge/components/who-sentences";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { entityHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
+
+/* The reading column and the hero are set in Source Serif 4; UI chrome stays sans. The variable
+ * feeds Tailwind's `font-serif` (globals.css maps it to --font-serif) inside this page only. */
+const serif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  variable: "--font-serif",
+  display: "swap",
+});
 
 /* Rendered on the first request and then served from Vercel's cache for a day
  * (ISR), like /m and /g. The knowledge base changes only when it is re-shipped, and a
@@ -56,63 +75,62 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   };
 }
 
+/** A main-column section heading. It clears the navbar, and below lg the contents bar too. */
 function Section({
+  id,
   title,
-  count,
   children,
 }: {
+  id: string;
   title: string;
-  count?: number;
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {count !== undefined && (
-          <Badge variant="secondary" className="h-5 px-1.5 text-xs">
-            {count}
-          </Badge>
-        )}
-      </div>
+    <section className="flex flex-col gap-4">
+      <h2
+        id={id}
+        className="scroll-mt-32 font-sans text-2xl font-semibold tracking-tight text-slate-900 lg:scroll-mt-24"
+      >
+        {title}
+      </h2>
       {children}
     </section>
   );
 }
 
-/** Distinct names, case-insensitively, in the order given. */
-function distinctNames(rows: NameRow[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const r of rows) {
-    const k = r.name.toLowerCase().replace(/\s+/g, " ").trim();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(r.name);
-  }
-  return out;
-}
-
-function NameLine({ label, names }: { label: string; names: string[] }) {
-  if (names.length === 0) return null;
+/** Verified rows (either-or rows included, with their sources), then WHO's own sentences. */
+function FactSection({
+  id,
+  title,
+  facts,
+  testLabel,
+  who,
+  intro,
+}: {
+  id: string;
+  title: string;
+  facts: EntityFact[];
+  testLabel: string;
+  who: PageSection | undefined;
+  intro?: string;
+}) {
   return (
-    <p className="max-w-2xl text-sm text-muted-foreground">
-      <span className="font-medium text-foreground">{label}: </span>
-      {names.join(" · ")}
-    </p>
+    <Section id={id} title={title}>
+      {intro && facts.length > 0 && (
+        <p className="font-sans text-sm leading-relaxed text-muted-foreground">{intro}</p>
+      )}
+      {facts.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border font-sans">
+          <EntityFactTable facts={facts} testLabel={testLabel} />
+        </div>
+      )}
+      {who && <WhoSentences sentences={who.sentences} />}
+    </Section>
   );
 }
 
-/** Excerpts grouped by section, in the order the reader returned them (topic position). */
-function bySection(excerpts: Excerpt[]): { topic: string; label: string; items: Excerpt[] }[] {
-  const out: { topic: string; label: string; items: Excerpt[] }[] = [];
-  for (const x of excerpts) {
-    const last = out[out.length - 1];
-    if (last && last.topic === x.topic) last.items.push(x);
-    else out.push({ topic: x.topic, label: x.label, items: [x] });
-  }
-  return out;
-}
+/** Topics printed before the immunohistochemistry section (Epidemiology … Cytology). */
+const BEFORE_IHC = new Set(SECTION_ORDER.slice(0, SECTION_ORDER.indexOf("ihc")));
 
 export default async function EntityPage({ params }: Params) {
   if (!KNOWLEDGE_PAGES_ENABLED) notFound();
@@ -121,6 +139,16 @@ export default async function EntityPage({ params }: Params) {
   if (!d) notFound();
 
   const { concept, names, parents, children, facts } = d;
+  const criteriaChapters = [
+    ...new Set(d.excerpts.filter((x) => x.topic === "criteria").map((x) => x.chapter_id)),
+  ];
+  const [images, passages] = await Promise.all([
+    entityImages(
+      concept.id,
+      children.map((c) => c.id)
+    ),
+    entityCriteria(criteriaChapters),
+  ]);
 
   // The curated definition is WHO's own Definition section; when it is missing
   // the lede is the first sentence of that section, attributed.
@@ -129,173 +157,183 @@ export default async function EntityPage({ params }: Params) {
   const lede = ledeText ? clampText(ledeText, LEDE_MAX) : null;
   const ledeSource = concept.definition
     ? d.definition_source
-      ? { book: bookTitle(d.definition_source.book), url: d.definition_source.url }
+      ? { label: shortBook(bookTitle(d.definition_source.book)), url: d.definition_source.url }
       : null
     : defExcerpt
-      ? { book: defExcerpt.book, url: defExcerpt.url }
+      ? { label: shortBook(defExcerpt.book), url: defExcerpt.url }
       : null;
-  const sections = bySection(d.excerpts.filter((x) => !(lede && x.topic === "definition")));
 
-  const icdo = distinctNames(names.filter((n) => n.code_system === "ICD-O"));
-  const alsoCalled = distinctNames(
-    names.filter((n) => n.name_type === "acceptable" || n.name_type === "common")
-  );
-  const formerNames = distinctNames(
-    names.filter((n) => n.name_type === "not_recommended" || n.name_type === "obsolete")
-  );
-  const abbreviations = distinctNames(names.filter((n) => n.name_type === "abbreviation"));
+  const { abbreviations, also, former } = nameLine(names);
+
+  const sections = orderSections(d.excerpts);
+  const whoIhc = sections.find((s) => s.id === "ihc");
+  const whoMolecular = sections.find((s) => s.id === "molecular");
+  const rest = sections.filter((s) => s.id !== "ihc" && s.id !== "molecular");
+  const before = rest.filter((s) => BEFORE_IHC.has(s.id));
+  const after = rest.filter((s) => !BEFORE_IHC.has(s.id));
 
   const stains = facts.filter((f) => f.kind === "test_result");
   const alterations = facts.filter((f) => f.kind === "carries");
+  const hasIhc = stains.length > 0 || whoIhc !== undefined;
+  const hasMolecular = alterations.length > 0 || whoMolecular !== undefined;
+
+  const factCount = (list: EntityFact[]) => (list.length > 0 ? list.length : undefined);
+  const toc: PageTocItem[] = [
+    ...(images.length > 0 ? [{ id: "media", label: "Images", count: images.length }] : []),
+    ...before.map((s) => ({ id: s.id, label: s.label })),
+    ...(hasIhc ? [{ id: "kb-ihc", label: "Immunohistochemistry", count: factCount(stains) }] : []),
+    ...(hasMolecular
+      ? [{ id: "kb-molecular", label: "Molecular", count: factCount(alterations) }]
+      : []),
+    ...after.map((s) => ({ id: s.id, label: s.label })),
+    ...(parents.length > 0 ? [{ id: "classification", label: "Classification" }] : []),
+    ...(children.length > 0 ? [{ id: "subtypes", label: "Subtypes", count: children.length }] : []),
+  ];
+
+  // Called as a function so an empty panel (null) drops its grid column too.
+  const panel = AtAGlance({ glance: glanceOf(d, criteriaOf(d.excerpts, passages)) });
+
+  const whoSection = (s: PageSection) => (
+    <Section key={s.id} id={s.id} title={s.label}>
+      <WhoSentences sentences={s.sentences} />
+    </Section>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-10 md:py-14">
-      <header className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <div
+      id="top"
+      className={`${serif.variable} mx-auto w-full max-w-7xl px-4 pt-24 pb-16 md:pt-28 md:pb-20`}
+    >
+      <header className="flex flex-col gap-4 border-b border-slate-200 pb-8">
+        <div className="font-sans">
           <EntityKindBadge kind={concept.kind} />
-          {icdo.slice(0, 3).map((code) => (
-            <Badge
-              key={code}
-              variant="outline"
-              className="border-slate-300 bg-slate-50 font-mono text-slate-700"
-            >
-              ICD-O {code}
-            </Badge>
-          ))}
         </div>
-        <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{concept.name}</h1>
-        {lede && <p className="max-w-2xl text-muted-foreground">{lede}</p>}
-        {lede && ledeSource?.book && (
-          <p className="max-w-2xl text-xs text-muted-foreground/80">
-            Definition after WHO {ledeSource.book}
-            {ledeSource.url && (
-              <>
-                {" · "}
-                <a
-                  href={ledeSource.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-foreground hover:underline"
-                >
-                  full section
-                </a>
-              </>
+        <h1 className="font-sans text-4xl font-semibold tracking-tight text-slate-900 md:text-5xl">
+          {concept.name}
+        </h1>
+        {lede && (
+          <p className="max-w-3xl font-serif text-lg leading-relaxed text-slate-700 md:text-xl">
+            {lede}
+            {ledeSource && (
+              <span className="ml-2 inline-flex align-middle">
+                <WhoBookChip book={ledeSource} />
+              </span>
             )}
           </p>
         )}
-        <NameLine label="Also called" names={alsoCalled} />
-        <NameLine label="Not recommended or obsolete" names={formerNames} />
-        <NameLine label="Abbreviations" names={abbreviations} />
+        {(abbreviations.length > 0 || also.length > 0 || former.length > 0) && (
+          <p className="max-w-3xl font-sans text-sm text-slate-500">
+            {abbreviations.length > 0 && <>Abbreviated {abbreviations.join(", ")}. </>}
+            {also.length > 0 && <>Also called {also.join(", ")}. </>}
+            {former.length > 0 && <>Formerly {former.join(", ")}.</>}
+          </p>
+        )}
       </header>
 
-      <Separator className="my-8" />
-
-      <div className="flex flex-col gap-10">
-        {facts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Structured facts are not yet available for this{" "}
-            {concept.kind === "category" ? "grouping" : concept.kind}.
-          </p>
-        ) : (
-          <>
-            {stains.length > 0 && (
-              <Section title="Immunohistochemistry and stains" count={stains.length}>
-                <p className="-mt-1 text-sm text-muted-foreground">
-                  Verified findings only. Open a row&rsquo;s sources to read each sentence behind
-                  it, with the result and figure that source printed. A frequency is given only
-                  where a source states a percentage or case counts.
-                </p>
-                <Card>
-                  <CardContent className="p-0">
-                    <EntityFactTable facts={stains} testLabel="Test" />
-                  </CardContent>
-                </Card>
-              </Section>
-            )}
-            {alterations.length > 0 && (
-              <Section title="Molecular findings" count={alterations.length}>
-                <Card>
-                  <CardContent className="p-0">
-                    <EntityFactTable facts={alterations} testLabel="Alteration" />
-                  </CardContent>
-                </Card>
-              </Section>
-            )}
-          </>
+      <div
+        className={
+          "mt-8 lg:grid lg:gap-10 " +
+          (panel
+            ? "lg:grid-cols-[13rem_minmax(0,1fr)_18rem]"
+            : "lg:grid-cols-[13rem_minmax(0,1fr)]")
+        }
+      >
+        {panel && (
+          <div className="mb-8 lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1 lg:mb-0 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
+            {panel}
+          </div>
         )}
 
-        {sections.map((s) => (
-          <Section key={s.topic} title={s.label}>
-            <div className="flex flex-col gap-4">
-              {s.items.map((x) => (
-                <AttributedExcerpt key={`${x.chapter_id}-${x.topic}`} excerpt={x} />
-              ))}
-            </div>
-          </Section>
-        ))}
+        <PageToc items={toc} />
 
-        {parents.length > 0 && (
-          <Section title="Where it is classified" count={parents.length}>
-            <p className="-mt-1 text-sm text-muted-foreground">
-              One row per volume. A tumour described in several books has several parents, and none
-              of them is more correct than the others.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {parents.map((p) => (
-                <Card key={`${p.book}-${p.parent.id}`}>
-                  <CardContent className="flex flex-col gap-1.5 p-4">
-                    <div className="text-sm font-medium">
-                      {p.who ? `WHO ${bookTitle(p.book)}` : p.book}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      under{" "}
+        <article className="mt-6 flex min-w-0 flex-col gap-12 lg:col-start-2 lg:row-start-1 lg:mt-0">
+          <MediaSection id="media" name={concept.name} aliases={also} images={images} />
+
+          {before.map(whoSection)}
+
+          {hasIhc && (
+            <FactSection
+              id="kb-ihc"
+              title="Immunohistochemistry"
+              facts={stains}
+              testLabel="Test"
+              who={whoIhc}
+              intro="Verified findings only. Open a row's sources to read each sentence behind it. A frequency is given only where a source states a percentage or case counts."
+            />
+          )}
+
+          {hasMolecular && (
+            <FactSection
+              id="kb-molecular"
+              title="Molecular"
+              facts={alterations}
+              testLabel="Alteration"
+              who={whoMolecular}
+            />
+          )}
+
+          {after.map(whoSection)}
+
+          {parents.length > 0 && (
+            <Section id="classification" title="Classification">
+              <ul className="divide-y divide-slate-100 border-y border-slate-100 font-sans text-sm">
+                {parents.map((p) => {
+                  const where = p.who ? `WHO ${shortBook(p.book)}` : p.book;
+                  return (
+                    <li
+                      key={`${p.book}-${p.parent.id}`}
+                      className="flex items-center justify-between gap-4 py-1"
+                    >
+                      {p.chapter_url ? (
+                        <a
+                          href={p.chapter_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-10 items-center text-slate-500 hover:text-slate-900 hover:underline"
+                        >
+                          {where}
+                        </a>
+                      ) : (
+                        <span className="text-slate-500">{where}</span>
+                      )}
                       <Link
                         href={`/e/${p.parent.slug}`}
-                        className="text-foreground hover:underline"
+                        className="inline-flex min-h-10 items-center text-right text-slate-900 hover:underline"
                       >
                         {p.parent.name}
                       </Link>
-                    </div>
-                    {p.chapter_url && (
-                      <a
-                        href={p.chapter_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-primary/80 hover:text-primary hover:underline"
-                      >
-                        WHO chapter
-                      </a>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </Section>
-        )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Section>
+          )}
 
-        {children.length > 0 && (
-          <Section title="Subtypes and members" count={children.length}>
-            <div className="flex flex-wrap gap-2">
-              {children.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/e/${c.slug}`}
-                  className="rounded-md border px-3 py-1.5 text-sm transition-colors hover:bg-muted"
-                >
-                  {c.name}
-                </Link>
-              ))}
-            </div>
-          </Section>
-        )}
+          {children.length > 0 && (
+            <Section id="subtypes" title="Subtypes">
+              <p className="flex flex-wrap items-center font-sans text-sm leading-7">
+                {children.map((c, i) => (
+                  <span key={c.id} className="inline-flex items-center">
+                    {i > 0 && <span className="px-1.5 text-slate-300">·</span>}
+                    <Link
+                      href={`/e/${c.slug}`}
+                      className="inline-flex min-h-10 items-center text-primary hover:underline lg:min-h-0"
+                    >
+                      {c.name}
+                    </Link>
+                  </span>
+                ))}
+              </p>
+            </Section>
+          )}
+
+          <p className="border-t border-slate-200 pt-6 font-sans text-xs text-muted-foreground">
+            Derived from the WHO Classification of Tumours, PathologyOutlines and the literature
+            they cite. Every finding lists the sentences behind it, attributed to the source that
+            printed them.
+          </p>
+        </article>
       </div>
-
-      <Separator className="my-10" />
-      <p className="text-xs text-muted-foreground">
-        Derived from the WHO Classification of Tumours, PathologyOutlines and the literature they
-        cite. Every finding lists the sentences behind it, attributed to the source that printed
-        them.
-      </p>
     </div>
   );
 }

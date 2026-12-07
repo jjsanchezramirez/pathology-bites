@@ -427,29 +427,35 @@ end $$;
 create or replace function public.kb_pages_sitemap()
 returns jsonb
 language sql stable security invoker set search_path = public, pg_temp as $$
-  with top as (
-    select * from facts f where f.shown and f.scope_id is null and f.scope_note is null
+  with top as materialized (
+    -- only the columns used below: the full rows are wide, and copying them was most of the time
+    select f.subject_id, f.kind, f.object_id, f.object_ids, f.alternative
+      from facts f where f.shown and f.scope_id is null and f.scope_note is null
   ),
   shown_obj as (
     select f.object_id as id from top f where f.object_id is not null
     union
     select unnest(f.object_ids) from top f where f.alternative
+  ),
+  -- current WHO chapter copies with a passage the page can show (kb_pages_entity's 'excerpts'),
+  -- tested once per chapter instead of once per is_a link
+  who_chapters as materialized (
+    select sc.source_id from sources ch
+      join source_copies sc on sc.source_id = ch.id and sc.is_current
+     where ch.kind = 'classification_chapter'
+       and exists (select 1 from source_text t join topics tp on tp.code = t.topic
+                    where t.copy_id = sc.id and t.topic <> 'terminology'
+                      and t.kind in ('paragraph','list_item')
+                      and not t.says_not_applicable)
   )
   select jsonb_build_object(
     'entities', coalesce((
       select jsonb_agg(c.slug order by c.slug) from concepts c
        where c.kind in ('diagnosis','category','syndrome') and c.status = 'active'
-         and (c.id in (select f.subject_id from top f
-                        where f.kind in ('test_result','carries'))
-              or c.id in (select r.from_id from relationships r
-                            join sources ch on ch.id = r.source_id and ch.kind = 'classification_chapter'
-                            join source_copies sc on sc.source_id = ch.id and sc.is_current
-                           where r.type = 'is_a'
-                             -- a passage the page can show: the conditions of kb_pages_entity's 'excerpts'
-                             and exists (select 1 from source_text t join topics tp on tp.code = t.topic
-                                          where t.copy_id = sc.id and t.topic <> 'terminology'
-                                            and t.kind in ('paragraph','list_item')
-                                            and not t.says_not_applicable)))), '[]'::jsonb),
+         and c.id in (select f.subject_id from top f where f.kind in ('test_result','carries')
+                      union
+                      select r.from_id from relationships r join who_chapters w on w.source_id = r.source_id
+                       where r.type = 'is_a')), '[]'::jsonb),
     'markers', coalesce((
       select jsonb_agg(c.slug order by c.slug) from concepts c
        where c.kind in ('protein','antibody','stain','probe','lab_test','alteration') and c.status = 'active'

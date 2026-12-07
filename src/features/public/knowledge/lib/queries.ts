@@ -25,9 +25,12 @@ import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createKbClient } from "@/shared/services/kb-client";
+import { log } from "@/shared/utils/logging";
 
 import { selectExcerpts } from "./format";
 import type {
+  CriteriaPassage,
+  EntityImage,
   EntityPageData,
   GenePageData,
   KnowledgeSitemapSlugs,
@@ -83,6 +86,76 @@ export const markerPage = cache(async (slug: string): Promise<MarkerPageData | n
   const raw = await rpcJson<MarkerPageData>("kb_pages_marker", { p_slug: slug });
   if (!raw?.concept) return null;
   return { ...raw, genes: raw.genes ?? [], names: raw.names ?? [], facts: raw.facts ?? [] };
+});
+
+/**
+ * Library images filed under a diagnosis or its direct subtypes (`images.diagnosis_id`, linked by
+ * dev/resources/kb2/load/l10_images.py). The diagnosis's own images come first. A plain select: the
+ * table is public-read and small, and a page never shows more than `limit`. On error it logs
+ * and returns [], as entityCriteria does.
+ */
+export const entityImages = cache(
+  async (conceptId: string, childIds: string[], limit = 48): Promise<EntityImage[]> => {
+    const sb = createKbClient() as unknown as SupabaseClient;
+    const ids = [conceptId, ...childIds];
+    const { data, error } = await sb
+      .from("images")
+      .select(
+        "id, kind, url, caption, description, diagnosis_id, " +
+          "stain:concepts!images_stain_id_fkey(name, slug), source:sources!images_source_id_fkey(title)"
+      )
+      .in("diagnosis_id", ids)
+      .order("id")
+      .limit(limit);
+    if (error) {
+      // Images are an extra: a failed read must not turn the page into a 500.
+      log.error("entityImages:", error.message);
+      return [];
+    }
+    const rows = (data ?? []) as unknown as Array<
+      Omit<EntityImage, "own" | "credit"> & {
+        diagnosis_id: string;
+        source: { title: string } | null;
+      }
+    >;
+    return rows
+      .map(({ diagnosis_id, source, ...r }) => ({
+        ...r,
+        own: diagnosis_id === conceptId,
+        credit: source?.title && source.title !== "Pathology Bites image library" ? source.title : null,
+      }))
+      .sort((a, b) => Number(b.own) - Number(a.own));
+  }
+);
+
+/**
+ * Every WHO diagnostic-criteria passage of the given chapters, in position order. The
+ * kb_pages_entity reader returns only the first passage of each section, so the
+ * "Desirable:" passage never arrives through it; this reads source_copies → source_text
+ * directly (public-read). `chapter_id` is the copy's source id, as on `Excerpt`.
+ */
+export const entityCriteria = cache(async (chapterIds: string[]): Promise<CriteriaPassage[]> => {
+  if (chapterIds.length === 0) return [];
+  const sb = createKbClient() as unknown as SupabaseClient;
+  const { data, error } = await sb
+    .from("source_copies")
+    .select("source_id, source_text(position, body)")
+    .in("source_id", chapterIds)
+    .eq("is_current", true)
+    .eq("source_text.topic", "criteria")
+    .order("position", { referencedTable: "source_text" });
+  if (error) {
+    log.error("entityCriteria:", error.message);
+    return [];
+  }
+  if (!data) return [];
+  const rows = data as unknown as Array<{
+    source_id: string;
+    source_text: { position: number; body: string }[] | null;
+  }>;
+  return rows.flatMap((r) =>
+    (r.source_text ?? []).map((t) => ({ chapter_id: r.source_id, position: t.position, body: t.body }))
+  );
 });
 
 /** A gene page (/g/<symbol>): the protein it makes and the alterations that name it. */

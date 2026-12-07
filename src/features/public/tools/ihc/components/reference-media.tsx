@@ -157,9 +157,28 @@ interface SlideResult {
  *    slide is shown inline; a better-scoring un-embeddable one is offered as a
  *    link to its host instead of being silently dropped.
  */
-export function SlideMatch({ name, aliases }: { name: string; aliases?: string[] }) {
+export function SlideMatch({
+  name,
+  aliases,
+  onResult,
+  quietWhilePending = false,
+  hideTitle = false,
+}: {
+  name: string;
+  aliases?: string[];
+  /** Told once the search settles: true when a slide (inline or external) will be shown. */
+  onResult?: (found: boolean) => void;
+  /** Render nothing (no skeleton) until the search settles. */
+  quietWhilePending?: boolean;
+  /** Drop the "Virtual slide" label, for a host whose own heading already says it. */
+  hideTitle?: boolean;
+}) {
   const slides = useAllVirtualSlides(true);
   const [result, setResult] = useState<SlideResult | null>(null);
+
+  useEffect(() => {
+    if (result) onResult?.(Boolean(result.viewable || result.external));
+  }, [result, onResult]);
   // Depend on a stable string, not the array (a fresh `[]` each render would loop).
   const aliasKey = JSON.stringify(aliases ?? []);
 
@@ -194,11 +213,14 @@ export function SlideMatch({ name, aliases }: { name: string; aliases?: string[]
   }, [slides, name, aliasKey]);
 
   if (!slides || !result) {
+    if (quietWhilePending) return null;
     return (
       <div>
-        <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Virtual slide
-        </h4>
+        {!hideTitle && (
+          <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Virtual slide
+          </h4>
+        )}
         <div className="h-80 animate-pulse rounded-lg bg-muted" />
       </div>
     );
@@ -208,7 +230,7 @@ export function SlideMatch({ name, aliases }: { name: string; aliases?: string[]
     return (
       <div>
         <h4 className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Virtual slide
+          {!hideTitle && "Virtual slide"}
           <span className="font-normal normal-case tracking-normal">
             {result.viewable.diagnosis}
             {result.viewable.stain_type ? ` · ${result.viewable.stain_type}` : ""} ·{" "}
@@ -242,9 +264,11 @@ export function SlideMatch({ name, aliases }: { name: string; aliases?: string[]
   if (result.external) {
     return (
       <div>
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Virtual slide
-        </h4>
+        {!hideTitle && (
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Virtual slide
+          </h4>
+        )}
         <a
           href={result.external.case_url || result.external.slide_url}
           target="_blank"

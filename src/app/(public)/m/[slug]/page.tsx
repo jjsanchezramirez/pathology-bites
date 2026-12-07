@@ -66,7 +66,7 @@ export default async function MarkerPage({ params }: Params) {
     });
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-10 md:py-14">
+    <div className="mx-auto w-full max-w-4xl px-4 pt-24 pb-10 md:pt-28 md:pb-14">
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <MarkerKindBadge kind={badgeKind} />
