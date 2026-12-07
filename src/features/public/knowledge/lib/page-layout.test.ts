@@ -234,6 +234,7 @@ describe("criteriaOf", () => {
         "KIT and/or DOG1 expression",
       ],
       desirable: ["demonstration of KIT or PDGFRA gene mutations (~85% of tumours)"],
+      unlabelled: [],
       book: { label: "Digestive System 6e", url: "https://who/A" },
     });
   });
@@ -247,13 +248,127 @@ describe("criteriaOf", () => {
     expect(out?.essential[0]).toBe("an intramural, submucosal, or subserosal mass");
   });
 
-  it("sends an unprefixed passage to essential", () => {
+  const one = [ex({ topic: "criteria", chapter_id: "A" })];
+  const at = (bodies: string[], start = 1): CriteriaPassage[] =>
+    bodies.map((body, i) => ({ chapter_id: "A", position: start + i, body }));
+
+  it("sends a chapter with no header to unlabelled (Soft tissue, rhabdoid tumour)", () => {
     const out = criteriaOf(
-      [ex({ topic: "criteria", chapter_id: "A" })],
-      [{ chapter_id: "A", position: 1, body: "A well-circumscribed mass; bland spindle cells." }]
+      one,
+      at([
+        "Abundant eosinophilic cytoplasm (due to hyaline globular inclusions of intermediate filaments) with eccentric nuclei",
+        "Karyotypic rearrangements of 22q11.2 resulting in homozygous inactivation of SMARCB1 (hSNF5 / INI1)",
+      ])
     );
-    expect(out?.essential).toEqual(["A well-circumscribed mass", "bland spindle cells"]);
+    expect(out?.essential).toEqual([]);
     expect(out?.desirable).toEqual([]);
+    expect(out?.unlabelled).toHaveLength(2);
+  });
+
+  it("puts items after adjacent headers in unlabelled (adenoid cystic carcinoma of the lung)", () => {
+    const out = criteriaOf(
+      one,
+      at(
+        [
+          "Essential:",
+          "Desirable:",
+          "Adenoid cystic carcinoma is a biphasic salivary gland–type carcinoma with hyperchromatic and angulated nuclei demonstrating both ductal and myoepithelial phenotypes",
+          "Metastasis from other organs should be carefully ruled out {25663934; 26645458}",
+          "Demonstration of MYB - NFIB gene fusion",
+        ],
+        16
+      )
+    );
+    expect(out).toEqual({
+      essential: [],
+      desirable: [],
+      unlabelled: [
+        "Adenoid cystic carcinoma is a biphasic salivary gland–type carcinoma with hyperchromatic and angulated nuclei demonstrating both ductal and myoepithelial phenotypes",
+        "Metastasis from other organs should be carefully ruled out",
+        "Demonstration of MYB - NFIB gene fusion",
+      ],
+      book: { label: "Digestive System 6e", url: null },
+    });
+  });
+
+  it("routes items under a header to its list (congenital peribronchial myofibroblastic tumour)", () => {
+    const out = criteriaOf(
+      one,
+      at(
+        [
+          "Essential:",
+          "Interlacing fascicles of uniform histologically bland spindle cells that are mitotically active",
+          "Peribronchial accentuation of growth",
+          "Associated proliferation of benign-appearing bronchial cartilage",
+        ],
+        15
+      )
+    );
+    expect(out?.essential).toEqual([
+      "Interlacing fascicles of uniform histologically bland spindle cells that are mitotically active",
+      "Peribronchial accentuation of growth",
+      "Associated proliferation of benign-appearing bronchial cartilage",
+    ]);
+    expect(out?.desirable).toEqual([]);
+    expect(out?.unlabelled).toEqual([]);
+  });
+
+  it("switches lists at each header that follows an item", () => {
+    const out = criteriaOf(one, at(["Essential:", "a", "b", "Desirable :", "c"]));
+    expect(out?.essential).toEqual(["a", "b"]);
+    expect(out?.desirable).toEqual(["c"]);
+  });
+
+  it("keeps a header's qualifier with each item (qualified header, items after it)", () => {
+    const out = criteriaOf(
+      one,
+      at(["Essential:", "Well-circumscribed mass", "Desirable (in selected cases):", "CAMTA1 expression"])
+    );
+    expect(out?.essential).toEqual(["Well-circumscribed mass"]);
+    expect(out?.desirable).toEqual(["CAMTA1 expression (in selected cases)"]);
+  });
+
+  it("treats adjacent qualified headers as ambiguous (mediastinal grey zone lymphoma)", () => {
+    const out = criteriaOf(
+      one,
+      at([
+        "Essential for MGZL with CHL-like morphology:",
+        "Essential for MGZL with PMBCL-like morphology:",
+        "Desirable:",
+        "Strong uniform expression of CD20 and PAX5",
+        "Absence of EBV",
+      ])
+    );
+    expect(out?.essential).toEqual([]);
+    expect(out?.unlabelled).toEqual(["Strong uniform expression of CD20 and PAX5", "Absence of EBV"]);
+  });
+
+  it("reads a qualified inline prefix and drops table pointers", () => {
+    const out = criteriaOf(
+      one,
+      at([
+        "Essential for CHL-like MGZL: confluent growth of pleomorphic cells.",
+        "Desirable (in selected cases): demonstration of FN1 :: EGF fusion.",
+        "See #53790 Table 2.19.",
+      ])
+    );
+    expect(out).toEqual({
+      essential: ["confluent growth of pleomorphic cells (for CHL-like MGZL)"],
+      desirable: ["demonstration of FN1 :: EGF fusion (in selected cases)"],
+      unlabelled: [],
+      book: { label: "Digestive System 6e", url: null },
+    });
+  });
+
+  it("never prints a header or a bare-colon item, and returns null for headers alone", () => {
+    expect(criteriaOf(one, at(["Essential:", "Desirable:"]))).toBeNull();
+    const out = criteriaOf(one, at(["Essential:", "Classic features:", "a"]));
+    expect(out?.essential).toEqual(["a"]);
+  });
+
+  it("dedupes repeated passages from duplicate current copies", () => {
+    const dup = at(["Essential: a; b."]);
+    expect(criteriaOf(one, [...dup, ...dup])?.essential).toEqual(["a", "b"]);
   });
 
   it("splits only on semicolons outside brackets", () => {

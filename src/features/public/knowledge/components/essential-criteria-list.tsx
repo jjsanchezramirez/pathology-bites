@@ -5,7 +5,10 @@ import { useState } from "react";
 /** Essential items shown on narrow screens before "Show all"; lg and up always shows every item. */
 const MOBILE_LIMIT = 4;
 
-/** The WHO essential criteria as a bullet list; on mobile a long list opens with "Show all". */
+/**
+ * WHO criteria as a bullet list — the essential ones, or the unlabelled ones printed under the
+ * neutral "WHO diagnostic criteria" label. On mobile a long list opens with "Show all".
+ */
 export function EssentialCriteriaList({ items }: { items: string[] }) {
   const [expanded, setExpanded] = useState(false);
   const hidden = items.length - MOBILE_LIMIT;

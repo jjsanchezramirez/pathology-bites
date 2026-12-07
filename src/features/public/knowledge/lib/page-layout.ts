@@ -153,14 +153,35 @@ export function nameLine(names: NameRow[]): {
   return { abbreviations, also, former };
 }
 
-/** WHO essential and desirable diagnostic criteria, from one chapter. Shown in full (owner, 2026-12-06). */
+/**
+ * WHO essential and desirable diagnostic criteria, from one chapter. Shown in full (owner, 2026-12-06).
+ * `unlabelled` holds items whose list cannot be told from the source (see criteriaOf); they are
+ * printed under a neutral "WHO diagnostic criteria" label, never as essential or desirable.
+ */
 export interface Criteria {
   essential: string[];
   desirable: string[];
+  unlabelled: string[];
   book: BookChip;
 }
 
-const CRITERIA_PREFIX = /^\s*(essential|desirable)\s*:\s*/i;
+type CriteriaList = "essential" | "desirable";
+
+/** A header passage with nothing after the colon: "Essential:", "Desirable (in selected cases):". */
+const CRITERIA_HEADER = /^\s*(essential|desirable)\b([^:]{0,80}):\s*$/i;
+/** An inline prefix with the items after it: "Essential: a; b", "Desirable (as available): a". */
+const CRITERIA_PREFIX = /^\s*(essential|desirable)\b([^:]{0,80}):\s*(?=\S)/i;
+/** "See #37360 Table 3.04." — a pointer to a table the page does not have. */
+const TABLE_POINTER = /^\s*see\s+(also\s+)?#\d+/i;
+
+/** " (in selected cases)" / " – low-grade" / " for CHL-like MGZL" → "in selected cases" / "low-grade" / "for CHL-like MGZL". */
+function qualifierOf(raw: string | undefined): string {
+  return (raw ?? "")
+    .trim()
+    .replace(/^[\s\-–—,]+/, "")
+    .replace(/^\((.*)\)$/, "$1")
+    .trim();
+}
 
 /**
  * Split on ";" only outside brackets: "t(X;18)(p11;q11)", "(… nuclei; numerous …)",
@@ -183,11 +204,29 @@ function splitTopLevel(text: string): string[] {
   return parts;
 }
 
+function itemsOf(text: string, qualifier: string): string[] {
+  return splitTopLevel(text)
+    .map((s) => plainText(s).replace(/\.$/, "").trim())
+    .filter((s) => s !== "" && !s.endsWith(":") && !CRITERIA_HEADER.test(s))
+    .map((s) => (qualifier ? `${s} (${qualifier})` : s));
+}
+
 /**
  * The criteria of the newest edition's chapter only — editions are never
  * interleaved. `year` is null in production, so the edition decides; a tie goes
- * to the first excerpt. Each passage is split into items on top-level ";" only
- * (never inside (), [] or {}), and citation markers are stripped from each item.
+ * to the first excerpt.
+ *
+ * Passages are walked in position order with a running "current list":
+ *   - "Essential: a; b" (inline prefix) puts its own items in that list;
+ *   - "Essential:" alone (a header) sets the current list for the passages after it;
+ *   - two headers with no item between them ("Essential:", "Desirable:", then the
+ *     items — a common WHO export shape) make the split unknowable, so the items
+ *     after them go to `unlabelled` until a header follows an item again;
+ *   - items before any header, and chapters with no header, go to `unlabelled`.
+ * A qualifier on a header or prefix ("Desirable (in selected cases):") is kept,
+ * in brackets after each item. Items split on top-level ";" only (never inside
+ * (), [] or {}), citation markers are stripped, and no item that is only a header
+ * or ends in a bare ":" is ever returned. "See #N Table" pointers are dropped.
  */
 export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null {
   let chosen: Excerpt | null = null;
@@ -197,21 +236,57 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   }
   if (!chosen) return null;
   const chapterId = chosen.chapter_id;
-  const essential: string[] = [];
-  const desirable: string[] = [];
+  const lists: Record<CriteriaList | "unlabelled", string[]> = {
+    essential: [],
+    desirable: [],
+    unlabelled: [],
+  };
+  // Duplicate is_current copies would repeat every passage.
+  const seen = new Set<string>();
   const own = passages
-    .filter((p) => p.chapter_id === chapterId)
+    .filter((p) => {
+      if (p.chapter_id !== chapterId) return false;
+      const key = `${p.chapter_id}\u0000${p.position}\u0000${p.body}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
     .sort((a, b) => a.position - b.position);
+
+  let current: CriteriaList | "unlabelled" = "unlabelled";
+  let qualifier = "";
+  let lastWasHeader = false;
   for (const p of own) {
-    const prefix = p.body.match(CRITERIA_PREFIX)?.[1]?.toLowerCase();
-    const target = prefix === "desirable" ? desirable : essential;
-    const items = splitTopLevel(p.body.replace(CRITERIA_PREFIX, ""))
-      .map((s) => plainText(s).replace(/\.$/, "").trim())
-      .filter(Boolean);
-    target.push(...items);
+    if (TABLE_POINTER.test(p.body)) continue;
+    const header = p.body.match(CRITERIA_HEADER);
+    if (header) {
+      if (lastWasHeader) {
+        current = "unlabelled";
+        qualifier = "";
+      } else {
+        current = header[1].toLowerCase() as CriteriaList;
+        qualifier = qualifierOf(header[2]);
+      }
+      lastWasHeader = true;
+      continue;
+    }
+    lastWasHeader = false;
+    const prefix = p.body.match(CRITERIA_PREFIX);
+    if (prefix) {
+      const list = prefix[1].toLowerCase() as CriteriaList;
+      lists[list].push(...itemsOf(p.body.slice(prefix[0].length), qualifierOf(prefix[2])));
+    } else {
+      lists[current].push(...itemsOf(p.body, current === "unlabelled" ? "" : qualifier));
+    }
   }
-  if (essential.length === 0 && desirable.length === 0) return null;
-  return { essential, desirable, book: { label: shortBook(chosen.book), url: chosen.url } };
+  const { essential, desirable, unlabelled } = lists;
+  if (essential.length + desirable.length + unlabelled.length === 0) return null;
+  return {
+    essential,
+    desirable,
+    unlabelled,
+    book: { label: shortBook(chosen.book), url: chosen.url },
+  };
 }
 
 /** The right-hand "At a glance" panel. */

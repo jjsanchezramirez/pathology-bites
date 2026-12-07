@@ -1,6 +1,7 @@
 /**
- * The "At a glance" panel of a diagnosis page: WHO diagnostic criteria in full,
- * the immunoprofile, the top molecular findings, one WHO placement and the
+ * The "At a glance" panel of a diagnosis page: WHO diagnostic criteria in full
+ * (essential, desirable, and — where the source does not say which — a neutral
+ * "WHO diagnostic criteria" list), the immunoprofile, the top molecular findings, one WHO placement and the
  * ICD-O codes. Every block is hidden when it has nothing; the panel is null
  * when all are. Shaping lives in lib/page-layout.ts (glanceOf); this renders.
  */
@@ -64,7 +65,9 @@ export function AtAGlance({ glance }: { glance: Glance }) {
   const { criteria, positive, negative, molecular, classifiedAs, icdo } = glance;
   const molecularShown = molecular.filter((f) => f.object);
   const hasStains = positive.some((f) => f.object) || negative.some((f) => f.object);
-  const hasCriteria = criteria !== null && (criteria.essential.length > 0 || criteria.desirable.length > 0);
+  const hasCriteria =
+    criteria !== null &&
+    criteria.essential.length + criteria.desirable.length + criteria.unlabelled.length > 0;
 
   if (!hasCriteria && !hasStains && molecularShown.length === 0 && !classifiedAs && icdo.length === 0) {
     return null;
@@ -93,6 +96,12 @@ export function AtAGlance({ glance }: { glance: Glance }) {
                   <li key={i}>{item}</li>
                 ))}
               </ul>
+            </div>
+          )}
+          {criteria.unlabelled.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <div className="text-xs font-semibold text-slate-700">WHO diagnostic criteria</div>
+              <EssentialCriteriaList items={criteria.unlabelled} />
             </div>
           )}
           <div>
