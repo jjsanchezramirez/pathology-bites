@@ -444,18 +444,61 @@ describe("glanceOf", () => {
     const g = glanceOf(d, null);
     expect(g.positive).toEqual([cd117]);
     expect(g.negative).toEqual([desmin]);
+    expect(g.other).toEqual([]);
     expect(g.molecular).toEqual(carries.slice(0, 3));
     expect(g.classifiedAs).toBe(classified);
     expect(g.icdo).toEqual(["8936/3"]);
     expect(g.criteria).toBeNull();
   });
 
+  it("colours by result: green positive/retained, rose negative/absent/loss, others neutral; by pooled %", () => {
+    const f = (name: string, result: string, pooled_pct: number | null = null) =>
+      fact({ object: ref(name), result, pooled_pct });
+    const low = f("CD34", "positive", 40);
+    const none = f("SMA", "positive");
+    const high = f("CD117", "positive", 95);
+    const mmr = f("MLH1", "retained", 100);
+    const loss = f("SDHB", "loss", 80);
+    const absent = f("S100", "absent");
+    const neg = f("desmin", "negative", 98);
+    const ki67 = f("Ki-67", "value");
+    const p53 = f("p53", "aberrant", 60);
+    const wt = f("p53 wt", "wildtype", 70);
+    const g = glanceOf(page({ facts: [low, none, high, mmr, loss, absent, neg, ki67, p53, wt] }), null);
+    expect(g.positive).toEqual([mmr, high, low, none]);
+    expect(g.negative).toEqual([neg, loss, absent]);
+    expect(g.other).toEqual([wt, p53, ki67]);
+  });
+
+  it("classifies under a WHO parent named differently from the page, then any WHO, then the first", () => {
+    const place = (name: string, who: boolean) => ({
+      parent: ref(name, "category"),
+      rank: null,
+      book: "WHO",
+      edition: 6,
+      chapter_url: null,
+      who,
+    });
+    const same = place("gist", true);
+    const differs = place("Mesenchymal tumours", true);
+    const local = place("Grouping", false);
+    expect(glanceOf(page({ parents: [local, same, differs] }), null).classifiedAs).toBe(differs);
+    expect(glanceOf(page({ parents: [local, same] }), null).classifiedAs).toBe(same);
+    expect(glanceOf(page({ parents: [local] }), null).classifiedAs).toBe(local);
+  });
+
   it("is empty for an empty page", () => {
-    const criteria = { essential: ["x"], desirable: [], book: { label: "WHO", url: null } };
+    const criteria = {
+      essential: ["x"],
+      desirable: [],
+      unlabelled: [],
+      book: { label: "WHO", url: null },
+    };
     expect(glanceOf(page(), criteria)).toEqual({
       criteria,
       positive: [],
       negative: [],
+      other: [],
       molecular: [],
       classifiedAs: null,
       icdo: [],

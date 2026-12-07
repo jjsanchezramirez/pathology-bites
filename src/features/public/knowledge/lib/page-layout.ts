@@ -292,23 +292,41 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
 /** The right-hand "At a glance" panel. */
 export interface Glance {
   criteria: Criteria | null;
+  /** Green chips: positive and retained. */
   positive: EntityFact[];
+  /** Rose chips: negative, absent and loss. */
   negative: EntityFact[];
+  /** Neutral chips that print their result word: value, aberrant, wildtype, … */
+  other: EntityFact[];
   molecular: EntityFact[];
   classifiedAs: Placement | null;
   icdo: string[];
 }
 
-const NEGATIVE = /neg|absent|loss/i;
+const POSITIVE = /^(positive|retained)$/i;
+const NEGATIVE = /^(negative|absent|loss)$/i;
+const CHIPS = 8;
+
+/** Highest pooled percentage first, rows without one last; ties keep their order (stable sort). */
+function byPooledPct(list: EntityFact[]): EntityFact[] {
+  return [...list].sort((a, b) => (b.pooled_pct ?? -1) - (a.pooled_pct ?? -1));
+}
 
 export function glanceOf(d: EntityPageData, criteria: Criteria | null): Glance {
   const stains = d.facts.filter((f) => f.kind === "test_result" && !f.alternative);
+  const own = d.concept.name.toLowerCase();
+  const who = d.parents.filter((p) => p.who);
   return {
     criteria,
-    positive: stains.filter((f) => !NEGATIVE.test(f.result)).slice(0, 8),
-    negative: stains.filter((f) => NEGATIVE.test(f.result)).slice(0, 8),
+    positive: byPooledPct(stains.filter((f) => POSITIVE.test(f.result))).slice(0, CHIPS),
+    negative: byPooledPct(stains.filter((f) => NEGATIVE.test(f.result))).slice(0, CHIPS),
+    other: byPooledPct(
+      stains.filter((f) => !POSITIVE.test(f.result) && !NEGATIVE.test(f.result))
+    ).slice(0, CHIPS),
     molecular: d.facts.filter((f) => f.kind === "carries" && !f.alternative).slice(0, 3),
-    classifiedAs: d.parents.find((p) => p.who) ?? d.parents[0] ?? null,
+    // A WHO parent named differently from the page itself ("GIST" under "GIST" says nothing).
+    classifiedAs:
+      who.find((p) => p.parent.name.toLowerCase() !== own) ?? who[0] ?? d.parents[0] ?? null,
     icdo: distinct(d.names.filter((n) => n.code_system === "ICD-O").map((n) => n.name)),
   };
 }

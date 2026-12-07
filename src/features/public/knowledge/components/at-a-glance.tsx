@@ -1,8 +1,8 @@
 /**
  * The "At a glance" panel of a diagnosis page: WHO diagnostic criteria in full
  * (essential, desirable, and — where the source does not say which — a neutral
- * "WHO diagnostic criteria" list), the immunoprofile, the top molecular findings, one WHO placement and the
- * ICD-O codes. Every block is hidden when it has nothing; the panel is null
+ * "WHO diagnostic criteria" list), the immunoprofile (green, rose and neutral
+ * chips), the top molecular findings, one WHO placement and the ICD-O codes. Every block is hidden when it has nothing; the panel is null
  * when all are. Shaping lives in lib/page-layout.ts (glanceOf); this renders.
  */
 import Link from "next/link";
@@ -32,13 +32,16 @@ function resultMark(result: string): string {
   return ` ${result}`;
 }
 
-function StainChips({ facts, tone }: { facts: EntityFact[]; tone: "positive" | "negative" }) {
+const CHIP_TONE = {
+  positive: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300",
+  negative: "border-rose-200 bg-rose-50 text-rose-800 hover:border-rose-300",
+  other: "border-slate-200 bg-white text-slate-700 hover:border-slate-300",
+} as const;
+
+function StainChips({ facts, tone }: { facts: EntityFact[]; tone: keyof typeof CHIP_TONE }) {
   const shown = facts.filter((f) => f.object);
   if (shown.length === 0) return null;
-  const color =
-    tone === "positive"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300"
-      : "border-rose-200 bg-rose-50 text-rose-800 hover:border-rose-300";
+  const color = CHIP_TONE[tone];
   return (
     <div className="flex flex-wrap gap-1.5">
       {shown.map((f, i) => {
@@ -62,9 +65,9 @@ function StainChips({ facts, tone }: { facts: EntityFact[]; tone: "positive" | "
 }
 
 export function AtAGlance({ glance }: { glance: Glance }) {
-  const { criteria, positive, negative, molecular, classifiedAs, icdo } = glance;
+  const { criteria, positive, negative, other, molecular, classifiedAs, icdo } = glance;
   const molecularShown = molecular.filter((f) => f.object);
-  const hasStains = positive.some((f) => f.object) || negative.some((f) => f.object);
+  const hasStains = [positive, negative, other].some((list) => list.some((f) => f.object));
   const hasCriteria =
     criteria !== null &&
     criteria.essential.length + criteria.desirable.length + criteria.unlabelled.length > 0;
@@ -114,6 +117,7 @@ export function AtAGlance({ glance }: { glance: Glance }) {
         <Block title="Immunoprofile">
           <StainChips facts={positive} tone="positive" />
           <StainChips facts={negative} tone="negative" />
+          <StainChips facts={other} tone="other" />
         </Block>
       )}
 
