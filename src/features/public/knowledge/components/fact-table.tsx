@@ -23,6 +23,7 @@ import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
 import { CallBadge, MarkerKindBadge } from "@/shared/components/ui/marker-kind-badge";
 import { ProseText, PubMedLink } from "@/features/public/knowledge/components/attributed-excerpt";
 import {
+  conceptHref,
   frequencyText,
   markerKindOf,
   sourceFigure,
@@ -41,9 +42,8 @@ import type {
 const TABLE_BADGE = "text-[10px] px-1.5 py-0";
 
 function ConceptLink({ c }: { c: ConceptRef }) {
-  const href = c.kind === "gene" ? `/g/${encodeURIComponent(c.name)}` : `/m/${c.slug}`;
   return (
-    <Link href={href} className="font-medium hover:underline">
+    <Link href={conceptHref(c)} className="font-medium hover:underline">
       {c.name}
     </Link>
   );

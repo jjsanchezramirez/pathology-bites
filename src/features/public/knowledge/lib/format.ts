@@ -2,7 +2,7 @@
  * Pure formatting for the knowledge pages: no data access, so it is unit-tested
  * (format.test.ts) and safe to import from any component.
  */
-import type { FactCore, FactSource, RawExcerpt, SourceRef, Excerpt } from "./types";
+import type { ConceptRef, FactCore, FactSource, RawExcerpt, SourceRef, Excerpt } from "./types";
 
 /** {12345678; 23456789} or [[Author. Title. Publisher; 2017.]] */
 // [\s\S] rather than `.` with the /s flag: a book reference can span lines and
@@ -184,4 +184,9 @@ export function sourceLabel(s: SourceRef): { text: string; href: string | null }
 /** The badge vocabulary for a test or alteration concept. */
 export function markerKindOf(c: { kind: string; alteration_kind: string | null }): string {
   return c.kind === "alteration" ? (c.alteration_kind ?? "altered") : c.kind;
+}
+
+/** Where a test or alteration concept's page lives: a gene at /g/<symbol>, anything else at /m/<slug>. */
+export function conceptHref(c: Pick<ConceptRef, "kind" | "name" | "slug">): string {
+  return c.kind === "gene" ? `/g/${encodeURIComponent(c.name)}` : `/m/${c.slug}`;
 }

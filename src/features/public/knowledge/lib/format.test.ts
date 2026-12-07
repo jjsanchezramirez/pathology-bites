@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   bookTitle,
+  conceptHref,
   firstSentence,
   frequencyText,
   plainText,
@@ -264,5 +265,16 @@ describe("sourceLabel", () => {
       sourceLabel({ ...base, kind: "article", publisher: null, journal: "Am J Surg Pathol", year: 2019, pmid: "123", url: null })
         .href
     ).toBe("https://pubmed.ncbi.nlm.nih.gov/123/");
+  });
+});
+
+describe("conceptHref", () => {
+  it("sends a gene to /g/<name> and anything else to /m/<slug>", () => {
+    expect(conceptHref({ kind: "gene", name: "KIT", slug: "kit" })).toBe("/g/KIT");
+    expect(conceptHref({ kind: "gene", name: "NKX2-2/x", slug: "nkx" })).toBe("/g/NKX2-2%2Fx");
+    expect(conceptHref({ kind: "antibody", name: "CD117", slug: "cd117" })).toBe("/m/cd117");
+    expect(conceptHref({ kind: "alteration", name: "KIT mutation", slug: "kit-mutation" })).toBe(
+      "/m/kit-mutation"
+    );
   });
 });

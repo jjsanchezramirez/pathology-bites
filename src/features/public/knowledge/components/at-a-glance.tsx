@@ -8,9 +8,12 @@ import Link from "next/link";
 
 import { EssentialCriteriaList } from "@/features/public/knowledge/components/essential-criteria-list";
 import { WhoBookChip } from "@/features/public/knowledge/components/who-sentences";
-import { frequencyText } from "@/features/public/knowledge/lib/format";
+import { conceptHref, frequencyText } from "@/features/public/knowledge/lib/format";
 import { shortBook, type Glance } from "@/features/public/knowledge/lib/page-layout";
 import type { EntityFact } from "@/features/public/knowledge/lib/types";
+
+/** Below lg a panel link is a 40 px tap target; from lg up it keeps the compact size. */
+const TAP = "inline-flex min-h-10 items-center lg:min-h-0";
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -43,9 +46,9 @@ function StainChips({ facts, tone }: { facts: EntityFact[]; tone: "positive" | "
         return (
           <Link
             key={`${object.id}-${i}`}
-            href={`/m/${object.slug}`}
+            href={conceptHref(object)}
             title={`${object.name}: ${f.result}${figure ? ` (${figure})` : ""}`}
-            className={`rounded-full border px-2 py-0.5 text-xs font-medium transition-colors ${color}`}
+            className={`${TAP} rounded-full border px-3 py-0.5 text-xs font-medium transition-colors lg:px-2 ${color}`}
           >
             {object.name}
             {resultMark(f.result)}
@@ -93,7 +96,7 @@ export function AtAGlance({ glance }: { glance: Glance }) {
             </div>
           )}
           <div>
-            <WhoBookChip book={criteria.book} />
+            <WhoBookChip book={criteria.book} touch />
           </div>
         </Block>
       )}
@@ -112,8 +115,11 @@ export function AtAGlance({ glance }: { glance: Glance }) {
               const object = f.object!;
               const figure = frequencyText(f).figure;
               return (
-                <li key={`${object.id}-${i}`} className="flex justify-between gap-3">
-                  <Link href={`/m/${object.slug}`} className="min-w-0 break-words text-slate-800 hover:underline">
+                <li key={`${object.id}-${i}`} className="flex items-center justify-between gap-3">
+                  <Link
+                    href={conceptHref(object)}
+                    className={`${TAP} min-w-0 break-words text-slate-800 hover:underline`}
+                  >
                     {object.name}
                   </Link>
                   {figure && <span className="shrink-0 tabular-nums text-slate-500">{figure}</span>}
@@ -127,7 +133,10 @@ export function AtAGlance({ glance }: { glance: Glance }) {
       {classifiedAs && (
         <Block title="Classified as">
           <div className="text-sm">
-            <Link href={`/e/${classifiedAs.parent.slug}`} className="text-slate-800 hover:underline">
+            <Link
+              href={`/e/${classifiedAs.parent.slug}`}
+              className={`${TAP} text-slate-800 hover:underline`}
+            >
               {classifiedAs.parent.name}
             </Link>
             <div className="text-xs text-slate-500">

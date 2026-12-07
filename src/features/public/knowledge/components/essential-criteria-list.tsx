@@ -23,6 +23,7 @@ export function EssentialCriteriaList({ items }: { items: string[] }) {
         <button
           type="button"
           onClick={() => setExpanded(true)}
+          aria-expanded={expanded}
           className="h-10 self-start text-sm font-medium text-primary hover:underline lg:hidden"
         >
           Show all ({items.length})
