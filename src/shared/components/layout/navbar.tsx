@@ -8,10 +8,11 @@ import { Button } from "@/shared/components/ui/button";
 import Link from "next/link";
 import { MicroscopeIcon, Search, X } from "lucide-react";
 
-// Same in-browser virtual-slide search as the dashboard header: no server calls per keystroke,
-// and the slide corpus only loads on first focus. Its code (~25 KB gzipped: ranking + slide
-// viewer modal) is split out of the public layout so pages like /about and /e/... don't pay
-// for it up front; the placeholder below looks the same until it arrives.
+// The dashboard header's in-browser search, plus knowledge pages (diagnoses, markers, genes).
+// No server calls per keystroke: on first focus it loads the slide corpus (R2) and the knowledge
+// index (one CDN-cached request, /api/public/knowledge-index), then matches in the browser. Its
+// code (~25 KB gzipped) is split out of the public layout so pages like /about and /e/... don't
+// pay for it up front; the placeholder below looks the same until it arrives.
 const HeaderWsiSearch = dynamic(
   () => import("@/shared/components/layout/header-wsi-search").then((m) => m.HeaderWsiSearch),
   { ssr: false, loading: () => <SearchBarPlaceholder /> }
@@ -25,7 +26,7 @@ function SearchBarPlaceholder() {
         type="text"
         readOnly
         tabIndex={-1}
-        placeholder="Search virtual slides…"
+        placeholder="Search diagnoses, slides…"
         className="h-9 w-full rounded-md border border-input bg-background pr-8 pl-9 text-sm"
       />
     </div>
@@ -57,7 +58,7 @@ export function Navbar() {
             </span>
           </Link>
           <div className="hidden md:block md:w-64 lg:w-80">
-            <HeaderWsiSearch className="w-full" />
+            <HeaderWsiSearch className="w-full" knowledge />
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
@@ -65,7 +66,7 @@ export function Navbar() {
             variant="ghost"
             size="icon"
             className="md:hidden h-9 w-9 text-muted-foreground hover:bg-primary/10 hover:text-foreground"
-            aria-label={mobileSearchOpen ? "Close search" : "Search virtual slides"}
+            aria-label={mobileSearchOpen ? "Close search" : "Search"}
             aria-expanded={mobileSearchOpen}
             onClick={() => setMobileSearchOpen((o) => !o)}
           >
@@ -91,6 +92,7 @@ export function Navbar() {
           <HeaderWsiSearch
             className="w-full"
             autoFocus
+            knowledge
             onNavigate={() => setMobileSearchOpen(false)}
           />
         </div>
