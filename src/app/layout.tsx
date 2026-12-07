@@ -50,7 +50,8 @@ export const metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "/",
+    // No url here: every page without its own openGraph inherits this block, and a fixed "/"
+    // told link previews that each of those pages was the home page.
     siteName: "Pathology Bites",
     title: "Pathology Bites - Free Pathology Education & Practice Questions",
     description:
@@ -141,16 +142,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className={cn("min-h-screen bg-background font-sans antialiased overflow-x-hidden")}>
         {/* Structured Data */}
         <OrganizationSchema />
-        <WebsiteSchema
-          potentialAction={{
-            "@type": "SearchAction",
-            target: {
-              "@type": "EntryPoint",
-              urlTemplate: `${process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com"}/search?q={search_term_string}`,
-            },
-            "query-input": "required name=search_term_string",
-          }}
-        />
+        {/* No SearchAction: the site has no /search page to point it at. */}
+        <WebsiteSchema />
 
         <AnalyticsProvider>
           <SWRCacheProvider>

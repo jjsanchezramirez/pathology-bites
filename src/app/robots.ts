@@ -29,13 +29,11 @@ const AI_AND_SCRAPER_BOTS: readonly string[] = [
   "GoogleOther",
   "GoogleOther-Image",
   "GoogleOther-Video",
-  "AdsBot-Google", // ad-quality crawler we don't want on protected paths
 
   // Meta
   "FacebookBot",
   "Meta-ExternalAgent",
   "meta-externalagent",
-  "FacebookExternalHit", // when used for AI ingestion specifically
 
   // Apple
   "Applebot-Extended",
@@ -133,6 +131,16 @@ const AI_AND_SCRAPER_BOTS: readonly string[] = [
 ];
 
 /*
+ * Crawlers that skip the "*" group and read only a group naming them, so they get their own copy
+ * of its rules rather than a full block:
+ * - AdsBot-Google checks ad landing pages. Blocked from "/", Google Ads disapproves any ad that
+ *   points at the site.
+ * - facebookexternalhit draws link previews on Facebook, Messenger and Instagram. Meta's AI
+ *   crawlers (Meta-ExternalAgent, FacebookBot) stay blocked above.
+ */
+const PREVIEW_AND_ADS_BOTS: readonly string[] = ["AdsBot-Google", "facebookexternalhit"];
+
+/*
  * AI search crawlers are deliberately NOT in the list above, so the site can
  * appear and be cited in AI search results: OAI-SearchBot (ChatGPT search),
  * PerplexityBot and Claude-SearchBot. They index for search, not training,
@@ -148,36 +156,37 @@ export default function robots(): MetadataRoute.Robots {
   // De-dupe in case an entry is listed twice across categories.
   const uniqueBots = Array.from(new Set(AI_AND_SCRAPER_BOTS));
 
+  const disallow = [
+    // Protected areas (require auth)
+    "/api/",
+    "/admin/",
+    "/dashboard/",
+
+    // Auth flow pages (no SEO value)
+    "/auth-error",
+    "/check-email",
+    "/email-already-verified",
+    "/email-verified",
+    "/forgot-password",
+    "/reset-password",
+    "/reset-success",
+    "/verify-email",
+
+    // Technical paths. /_next/ stays crawlable: it holds the fonts, CSS
+    // and JS Google needs to render pages (Search Console flagged it).
+    "/debug/",
+    "/private/",
+    "/temp/",
+    "/draft/",
+    "/maintenance",
+  ];
+
   return {
     rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: [
-          // Protected areas (require auth)
-          "/api/",
-          "/admin/",
-          "/dashboard/",
+      { userAgent: "*", allow: "/", disallow },
 
-          // Auth flow pages (no SEO value)
-          "/auth-error",
-          "/check-email",
-          "/email-already-verified",
-          "/email-verified",
-          "/forgot-password",
-          "/reset-password",
-          "/reset-success",
-          "/verify-email",
-
-          // Technical paths. /_next/ stays crawlable: it holds the fonts, CSS
-          // and JS Google needs to render pages (Search Console flagged it).
-          "/debug/",
-          "/private/",
-          "/temp/",
-          "/draft/",
-          "/maintenance",
-        ],
-      },
+      // Same rules, named, for crawlers that ignore "*" (see PREVIEW_AND_ADS_BOTS).
+      ...PREVIEW_AND_ADS_BOTS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
 
       // Block every known AI / LLM / scraper user agent from the entire site.
       ...uniqueBots.map((userAgent) => ({ userAgent, disallow: "/" })),

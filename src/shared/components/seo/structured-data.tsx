@@ -1,4 +1,5 @@
 // src/shared/components/seo/structured-data.tsx
+import { SITE_URL } from "@/shared/utils/seo";
 
 interface StructuredDataProps {
   data: Record<string, unknown> | Record<string, unknown>[];
@@ -48,7 +49,7 @@ interface OrganizationSchemaProps {
 
 export function OrganizationSchema({
   name = "Pathology Bites",
-  url = process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com",
+  url = SITE_URL,
   logo = "/images/logo.png",
   description = "Free pathology education platform with practice questions and comprehensive study materials.",
   sameAs = [],
@@ -84,7 +85,7 @@ interface EducationalOrganizationSchemaProps {
 
 export function EducationalOrganizationSchema({
   name = "Pathology Bites",
-  url = process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com",
+  url = SITE_URL,
   description = "Free pathology education platform providing comprehensive learning resources for medical students and professionals.",
 }: EducationalOrganizationSchemaProps) {
   const schema = {
@@ -113,7 +114,7 @@ interface WebsiteSchemaProps {
 
 export function WebsiteSchema({
   name = "Pathology Bites",
-  url = process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com",
+  url = SITE_URL,
   description = "Free pathology education platform with practice questions and study materials.",
   potentialAction,
 }: WebsiteSchemaProps) {
@@ -142,7 +143,7 @@ interface BreadcrumbSchemaProps {
 }
 
 export function BreadcrumbSchema({ items }: BreadcrumbSchemaProps) {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com";
+  const baseUrl = SITE_URL;
 
   const schema = {
     "@context": "https://schema.org",
@@ -235,7 +236,7 @@ export function CourseSchema({ course }: CourseSchemaProps) {
   const { name, description, provider, url, category, numberOfQuestions, estimatedDuration } =
     course;
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com";
+  const baseUrl = SITE_URL;
 
   const schema = {
     "@context": "https://schema.org",

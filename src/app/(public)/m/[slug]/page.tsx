@@ -9,6 +9,7 @@ import { Separator } from "@/shared/components/ui/separator";
 import { MarkerFactTable } from "@/features/public/knowledge/components/fact-table";
 import { markerPage } from "@/features/public/knowledge/lib/queries";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
+import { sharePreview } from "@/shared/utils/seo";
 import { markerHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 import type { ConceptRef } from "@/features/public/knowledge/lib/types";
 
@@ -30,10 +31,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
   const d = await markerPage(slug);
   if (!d) return { title: "Not found" };
+  const title = `${d.concept.name} in pathology`;
+  const description = `${d.concept.name}: the diagnoses it is reported in, and how.`;
+  const path = `/m/${d.concept.slug}`;
   return {
-    title: d.concept.name,
-    description: `${d.concept.name}: the diagnoses it is reported in, and how.`,
-    alternates: { canonical: `/m/${d.concept.slug}` },
+    title,
+    description,
+    alternates: { canonical: path },
+    ...sharePreview({ title, description, path }),
     ...noindexUnless(markerHasContent(d)),
   };
 }
