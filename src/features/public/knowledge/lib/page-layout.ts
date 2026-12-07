@@ -154,15 +154,28 @@ export function nameLine(names: NameRow[]): {
 }
 
 /**
+ * One set of WHO criteria. A chapter that covers several tumours or subtypes (oesophageal
+ * adenosquamous and mucoepidermoid carcinomas; NET / NEC / MiNEN) gives one set each, and a
+ * set must never be read as part of another. The WHO subheading naming each set is not in
+ * our copy of the text, so sets are unnamed.
+ */
+export interface CriteriaSet {
+  essential: string[];
+  desirable: string[];
+  /** WHO's "Note: …" lines after this set, whole — caveats, not criteria. */
+  notes: string[];
+}
+
+/**
  * WHO essential and desirable diagnostic criteria, from one chapter. Shown in full (owner, 2026-12-06).
  * `unlabelled` holds items whose list cannot be told from the source (see criteriaOf); they are
  * printed under a neutral "WHO diagnostic criteria" label, never as essential or desirable.
  */
 export interface Criteria {
-  essential: string[];
-  desirable: string[];
+  /** In WHO order; usually one. */
+  sets: CriteriaSet[];
   unlabelled: string[];
-  /** WHO's "Note: …" lines under the criteria, whole — caveats, not criteria. */
+  /** Notes that come before any set. */
   notes: string[];
   book: BookChip;
 }
@@ -233,8 +246,14 @@ function itemsOf(text: string, qualifier: string): string[] {
  * in brackets after each item. Items split on top-level ";" only (never inside
  * (), [] or {}), citation markers are stripped, and no item that is only a header
  * or ends in a bare ":" is ever returned. "See #N Table" pointers are dropped.
- * "Note: …" passages go to `notes`, unsplit, and do not break a run of headers;
- * a note that only says "See …" is dropped.
+ * "Note: …" passages go to the notes of the set before them (or `notes` when there
+ * is none), unsplit, and do not break a run of headers; a note that only says
+ * "See …" is dropped.
+ *
+ * An "Essential" prefix or header that comes after the current set already holds
+ * items starts a new set: WHO repeats Essential/Desirable once per tumour or
+ * subtype, and merging them would print contradictory criteria as one list
+ * ("absence of intermediate cells" … "intermediate cells").
  */
 export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null {
   let chosen: Excerpt | null = null;
@@ -244,12 +263,19 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   }
   if (!chosen) return null;
   const chapterId = chosen.chapter_id;
-  const lists: Record<CriteriaList | "unlabelled", string[]> = {
-    essential: [],
-    desirable: [],
-    unlabelled: [],
-  };
+  const sets: CriteriaSet[] = [];
+  const unlabelled: string[] = [];
   const notes: string[] = [];
+  /** The set an Essential/Desirable item goes to; a new one when Essential follows items. */
+  const setFor = (list: CriteriaList): CriteriaSet => {
+    const last = sets[sets.length - 1];
+    if (last && !(list === "essential" && last.essential.length + last.desirable.length > 0)) return last;
+    const fresh: CriteriaSet = { essential: [], desirable: [], notes: [] };
+    sets.push(fresh);
+    return fresh;
+  };
+  /** Opening a list: a header or prefix for Essential starts a new set when the last has items. */
+  let open: CriteriaSet | null = null;
   // Duplicate is_current copies would repeat every passage.
   const seen = new Set<string>();
   const own = passages
@@ -271,7 +297,7 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
     if (note) {
       // The WHO export leaves a space before punctuation ("Histopathology , above").
       const text = plainText(p.body.slice(note[0].length)).replace(/\s+([,.;:)])/g, "$1");
-      if (text && !POINTER_NOTE.test(text)) notes.push(text);
+      if (text && !POINTER_NOTE.test(text)) (sets[sets.length - 1]?.notes ?? notes).push(text);
       continue;
     }
     const header = p.body.match(CRITERIA_HEADER);
@@ -279,9 +305,11 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
       if (lastWasHeader) {
         current = "unlabelled";
         qualifier = "";
+        open = null;
       } else {
         current = header[1].toLowerCase() as CriteriaList;
         qualifier = qualifierOf(header[2]);
+        open = null; // the set is picked when the first item under it arrives
       }
       lastWasHeader = true;
       continue;
@@ -290,16 +318,22 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
     const prefix = p.body.match(CRITERIA_PREFIX);
     if (prefix) {
       const list = prefix[1].toLowerCase() as CriteriaList;
-      lists[list].push(...itemsOf(p.body.slice(prefix[0].length), qualifierOf(prefix[2])));
+      const items = itemsOf(p.body.slice(prefix[0].length), qualifierOf(prefix[2]));
+      if (items.length > 0) setFor(list)[list].push(...items);
+    } else if (current === "unlabelled") {
+      unlabelled.push(...itemsOf(p.body, ""));
     } else {
-      lists[current].push(...itemsOf(p.body, current === "unlabelled" ? "" : qualifier));
+      const items = itemsOf(p.body, qualifier);
+      if (items.length === 0) continue;
+      // Items under one header stay in one set; the first of them may open a new set.
+      open ??= setFor(current);
+      open[current].push(...items);
     }
   }
-  const { essential, desirable, unlabelled } = lists;
-  if (essential.length + desirable.length + unlabelled.length === 0) return null;
+  const filled = sets.filter((x) => x.essential.length + x.desirable.length > 0);
+  if (filled.length + unlabelled.length === 0) return null;
   return {
-    essential,
-    desirable,
+    sets: filled,
     unlabelled,
     notes,
     book: { label: shortBook(chosen.book), url: chosen.url },

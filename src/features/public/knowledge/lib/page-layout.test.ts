@@ -228,12 +228,17 @@ describe("criteriaOf", () => {
 
   it("takes the newest edition's chapter, in position order", () => {
     expect(criteriaOf(criteriaEx, passages)).toEqual({
-      essential: [
-        "an intramural, submucosal, or subserosal mass",
-        "spindle cell, epithelioid, or mixed morphology",
-        "KIT and/or DOG1 expression",
+      sets: [
+        {
+          essential: [
+            "an intramural, submucosal, or subserosal mass",
+            "spindle cell, epithelioid, or mixed morphology",
+            "KIT and/or DOG1 expression",
+          ],
+          desirable: ["demonstration of KIT or PDGFRA gene mutations (~85% of tumours)"],
+          notes: [],
+        },
       ],
-      desirable: ["demonstration of KIT or PDGFRA gene mutations (~85% of tumours)"],
       unlabelled: [],
       notes: [],
       book: { label: "Digestive System 6e", url: "https://who/A" },
@@ -246,7 +251,7 @@ describe("criteriaOf", () => {
       ex({ topic: "criteria", chapter_id: "C", edition: 6 }),
     ];
     const out = criteriaOf(tie, [{ chapter_id: "C", position: 1, body: "Essential: x." }, ...passages]);
-    expect(out?.essential[0]).toBe("an intramural, submucosal, or subserosal mass");
+    expect(out?.sets[0]?.essential[0]).toBe("an intramural, submucosal, or subserosal mass");
   });
 
   const one = [ex({ topic: "criteria", chapter_id: "A" })];
@@ -261,8 +266,7 @@ describe("criteriaOf", () => {
         "Karyotypic rearrangements of 22q11.2 resulting in homozygous inactivation of SMARCB1 (hSNF5 / INI1)",
       ])
     );
-    expect(out?.essential).toEqual([]);
-    expect(out?.desirable).toEqual([]);
+    expect(out?.sets).toEqual([]);
     expect(out?.unlabelled).toHaveLength(2);
   });
 
@@ -281,8 +285,7 @@ describe("criteriaOf", () => {
       )
     );
     expect(out).toEqual({
-      essential: [],
-      desirable: [],
+      sets: [],
       unlabelled: [
         "Adenoid cystic carcinoma is a biphasic salivary gland–type carcinoma with hyperchromatic and angulated nuclei demonstrating both ductal and myoepithelial phenotypes",
         "Metastasis from other organs should be carefully ruled out",
@@ -306,19 +309,20 @@ describe("criteriaOf", () => {
         15
       )
     );
-    expect(out?.essential).toEqual([
+    expect(out?.sets[0]?.essential).toEqual([
       "Interlacing fascicles of uniform histologically bland spindle cells that are mitotically active",
       "Peribronchial accentuation of growth",
       "Associated proliferation of benign-appearing bronchial cartilage",
     ]);
-    expect(out?.desirable).toEqual([]);
+    expect(out?.sets).toHaveLength(1);
+    expect(out?.sets[0].desirable).toEqual([]);
     expect(out?.unlabelled).toEqual([]);
   });
 
   it("switches lists at each header that follows an item", () => {
     const out = criteriaOf(one, at(["Essential:", "a", "b", "Desirable :", "c"]));
-    expect(out?.essential).toEqual(["a", "b"]);
-    expect(out?.desirable).toEqual(["c"]);
+    expect(out?.sets[0]?.essential).toEqual(["a", "b"]);
+    expect(out?.sets[0]?.desirable).toEqual(["c"]);
   });
 
   it("keeps a header's qualifier with each item (qualified header, items after it)", () => {
@@ -326,8 +330,8 @@ describe("criteriaOf", () => {
       one,
       at(["Essential:", "Well-circumscribed mass", "Desirable (in selected cases):", "CAMTA1 expression"])
     );
-    expect(out?.essential).toEqual(["Well-circumscribed mass"]);
-    expect(out?.desirable).toEqual(["CAMTA1 expression (in selected cases)"]);
+    expect(out?.sets[0]?.essential).toEqual(["Well-circumscribed mass"]);
+    expect(out?.sets[0]?.desirable).toEqual(["CAMTA1 expression (in selected cases)"]);
   });
 
   it("treats adjacent qualified headers as ambiguous (mediastinal grey zone lymphoma)", () => {
@@ -341,7 +345,7 @@ describe("criteriaOf", () => {
         "Absence of EBV",
       ])
     );
-    expect(out?.essential).toEqual([]);
+    expect(out?.sets).toEqual([]);
     expect(out?.unlabelled).toEqual(["Strong uniform expression of CD20 and PAX5", "Absence of EBV"]);
   });
 
@@ -355,8 +359,13 @@ describe("criteriaOf", () => {
       ])
     );
     expect(out).toEqual({
-      essential: ["confluent growth of pleomorphic cells (for CHL-like MGZL)"],
-      desirable: ["demonstration of FN1 :: EGF fusion (in selected cases)"],
+      sets: [
+        {
+          essential: ["confluent growth of pleomorphic cells (for CHL-like MGZL)"],
+          desirable: ["demonstration of FN1 :: EGF fusion (in selected cases)"],
+          notes: [],
+        },
+      ],
       unlabelled: [],
       notes: [],
       book: { label: "Digestive System 6e", url: null },
@@ -366,7 +375,7 @@ describe("criteriaOf", () => {
   it("never prints a header or a bare-colon item, and returns null for headers alone", () => {
     expect(criteriaOf(one, at(["Essential:", "Desirable:"]))).toBeNull();
     const out = criteriaOf(one, at(["Essential:", "Classic features:", "a"]));
-    expect(out?.essential).toEqual(["a"]);
+    expect(out?.sets[0]?.essential).toEqual(["a"]);
   });
 
   it("keeps WHO notes out of the criteria lists, whole, and drops pointer-only notes", () => {
@@ -383,13 +392,18 @@ describe("criteriaOf", () => {
       ])
     );
     expect(out).toEqual({
-      essential: ["squamous cell carcinoma"],
-      desirable: ["p40 positivity"],
-      unlabelled: [],
-      notes: [
-        "The presence of adenoid or microcystic changes within squamous foci is not sufficient for the diagnosis; see below.",
-        "For NF1, see the related sections.",
+      sets: [
+        {
+          essential: ["squamous cell carcinoma"],
+          desirable: ["p40 positivity"],
+          notes: [
+            "The presence of adenoid or microcystic changes within squamous foci is not sufficient for the diagnosis; see below.",
+            "For NF1, see the related sections.",
+          ],
+        },
       ],
+      unlabelled: [],
+      notes: [],
       book: { label: "Digestive System 6e", url: null },
     });
   });
@@ -399,9 +413,50 @@ describe("criteriaOf", () => {
     expect(criteriaOf(one, at(["Note: Caution in small biopsies."]))).toBeNull();
   });
 
+  it("starts a new set at each Essential after items (oesophageal adenosquamous and mucoepidermoid)", () => {
+    const out = criteriaOf(
+      one,
+      at([
+        "Essential: distinct squamous and adenocarcinomatous components; absence of intermediate cells.",
+        "Note: Adenoid changes in squamous foci are not sufficient.",
+        "Essential: intermediate cells; mixed glandular and squamous cells.",
+      ])
+    );
+    expect(out?.sets).toEqual([
+      {
+        essential: ["distinct squamous and adenocarcinomatous components", "absence of intermediate cells"],
+        desirable: [],
+        notes: ["Adenoid changes in squamous foci are not sufficient."],
+      },
+      { essential: ["intermediate cells", "mixed glandular and squamous cells"], desirable: [], notes: [] },
+    ]);
+  });
+
+  it("keeps each Desirable with the Essential before it (NET, NEC, MiNEN)", () => {
+    const out = criteriaOf(one, at(["Essential: a.", "Desirable: b.", "Essential: c.", "Desirable: d.", "Desirable: e."]));
+    expect(out?.sets).toEqual([
+      { essential: ["a"], desirable: ["b"], notes: [] },
+      { essential: ["c"], desirable: ["d", "e"], notes: [] },
+    ]);
+  });
+
+  it("splits sets under repeated headers too, and keeps a header's items in one set", () => {
+    const out = criteriaOf(one, at(["Essential:", "a", "b", "Desirable:", "c", "Essential:", "d", "e"]));
+    expect(out?.sets).toEqual([
+      { essential: ["a", "b"], desirable: ["c"], notes: [] },
+      { essential: ["d", "e"], desirable: [], notes: [] },
+    ]);
+  });
+
+  it("puts a note before any set in the chapter's own notes", () => {
+    const out = criteriaOf(one, at(["Note: Read with the table.", "Essential: a."]));
+    expect(out?.notes).toEqual(["Read with the table."]);
+    expect(out?.sets[0].notes).toEqual([]);
+  });
+
   it("dedupes repeated passages from duplicate current copies", () => {
     const dup = at(["Essential: a; b."]);
-    expect(criteriaOf(one, [...dup, ...dup])?.essential).toEqual(["a", "b"]);
+    expect(criteriaOf(one, [...dup, ...dup])?.sets[0]?.essential).toEqual(["a", "b"]);
   });
 
   it("splits only on semicolons outside brackets", () => {
@@ -420,11 +475,11 @@ describe("criteriaOf", () => {
         },
       ]
     );
-    expect(out?.essential).toEqual([
+    expect(out?.sets[0]?.essential).toEqual([
       "high-grade features (i.e. enlarged, hyperchromatic, and pleomorphic nuclei; numerous atypical mitotic figures)",
       "infiltrative growth",
     ]);
-    expect(out?.desirable).toEqual(["demonstration of t(X;18)(p11;q11) (in selected cases)"]);
+    expect(out?.sets[0]?.desirable).toEqual(["demonstration of t(X;18)(p11;q11) (in selected cases)"]);
   });
 
   it("strips citation markers from items, including ones holding a semicolon", () => {
@@ -438,7 +493,7 @@ describe("criteriaOf", () => {
         },
       ]
     );
-    expect(out?.essential).toEqual(["spindle cells", "KIT expression"]);
+    expect(out?.sets[0]?.essential).toEqual(["spindle cells", "KIT expression"]);
   });
 
   it("returns null when there is nothing", () => {
@@ -522,8 +577,7 @@ describe("glanceOf", () => {
 
   it("is empty for an empty page", () => {
     const criteria = {
-      essential: ["x"],
-      desirable: [],
+      sets: [{ essential: ["x"], desirable: [], notes: [] }],
       unlabelled: [],
       notes: [],
       book: { label: "WHO", url: null },

@@ -10,7 +10,7 @@ import Link from "next/link";
 import { EssentialCriteriaList } from "@/features/public/knowledge/components/essential-criteria-list";
 import { WhoBookChip } from "@/features/public/knowledge/components/who-sentences";
 import { conceptHref, frequencyText } from "@/features/public/knowledge/lib/format";
-import { shortBook, type Glance } from "@/features/public/knowledge/lib/page-layout";
+import { shortBook, type CriteriaSet, type Glance } from "@/features/public/knowledge/lib/page-layout";
 import type { EntityFact } from "@/features/public/knowledge/lib/types";
 
 /** Below lg a panel link is a 40 px tap target; from lg up it keeps the compact size. */
@@ -22,6 +22,45 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
       <h3 className="text-xs font-medium text-slate-500">{title}</h3>
       {children}
     </section>
+  );
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  if (notes.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 text-xs leading-snug text-slate-500">
+      {notes.map((note, i) => (
+        <p key={i}>
+          <span className="font-semibold">Note:</span> {note}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** One WHO criteria set; `label` is shown when the chapter has more than one. */
+function CriteriaSetView({ set, label }: { set: CriteriaSet; label: string | null }) {
+  return (
+    <div className={label ? "flex flex-col gap-2 border-l-2 border-slate-200 pl-3" : "flex flex-col gap-2"}>
+      {label && <div className="text-xs font-semibold text-slate-500">{label}</div>}
+      {set.essential.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <div className="text-xs font-semibold text-slate-700">Essential</div>
+          <EssentialCriteriaList items={set.essential} />
+        </div>
+      )}
+      {set.desirable.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <div className="text-xs font-semibold text-slate-500">Desirable</div>
+          <ul className="list-disc space-y-1 pl-4 text-sm leading-snug text-slate-500 marker:text-slate-300">
+            {set.desirable.map((item, i) => (
+              <li key={i}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Notes notes={set.notes} />
+    </div>
   );
 }
 
@@ -70,7 +109,7 @@ export function AtAGlance({ glance }: { glance: Glance }) {
   const hasStains = [positive, negative, other].some((list) => list.some((f) => f.object));
   const hasCriteria =
     criteria !== null &&
-    criteria.essential.length + criteria.desirable.length + criteria.unlabelled.length > 0;
+    criteria.sets.length + criteria.unlabelled.length > 0;
 
   if (!hasCriteria && !hasStains && molecularShown.length === 0 && !classifiedAs && icdo.length === 0) {
     return null;
@@ -85,35 +124,23 @@ export function AtAGlance({ glance }: { glance: Glance }) {
 
       {hasCriteria && criteria && (
         <Block title="Diagnosis">
-          {criteria.essential.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <div className="text-xs font-semibold text-slate-700">Essential</div>
-              <EssentialCriteriaList items={criteria.essential} />
-            </div>
+          <Notes notes={criteria.notes} />
+          {criteria.sets.length > 1 && (
+            <p className="text-xs leading-snug text-slate-500">
+              WHO gives a separate set of criteria for each tumour or subtype in this chapter.
+            </p>
           )}
-          {criteria.desirable.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <div className="text-xs font-semibold text-slate-500">Desirable</div>
-              <ul className="list-disc space-y-1 pl-4 text-sm leading-snug text-slate-500 marker:text-slate-300">
-                {criteria.desirable.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {criteria.sets.map((set, i) => (
+            <CriteriaSetView
+              key={i}
+              set={set}
+              label={criteria.sets.length > 1 ? `Set ${i + 1} of ${criteria.sets.length}` : null}
+            />
+          ))}
           {criteria.unlabelled.length > 0 && (
             <div className="flex flex-col gap-1">
               <div className="text-xs font-semibold text-slate-700">WHO diagnostic criteria</div>
               <EssentialCriteriaList items={criteria.unlabelled} />
-            </div>
-          )}
-          {criteria.notes.length > 0 && (
-            <div className="flex flex-col gap-1 text-xs leading-snug text-slate-500">
-              {criteria.notes.map((note, i) => (
-                <p key={i}>
-                  <span className="font-semibold">Note:</span> {note}
-                </p>
-              ))}
             </div>
           )}
           <div>
