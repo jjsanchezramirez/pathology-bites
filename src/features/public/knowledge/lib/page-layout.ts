@@ -156,10 +156,14 @@ export function nameLine(names: NameRow[]): {
 /**
  * One set of WHO criteria. A chapter that covers several tumours or subtypes (oesophageal
  * adenosquamous and mucoepidermoid carcinomas; NET / NEC / MiNEN) gives one set each, and a
- * set must never be read as part of another. The WHO subheading naming each set is not in
- * our copy of the text, so sets are unnamed.
+ * set must never be read as part of another.
  */
 export interface CriteriaSet {
+  /**
+   * WHO's subheading for the set ("Adenosquamous carcinoma", "NET"), from the passage
+   * heading "Essential and desirable diagnostic criteria > NET"; null when WHO gives none.
+   */
+  label: string | null;
   essential: string[];
   desirable: string[];
   /** WHO's "Note: …" lines after this set, whole — caveats, not criteria. */
@@ -192,6 +196,43 @@ const TABLE_POINTER = /^\s*see\s+(also\s+)?#\d+/i;
 const NOTE_PREFIX = /^\s*notes?\s*:\s*/i;
 /** A note that only points elsewhere ("See also Table #0084", "See Histopathology, above"). */
 const POINTER_NOTE = /^see\b/i;
+
+/** "Essential and desirable diagnostic criteria > NET" → "NET"; null for a plain section heading. */
+function subheadingOf(heading: string | null | undefined): string | null {
+  const at = heading?.indexOf(" > ") ?? -1;
+  if (!heading || at < 0) return null;
+  return plainText(heading.slice(at + 3)).trim() || null;
+}
+
+/** "for CHL-like MGZL" → "CHL-like MGZL"; "in early-stage MF" → "Early-stage MF"; "low-grade" → "Low-grade". */
+function qualifierLabel(q: string): string {
+  const t = q.replace(/^(for|in)\s+/i, "").trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/**
+ * Sets WHO names only in the Essential line ("Essential – low-grade:", "Essential for PEL:")
+ * take that qualifier as their label, and their Essential items stop repeating it — when
+ * there are several sets, every Essential item of the set carries the same qualifier, and
+ * no two sets would get the same name. One set keeps its qualifiers on the items, where
+ * they are the only place it shows.
+ */
+function nameByQualifier(sets: CriteriaSet[]): void {
+  if (sets.length < 2) return;
+  const found = sets.map((set) => {
+    if (set.label || set.essential.length === 0) return null;
+    const q = set.essential[0].match(/ \(([^()]+)\)$/)?.[1];
+    return q && set.essential.every((e) => e.endsWith(` (${q})`)) ? q : null;
+  });
+  const named = found.filter((q): q is string => q !== null).map(qualifierLabel);
+  if (new Set(named.map((n) => n.toLowerCase())).size !== named.length) return;
+  sets.forEach((set, i) => {
+    const q = found[i];
+    if (!q) return;
+    set.label = qualifierLabel(q);
+    set.essential = set.essential.map((e) => e.slice(0, -` (${q})`.length));
+  });
+}
 
 /** " (in selected cases)" / " – low-grade" / " for CHL-like MGZL" → "in selected cases" / "low-grade" / "for CHL-like MGZL". */
 function qualifierOf(raw: string | undefined): string {
@@ -254,6 +295,12 @@ function itemsOf(text: string, qualifier: string): string[] {
  * items starts a new set: WHO repeats Essential/Desirable once per tumour or
  * subtype, and merging them would print contradictory criteria as one list
  * ("absence of intermediate cells" … "intermediate cells").
+ *
+ * WHO names those sets with a subheading, carried in the passage heading
+ * ("… criteria > Mucoepidermoid carcinoma"). A passage under a new subheading always
+ * starts a new set with that `label`, whatever it holds, so a Note or a Desirable that
+ * opens a named block lands in it; sets inside one named block keep its name. Passages
+ * back under the bare section heading after named blocks belong to none of them.
  */
 export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null {
   let chosen: Excerpt | null = null;
@@ -267,10 +314,12 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   const unlabelled: string[] = [];
   const notes: string[] = [];
   /** The set an Essential/Desirable item goes to; a new one when Essential follows items. */
+  /** The WHO subheading of the passages being read. */
+  let label: string | null = null;
   const setFor = (list: CriteriaList): CriteriaSet => {
     const last = sets[sets.length - 1];
     if (last && !(list === "essential" && last.essential.length + last.desirable.length > 0)) return last;
-    const fresh: CriteriaSet = { essential: [], desirable: [], notes: [] };
+    const fresh: CriteriaSet = { label, essential: [], desirable: [], notes: [] };
     sets.push(fresh);
     return fresh;
   };
@@ -292,6 +341,18 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   let qualifier = "";
   let lastWasHeader = false;
   for (const p of own) {
+    const sub = subheadingOf(p.heading);
+    if (sub !== label && (sub || p.heading)) {
+      // A new named block gets its own set, opened now so its first passage (even a Note)
+      // lands in it. Back under the bare section heading after named blocks (the scrape puts
+      // a section's bullets after its paragraphs, 35/176) is no block's: an unnamed set.
+      // The list is unknown until a header or prefix says; a run of headers stays a run.
+      label = sub;
+      sets.push({ label, essential: [], desirable: [], notes: [] });
+      open = null;
+      current = "unlabelled";
+      qualifier = "";
+    }
     if (TABLE_POINTER.test(p.body)) continue;
     const note = p.body.match(NOTE_PREFIX);
     if (note) {
@@ -332,6 +393,7 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   }
   const filled = sets.filter((x) => x.essential.length + x.desirable.length > 0);
   if (filled.length + unlabelled.length === 0) return null;
+  nameByQualifier(filled);
   return {
     sets: filled,
     unlabelled,

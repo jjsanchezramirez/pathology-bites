@@ -220,4 +220,9 @@ export interface CriteriaPassage {
   chapter_id: string;
   position: number;
   body: string;
+  /**
+   * source_text.heading. In a chapter covering several tumours it names the set:
+   * "Essential and desirable diagnostic criteria > Adenosquamous carcinoma".
+   */
+  heading?: string | null;
 }

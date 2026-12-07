@@ -230,6 +230,7 @@ describe("criteriaOf", () => {
     expect(criteriaOf(criteriaEx, passages)).toEqual({
       sets: [
         {
+          label: null,
           essential: [
             "an intramural, submucosal, or subserosal mass",
             "spindle cell, epithelioid, or mixed morphology",
@@ -361,6 +362,7 @@ describe("criteriaOf", () => {
     expect(out).toEqual({
       sets: [
         {
+          label: null,
           essential: ["confluent growth of pleomorphic cells (for CHL-like MGZL)"],
           desirable: ["demonstration of FN1 :: EGF fusion (in selected cases)"],
           notes: [],
@@ -394,6 +396,7 @@ describe("criteriaOf", () => {
     expect(out).toEqual({
       sets: [
         {
+          label: null,
           essential: ["squamous cell carcinoma"],
           desirable: ["p40 positivity"],
           notes: [
@@ -424,28 +427,125 @@ describe("criteriaOf", () => {
     );
     expect(out?.sets).toEqual([
       {
+        label: null,
         essential: ["distinct squamous and adenocarcinomatous components", "absence of intermediate cells"],
         desirable: [],
         notes: ["Adenoid changes in squamous foci are not sufficient."],
       },
-      { essential: ["intermediate cells", "mixed glandular and squamous cells"], desirable: [], notes: [] },
+      { label: null, essential: ["intermediate cells", "mixed glandular and squamous cells"], desirable: [], notes: [] },
     ]);
   });
 
   it("keeps each Desirable with the Essential before it (NET, NEC, MiNEN)", () => {
     const out = criteriaOf(one, at(["Essential: a.", "Desirable: b.", "Essential: c.", "Desirable: d.", "Desirable: e."]));
     expect(out?.sets).toEqual([
-      { essential: ["a"], desirable: ["b"], notes: [] },
-      { essential: ["c"], desirable: ["d", "e"], notes: [] },
+      { label: null, essential: ["a"], desirable: ["b"], notes: [] },
+      { label: null, essential: ["c"], desirable: ["d", "e"], notes: [] },
     ]);
   });
 
   it("splits sets under repeated headers too, and keeps a header's items in one set", () => {
     const out = criteriaOf(one, at(["Essential:", "a", "b", "Desirable:", "c", "Essential:", "d", "e"]));
     expect(out?.sets).toEqual([
-      { essential: ["a", "b"], desirable: ["c"], notes: [] },
-      { essential: ["d", "e"], desirable: [], notes: [] },
+      { label: null, essential: ["a", "b"], desirable: ["c"], notes: [] },
+      { label: null, essential: ["d", "e"], desirable: [], notes: [] },
     ]);
+  });
+
+  it("names each set from its WHO subheading (oesophageal adenosquamous / mucoepidermoid)", () => {
+    const H = "Essential and desirable diagnostic criteria";
+    const out = criteriaOf(one, [
+      { chapter_id: "A", position: 19, heading: `${H} > Adenosquamous carcinoma`, body: "Essential: distinct components; absence of intermediate cells." },
+      { chapter_id: "A", position: 20, heading: `${H} > Adenosquamous carcinoma`, body: "Note: Adenoid change is not sufficient." },
+      { chapter_id: "A", position: 21, heading: `${H} > Mucoepidermoid carcinoma`, body: "Essential: intermediate cells." },
+    ]);
+    expect(out?.sets).toEqual([
+      {
+        label: "Adenosquamous carcinoma",
+        essential: ["distinct components", "absence of intermediate cells"],
+        desirable: [],
+        notes: ["Adenoid change is not sufficient."],
+      },
+      { label: "Mucoepidermoid carcinoma", essential: ["intermediate cells"], desirable: [], notes: [] },
+    ]);
+  });
+
+  it("starts a named set at the subheading, even when it opens on a Desirable or a Note (NET / NEC)", () => {
+    const H = "Essential and desirable diagnostic criteria";
+    const out = criteriaOf(one, [
+      { chapter_id: "A", position: 1, heading: `${H} > NET`, body: "Essential: a." },
+      { chapter_id: "A", position: 2, heading: `${H} > NET`, body: "Desirable: b." },
+      { chapter_id: "A", position: 3, heading: `${H} > NEC`, body: "Note: read with NET." },
+      { chapter_id: "A", position: 4, heading: `${H} > NEC`, body: "Desirable:" },
+      { chapter_id: "A", position: 5, heading: `${H} > NEC`, body: "c" },
+      { chapter_id: "A", position: 6, heading: `${H} > MiNEN`, body: "d" },
+      { chapter_id: "A", position: 7, heading: `${H} > MiNEN`, body: "Essential: e." },
+    ]);
+    expect(out?.sets).toEqual([
+      { label: "NET", essential: ["a"], desirable: ["b"], notes: [] },
+      { label: "NEC", essential: [], desirable: ["c"], notes: ["read with NET."] },
+      { label: "MiNEN", essential: ["e"], desirable: [], notes: [] },
+    ]);
+    // An item under a new subheading but before any header is not carried into the old list.
+    expect(out?.unlabelled).toEqual(["d"]);
+  });
+
+  it("names sets WHO names only in their Essential line, when there are several (35/60, 63/175)", () => {
+    const out = criteriaOf(
+      one,
+      at([
+        "Essential – low-grade:",
+        "Bland cells",
+        "Essential – high-grade:",
+        "Atypical cells",
+        "Desirable (in selected cases):",
+        "MAML2 rearrangement",
+      ])
+    );
+    expect(out?.sets).toEqual([
+      { label: "Low-grade", essential: ["Bland cells"], desirable: [], notes: [] },
+      {
+        label: "High-grade",
+        essential: ["Atypical cells"],
+        desirable: ["MAML2 rearrangement (in selected cases)"],
+        notes: [],
+      },
+    ]);
+    const prep = criteriaOf(one, at(["Essential for PEL: a; b.", "Essential in early-stage MF: c."]));
+    expect(prep?.sets.map((x) => [x.label, x.essential])).toEqual([
+      ["PEL", ["a", "b"]],
+      ["Early-stage MF", ["c"]],
+    ]);
+    // A set with no qualifier stays unnamed among named ones.
+    const mixed = criteriaOf(one, at(["Essential – low-grade: a.", "Essential: b.", "Essential – high-grade: c."]));
+    expect(mixed?.sets.map((x) => x.label)).toEqual(["Low-grade", null, "High-grade"]);
+    // Two sets that would get the same name keep their qualifiers on the items instead.
+    const same = criteriaOf(one, at(["Essential (in adults): a.", "Essential (in adults): b."]));
+    expect(same?.sets.map((x) => [x.label, x.essential])).toEqual([
+      [null, ["a (in adults)"]],
+      [null, ["b (in adults)"]],
+    ]);
+  });
+
+  it("never pours a section's trailing bullets into its last named set (35/176)", () => {
+    const H = "Essential and desirable diagnostic criteria";
+    const out = criteriaOf(one, [
+      { chapter_id: "A", position: 1, heading: `${H} > WDLPS`, body: "Essential:" },
+      { chapter_id: "A", position: 2, heading: `${H} > WDLPS`, body: "Desirable:" },
+      { chapter_id: "A", position: 3, heading: `${H} > PLPS`, body: "Essential:" },
+      { chapter_id: "A", position: 4, heading: H, body: "Adipocytes of varying size" },
+      { chapter_id: "A", position: 5, heading: H, body: "Pleomorphic lipoblasts" },
+    ]);
+    expect(out?.sets).toEqual([]);
+    expect(out?.unlabelled).toEqual(["Adipocytes of varying size", "Pleomorphic lipoblasts"]);
+  });
+
+  it("leaves sets unnamed when the passages carry only the section heading", () => {
+    const out = criteriaOf(
+      one,
+      at(["Essential: a.", "Essential: b."]).map((p) => ({ ...p, heading: "Essential and desirable diagnostic criteria" }))
+    );
+    expect(out?.sets.map((x) => x.label)).toEqual([null, null]);
   });
 
   it("puts a note before any set in the chapter's own notes", () => {
@@ -577,7 +677,7 @@ describe("glanceOf", () => {
 
   it("is empty for an empty page", () => {
     const criteria = {
-      sets: [{ essential: ["x"], desirable: [], notes: [] }],
+      sets: [{ label: null, essential: ["x"], desirable: [], notes: [] }],
       unlabelled: [],
       notes: [],
       book: { label: "WHO", url: null },

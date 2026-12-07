@@ -134,7 +134,9 @@ export function AtAGlance({ glance }: { glance: Glance }) {
             <CriteriaSetView
               key={i}
               set={set}
-              label={criteria.sets.length > 1 ? `Set ${i + 1} of ${criteria.sets.length}` : null}
+              label={
+                criteria.sets.length > 1 ? (set.label ?? `Set ${i + 1} of ${criteria.sets.length}`) : null
+              }
             />
           ))}
           {criteria.unlabelled.length > 0 && (
