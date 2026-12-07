@@ -9,6 +9,7 @@ import { rankSlidesWithExpansion } from "@/shared/utils/domain/virtual-slide-sea
 import { isViewerSupported } from "@/shared/utils/domain/repository";
 import { SlideViewerModal } from "@/shared/components/common/slide-viewer-modal";
 import type { VirtualSlide } from "@/shared/types/virtual-slides";
+import { cn } from "@/shared/utils/utils";
 
 const VIRTUAL_SLIDES_PATH = "/tools/virtual-slides";
 const MAX_RESULTS = 8;
@@ -16,8 +17,18 @@ const MAX_RESULTS = 8;
 // Always-available WSI search in the dashboard header. Type a diagnosis → live matches; click
 // one to open it in the in-house viewer inline (renderable repos) or jump to the full search
 // page (others). The ~2 MB corpus loads lazily on first focus (useAllVirtualSlides(armed)), so
-// it doesn't weigh down every dashboard page.
-export function HeaderWsiSearch() {
+// it doesn't weigh down every dashboard page. Also used in the public navbar (see navbar.tsx),
+// where it runs entirely in the browser too: no server work per keystroke.
+interface HeaderWsiSearchProps {
+  /** Width classes; replaces the default responsive width (e.g. "w-full" in the mobile row). */
+  className?: string;
+  /** Focus the input on mount (the mobile row opens from a tap on the search icon). */
+  autoFocus?: boolean;
+  /** Called after a result or "See all" is picked, so a caller can close its own UI. */
+  onNavigate?: () => void;
+}
+
+export function HeaderWsiSearch({ className, autoFocus, onNavigate }: HeaderWsiSearchProps = {}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [armed, setArmed] = useState(false);
@@ -82,8 +93,9 @@ export function HeaderWsiSearch() {
       if (!term) return;
       router.push(`${VIRTUAL_SLIDES_PATH}?search=${encodeURIComponent(term)}`);
       setOpen(false);
+      onNavigate?.();
     },
-    [router]
+    [router, onNavigate]
   );
 
   const pickResult = (slide: VirtualSlide) => {
@@ -97,12 +109,14 @@ export function HeaderWsiSearch() {
   };
 
   return (
-    <div ref={rootRef} className="relative w-44 sm:w-56 md:w-72">
+    <div ref={rootRef} className={cn("relative", className ?? "w-44 sm:w-56 md:w-72")}>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           type="text"
+          enterKeyHint="search"
           value={query}
+          autoFocus={autoFocus}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);
