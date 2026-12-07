@@ -35,7 +35,8 @@
 ### Task 1: Pure layout helpers
 
 **Files:**
-- Modify: `src/features/public/knowledge/lib/format.ts` (`selectExcerpts`: topic `criteria` keeps the full passage body and is exempt from the `perTopic` cap)
+- Modify: `src/features/public/knowledge/lib/queries.ts` (add `entityCriteria`; the `kb_pages_entity` RPC returns only the FIRST passage per section, so the "Desirable:" passage never arrives through it)
+- Modify: `src/features/public/knowledge/lib/types.ts` (add `CriteriaPassage`)
 - Create: `src/features/public/knowledge/lib/page-layout.ts`
 - Test: `src/features/public/knowledge/lib/page-layout.test.ts`
 
@@ -47,15 +48,18 @@
   - `interface PageSection { id: string; label: string; sentences: MergedSentence[] }`
   - `orderSections(excerpts: Excerpt[]): PageSection[]` — drops `definition`; groups by topic; orders by `SECTION_ORDER = ["epidemiology","site","clinical","etiology","gross","histology","cytology","ihc","molecular","differential","criteria","staging","prognosis"]`, unknown topics after in input order; `id` = topic code.
   - `nameLine(names: NameRow[]): { abbreviations: string[]; also: string[]; former: string[] }` — case-insensitive distinct; a former name that is just `X (ABBR)` of another former name is dropped; abbreviations not repeated in `former`.
+  - `interface CriteriaPassage { chapter_id: string; position: number; body: string }` (types.ts)
+  - `entityCriteria = cache(async (chapterIds: string[]): Promise<CriteriaPassage[]>)` in queries.ts — `createKbClient().from("source_copies").select("source_id, source_text(position, body)").in("source_id", ids).eq("is_current", true).eq("source_text.topic", "criteria").order("position", { referencedTable: "source_text" })`, flattened; `[]` on error or empty ids. Not unit-tested (I/O); exercised in Task 3.
   - `interface Criteria { essential: string[]; desirable: string[]; book: { label: string; url: string | null } }`
-  - `criteriaOf(items: Excerpt[]): Criteria | null`:
-    - Uses the topic `criteria` excerpts of the newest `year`.
+  - `criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null`:
+    - Picks the chapter: among `excerpts` with topic `criteria`, the highest `edition` (null lowest), ties → first in input order. (`year` is null in production; do not use it.) Book chip = `shortBook(excerpt.book)` + excerpt `url`.
+    - Uses that chapter's passages in `position` order.
     - Strips a leading `Essential:` / `Desirable:` (case-insensitive) and routes the passage to that list.
     - Splits each passage on `;` into trimmed items and drops a trailing `.`.
     - An unprefixed passage goes to essential.
     - Returns null when there is nothing.
   - `interface Glance { criteria: Criteria | null; positive: EntityFact[]; negative: EntityFact[]; molecular: EntityFact[]; classifiedAs: Placement | null; icdo: string[] }`
-  - `glanceOf(d: EntityPageData): Glance` — criteria = `criteriaOf(d.excerpts)`; positive/negative = non-alternative `test_result` facts split on `/neg|absent|loss/i` of `result`, each capped at 8 in input order; molecular = first 3 non-alternative `carries`; classifiedAs = first placement with `who: true` else first; icdo = distinct `names` with `code_system === "ICD-O"`.
+  - `glanceOf(d: EntityPageData, criteria: Criteria | null): Glance` — criteria passed through; positive/negative = non-alternative `test_result` facts split on `/neg|absent|loss/i` of `result`, each capped at 8 in input order; molecular = first 3 non-alternative `carries`; classifiedAs = first of `d.parents` with `who: true` else `d.parents[0]` else null; icdo = distinct `names` with `code_system === "ICD-O"`.
 
 - [ ] **Step 1: Write failing tests** in `page-layout.test.ts`:
   - `shortBook` on the two titles above.
@@ -63,10 +67,9 @@
   - `mergeSentences`: "Most GISTs are sporadic with no known predisposing factors." vs "Most GISTs are sporadic; 5–10% occur in association with a variety of syndromes." → 2 groups.
   - `orderSections`: input topics `["criteria","epidemiology","ihc","definition","gross"]` → ids `["epidemiology","gross","ihc","criteria"]`.
   - `nameLine`: GIST names (`gastrointestinal autonomic nerve sheath tumour`, `… (GANT)`, abbreviation `GANT`, `GIST`) → former has the long name once, abbreviations `["GANT","GIST"]`.
-  - `selectExcerpts`: a `criteria` row with two sentences keeps both; four `criteria` rows are all kept.
-  - `criteriaOf` on GIST 6e rows (year 2026) "Essential: an intramural, submucosal, or subserosal mass; spindle cell, epithelioid, or mixed morphology; KIT and/or DOG1 immunopositivity; SDHB loss in SDH-deficient GISTs." + "Desirable: KIT or PDGFRA mutation", plus a 5e row (year 2019) → essential length 4, desirable `["KIT or PDGFRA mutation"]`, book is the 6e one. An unprefixed row → essential only. No rows → null.
+  - `criteriaOf` on GIST (production text): chapter A edition 6 passages "Essential: an intramural, submucosal, or subserosal mass; spindle cell, epithelioid, or mixed morphology; KIT and/or DOG1 expression." (pos 27) + "Desirable: demonstration of KIT or PDGFRA gene mutations (~85% of tumours)." (pos 28); chapter B edition 5 with "Essential: …; SDHB loss in SDH-deficient GISTs." → essential `["an intramural, submucosal, or subserosal mass", "spindle cell, epithelioid, or mixed morphology", "KIT and/or DOG1 expression"]`, desirable `["demonstration of KIT or PDGFRA gene mutations (~85% of tumours)"]`, book label `Digestive System 6e`. Passages given out of position order come back in order. An unprefixed row → essential only. No rows → null.
   - `glanceOf` on a minimal `EntityPageData` with CD117 positive, desmin negative, an alternative row, 4 `carries`: positive `[CD117]`, negative `[desmin]`, molecular length 3, alternative excluded; empty page → all empty/null.
-- [ ] **Step 2: Run** `npx vitest run src/features/public/knowledge/lib/page-layout.test.ts src/features/public/knowledge/lib/format.test.ts`. Expected: FAIL (the module is missing and criteria are cut).
+- [ ] **Step 2: Run** `npx vitest run src/features/public/knowledge/lib/page-layout.test.ts`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement** the five functions above in `page-layout.ts` (reuse `plainText`, `bookTitle` from `./format`).
 - [ ] **Step 4: Run** the same command — expect PASS; then `npx vitest run src/features/public/knowledge` — all pass.
 - [ ] **Step 5: Commit** `feat(knowledge): page layout helpers for the /e redesign`.
