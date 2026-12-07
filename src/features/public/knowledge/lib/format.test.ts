@@ -5,6 +5,7 @@ import {
   conceptHref,
   firstSentence,
   frequencyText,
+  imageCredit,
   plainText,
   selectExcerpts,
   sourceFigure,
@@ -276,5 +277,31 @@ describe("conceptHref", () => {
     expect(conceptHref({ kind: "alteration", name: "KIT mutation", slug: "kit-mutation" })).toBe(
       "/m/kit-mutation"
     );
+  });
+});
+
+describe("imageCredit", () => {
+  it("cuts a mangled link to its host, without www", () => {
+    expect(imageCredit("pecan.stjude.cloud:histology:sample:SJMPNST009089_D1")).toBe("pecan.stjude.cloud");
+    expect(
+      imageCredit(
+        "www.virtualpathology.leeds.ac.uk:slides:library:view.php?path=%2FResearch_4%2F235594.svs"
+      )
+    ).toBe("virtualpathology.leeds.ac.uk");
+    expect(imageCredit("pathpresenter.net:public:case?token=c84946e6#")).toBe("pathpresenter.net");
+    expect(imageCredit("recutclub.com")).toBe("recutclub.com");
+  });
+  it("keeps names, handles and citations as they are", () => {
+    expect(imageCredit("Recut Club")).toBe("Recut Club");
+    expect(imageCredit("@OralWeird")).toBe("@OralWeird");
+    expect(imageCredit("Juan Jose Sanchez Ramirez, MD - UIHC")).toBe("Juan Jose Sanchez Ramirez, MD - UIHC");
+    expect(imageCredit("Gupta S, Lieberman D. Recommendations. Gastrointest Endosc. 2020;91(3):463.")).toBe(
+      "Gupta S, Lieberman D. Recommendations. Gastrointest Endosc. 2020;91(3):463."
+    );
+  });
+  it("credits nothing for the library itself or an empty title", () => {
+    expect(imageCredit("Pathology Bites image library")).toBeNull();
+    expect(imageCredit(null)).toBeNull();
+    expect(imageCredit("  ")).toBeNull();
   });
 });

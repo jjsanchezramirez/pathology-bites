@@ -27,7 +27,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createKbClient } from "@/shared/services/kb-client";
 import { log } from "@/shared/utils/logging";
 
-import { selectExcerpts } from "./format";
+import { imageCredit, selectExcerpts } from "./format";
 import type {
   CriteriaPassage,
   EntityImage,
@@ -122,7 +122,7 @@ export const entityImages = cache(
       .map(({ diagnosis_id, source, ...r }) => ({
         ...r,
         own: diagnosis_id === conceptId,
-        credit: source?.title && source.title !== "Pathology Bites image library" ? source.title : null,
+        credit: imageCredit(source?.title),
       }))
       .sort((a, b) => Number(b.own) - Number(a.own));
   }

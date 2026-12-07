@@ -190,3 +190,18 @@ export function markerKindOf(c: { kind: string; alteration_kind: string | null }
 export function conceptHref(c: Pick<ConceptRef, "kind" | "name" | "slug">): string {
   return c.kind === "gene" ? `/g/${encodeURIComponent(c.name)}` : `/m/${c.slug}`;
 }
+
+/**
+ * The credit line under a library image. The image library stores many credits as a
+ * mangled link — `host:path:…` (`pecan.stjude.cloud:histology:sample:SJMPNST009089_D1`,
+ * `www.virtualpathology.leeds.ac.uk:slides:library:view.php?path=…`) — so a credit that
+ * starts with a bare host followed by `:` is cut to that host, without `www.`. A plain
+ * name ("Recut Club"), handle or citation is returned as it is. The library's own name
+ * credits nothing, so it gives null.
+ */
+export function imageCredit(title: string | null | undefined): string | null {
+  const t = title?.trim();
+  if (!t || t === "Pathology Bites image library") return null;
+  const link = /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[:/?#]|$)/i.exec(t);
+  return link ? link[1].replace(/^www\./i, "").toLowerCase() : t;
+}
