@@ -16,6 +16,7 @@
     "cleanup": "npm dedupe && npm prune && eslint --fix .",
     "dev:turbo": "next dev --turbo",
     "type-check": "tsc --noEmit",
+    "smoke": "tsx --env-file=.env.local scripts/smoke.mts",
     "gen:openapi": "tsx src/shared/utils/gen-openapi.ts",
     "find-unused": "npx knip --no-exit-code",
     "test": "vitest",
