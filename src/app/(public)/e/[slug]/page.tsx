@@ -6,11 +6,12 @@ import { Badge } from "@/shared/components/ui/badge";
 import { Card, CardContent } from "@/shared/components/ui/card";
 import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
 import { Separator } from "@/shared/components/ui/separator";
-import { entityPage } from "@/features/public/knowledge/lib/queries";
+import { entityImages, entityPage } from "@/features/public/knowledge/lib/queries";
 import { bookTitle, clampText, plainText } from "@/features/public/knowledge/lib/format";
 import type { Excerpt, NameRow } from "@/features/public/knowledge/lib/types";
 import { AttributedExcerpt } from "@/features/public/knowledge/components/attributed-excerpt";
 import { EntityFactTable } from "@/features/public/knowledge/components/fact-table";
+import { ImageGallery } from "@/features/public/knowledge/components/image-gallery";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { entityHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 
@@ -121,6 +122,10 @@ export default async function EntityPage({ params }: Params) {
   if (!d) notFound();
 
   const { concept, names, parents, children, facts } = d;
+  const images = await entityImages(
+    concept.id,
+    children.map((c) => c.id)
+  );
 
   // The curated definition is WHO's own Definition section; when it is missing
   // the lede is the first sentence of that section, attributed.
@@ -149,7 +154,7 @@ export default async function EntityPage({ params }: Params) {
   const alterations = facts.filter((f) => f.kind === "carries");
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-10 md:py-14">
+    <div className="mx-auto w-full max-w-4xl px-4 pt-24 pb-10 md:pt-28 md:pb-14">
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <EntityKindBadge kind={concept.kind} />
@@ -191,6 +196,12 @@ export default async function EntityPage({ params }: Params) {
       <Separator className="my-8" />
 
       <div className="flex flex-col gap-10">
+        {images.length > 0 && (
+          <Section title="Images" count={images.length}>
+            <ImageGallery images={images} />
+          </Section>
+        )}
+
         {facts.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Structured facts are not yet available for this{" "}

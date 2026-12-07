@@ -28,6 +28,7 @@ import { createKbClient } from "@/shared/services/kb-client";
 
 import { selectExcerpts } from "./format";
 import type {
+  EntityImage,
   EntityPageData,
   GenePageData,
   KnowledgeSitemapSlugs,
@@ -84,6 +85,41 @@ export const markerPage = cache(async (slug: string): Promise<MarkerPageData | n
   if (!raw?.concept) return null;
   return { ...raw, genes: raw.genes ?? [], names: raw.names ?? [], facts: raw.facts ?? [] };
 });
+
+/**
+ * Library images filed under a diagnosis or its direct subtypes (`images.diagnosis_id`, linked by
+ * dev/resources/kb2/load/l10_images.py). The diagnosis's own images come first. A plain select: the
+ * table is public-read and small, and a page never shows more than `limit`.
+ */
+export const entityImages = cache(
+  async (conceptId: string, childIds: string[], limit = 48): Promise<EntityImage[]> => {
+    const sb = createKbClient() as unknown as SupabaseClient;
+    const ids = [conceptId, ...childIds];
+    const { data, error } = await sb
+      .from("images")
+      .select(
+        "id, kind, url, caption, description, diagnosis_id, " +
+          "stain:concepts!images_stain_id_fkey(name, slug), source:sources!images_source_id_fkey(title)"
+      )
+      .in("diagnosis_id", ids)
+      .order("id")
+      .limit(limit);
+    if (error) throw new Error(`images: ${error.message}`);
+    const rows = (data ?? []) as unknown as Array<
+      Omit<EntityImage, "own" | "credit"> & {
+        diagnosis_id: string;
+        source: { title: string } | null;
+      }
+    >;
+    return rows
+      .map(({ diagnosis_id, source, ...r }) => ({
+        ...r,
+        own: diagnosis_id === conceptId,
+        credit: source?.title && source.title !== "Pathology Bites image library" ? source.title : null,
+      }))
+      .sort((a, b) => Number(b.own) - Number(a.own));
+  }
+);
 
 /** A gene page (/g/<symbol>): the protein it makes and the alterations that name it. */
 export const genePage = cache(async (symbol: string): Promise<GenePageData | null> => {

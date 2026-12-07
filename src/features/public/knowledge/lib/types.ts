@@ -195,3 +195,18 @@ export interface KnowledgeSitemapSlugs {
   markers: string[];
   genes: string[];
 }
+
+/** A library image filed under a diagnosis page (kb `images`, public-read). */
+export interface EntityImage {
+  id: string;
+  kind: "figure" | "photo" | "slide" | "diagram";
+  url: string;
+  /** The library's title for the image. */
+  caption: string | null;
+  description: string | null;
+  stain: { name: string; slug: string } | null;
+  /** Filed under this diagnosis itself, not one of its subtypes. */
+  own: boolean;
+  /** Whom to credit, when the image is not Pathology Bites' own. */
+  credit: string | null;
+}
