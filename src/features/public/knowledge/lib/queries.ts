@@ -139,7 +139,7 @@ export const entityCriteria = cache(async (chapterIds: string[]): Promise<Criter
   const sb = createKbClient() as unknown as SupabaseClient;
   const { data, error } = await sb
     .from("source_copies")
-    .select("source_id, source_text(position, body)")
+    .select("source_id, source_text(position, body, heading)")
     .in("source_id", chapterIds)
     .eq("is_current", true)
     .eq("source_text.topic", "criteria")
@@ -151,10 +151,15 @@ export const entityCriteria = cache(async (chapterIds: string[]): Promise<Criter
   if (!data) return [];
   const rows = data as unknown as Array<{
     source_id: string;
-    source_text: { position: number; body: string }[] | null;
+    source_text: { position: number; body: string; heading: string | null }[] | null;
   }>;
   return rows.flatMap((r) =>
-    (r.source_text ?? []).map((t) => ({ chapter_id: r.source_id, position: t.position, body: t.body }))
+    (r.source_text ?? []).map((t) => ({
+      chapter_id: r.source_id,
+      position: t.position,
+      body: t.body,
+      heading: t.heading,
+    }))
   );
 });
 
