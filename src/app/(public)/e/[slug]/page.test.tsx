@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { entityPage } = vi.hoisted(() => ({ entityPage: vi.fn() }));
 vi.mock("@/features/public/knowledge/lib/queries", () => ({ entityPage }));
 vi.mock("@/features/public/knowledge/lib/enabled", () => ({ KNOWLEDGE_PAGES_ENABLED: true }));
+// next/font is a build-time transform that Vitest does not run
+vi.mock("next/font/google", () => ({ Source_Serif_4: () => ({ className: "", variable: "" }) }));
 
 import { generateMetadata } from "./page";
 
