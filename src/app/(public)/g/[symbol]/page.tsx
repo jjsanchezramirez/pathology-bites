@@ -10,6 +10,7 @@ import { genePage } from "@/features/public/knowledge/lib/queries";
 import { markerKindOf } from "@/features/public/knowledge/lib/format";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { geneHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
+import { sharePreview } from "@/shared/utils/seo";
 
 /* Rendered on the first request, then served from Vercel's cache for a day (ISR). The
  * knowledge base changes only when it is re-shipped, and a deploy starts a fresh cache. */
@@ -31,11 +32,16 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { symbol } = await params;
   const d = await genePage(symbol);
   if (!d) return { title: "Not found" };
+  const title = `${d.gene.symbol} gene in pathology`;
+  const description =
+    d.full_name ?? `${d.gene.symbol}: the tests and alterations that reference it.`;
+  // the address the app's links and the sitemap use (fact-table.tsx, sitemap-entries.ts)
+  const path = `/g/${encodeURIComponent(d.gene.symbol)}`;
   return {
-    title: d.gene.symbol,
-    description: d.full_name ?? `${d.gene.symbol}: the tests and alterations that reference it.`,
-    // the address the app's links and the sitemap use (fact-table.tsx, sitemap-entries.ts)
-    alternates: { canonical: `/g/${encodeURIComponent(d.gene.symbol)}` },
+    title,
+    description,
+    alternates: { canonical: path },
+    ...sharePreview({ title, description, path }),
     ...noindexUnless(geneHasContent(d)),
   };
 }

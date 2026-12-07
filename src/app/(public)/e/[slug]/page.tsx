@@ -22,6 +22,7 @@ import { MediaSection } from "@/features/public/knowledge/components/media-secti
 import { PageToc, type PageTocItem } from "@/features/public/knowledge/components/page-toc";
 import { WhoBookChip, WhoSentences } from "@/features/public/knowledge/components/who-sentences";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
+import { sharePreview } from "@/shared/utils/seo";
 import { entityHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
 
 /* The reading column and the hero are set in Source Serif 4; UI chrome stays sans. The variable
@@ -63,14 +64,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!d) return { title: "Not found" };
   const def =
     d.concept.definition ?? d.excerpts.find((x) => x.topic === "definition")?.excerpt ?? null;
+  const description =
+    (def ? plainText(def) : null)?.slice(0, 160) ??
+    `${d.concept.name}: WHO classification, immunoprofile and molecular findings.`;
+  // "<diagnosis> pathology" is how people search for a diagnosis; the bare name competes with
+  // every clinical page that uses it.
+  const title = `${d.concept.name} pathology`;
+  const path = `/e/${d.concept.slug}`;
   return {
-    title: d.concept.name,
-    description:
-      (def ? plainText(def) : null)?.slice(0, 160) ??
-      `${d.concept.name}: WHO classification, immunoprofile and molecular findings.`,
+    title,
+    description,
     // An old KB slug renders the page in place (no redirect); the canonical
     // address is the current slug, so search engines index one copy.
-    alternates: { canonical: `/e/${d.concept.slug}` },
+    alternates: { canonical: path },
+    ...sharePreview({ title, description, path }),
     ...noindexUnless(entityHasContent(d)),
   };
 }

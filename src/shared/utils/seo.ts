@@ -23,7 +23,7 @@ const DEFAULT_DESCRIPTION =
 const DEFAULT_IMAGE = "/images/og-image.png";
 // Trimmed: the production env value carries a trailing newline, which would
 // otherwise end up inside canonical and og:url links.
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com")
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com")
   .trim()
   .replace(/\/+$/, "");
 
@@ -64,7 +64,9 @@ export function generateMetadata(config: SEOConfig = {}): Metadata {
   const allKeywords = [...baseKeywords, ...keywords].join(", ");
 
   const metadata: Metadata = {
-    title: fullTitle,
+    // absolute: fullTitle already ends in "| Pathology Bites"; a plain string would go through
+    // the root layout's "%s | Pathology Bites" template and show the brand twice.
+    title: { absolute: fullTitle },
     description,
     keywords: allKeywords,
     authors:
@@ -291,5 +293,42 @@ export function generateBreadcrumbSchema(items: Array<{ name: string; url: strin
       name: item.name,
       item: `${SITE_URL}${item.url}`,
     })),
+  };
+}
+
+/**
+ * Link-preview tags (Open Graph + Twitter) for a page that builds the rest of its metadata itself,
+ * like the knowledge pages. A page that sets no openGraph inherits the root layout's, whose title
+ * and image are the home page's, so a shared /e page would preview as the home page. Next replaces
+ * openGraph and twitter whole rather than merging, which is why this returns every field.
+ */
+export function sharePreview({
+  title,
+  description,
+  path,
+}: {
+  title: string;
+  description: string;
+  path: string;
+}): Pick<Metadata, "openGraph" | "twitter"> {
+  const fullTitle = `${title} | Pathology Bites`;
+  const image = `${SITE_URL}${DEFAULT_IMAGE}`;
+  return {
+    openGraph: {
+      type: "article",
+      locale: "en_US",
+      url: `${SITE_URL}${path}`,
+      siteName: "Pathology Bites",
+      title: fullTitle,
+      description,
+      images: [{ url: image, width: 1200, height: 630, alt: "Pathology Bites" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: fullTitle,
+      description,
+      images: [image],
+      site: "@pathologybites",
+    },
   };
 }

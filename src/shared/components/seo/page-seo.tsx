@@ -74,10 +74,9 @@ export function generatePageMetadata(config: SEOConfig): Metadata {
 
 // Specific metadata generators for common pages
 export function generateHomePageMetadata(): Metadata {
-  return generateMetadata({
-    title: "Free Pathology Education & Practice Questions",
+  const metadata = generateMetadata({
     description:
-      "Master pathology with free practice questions, detailed explanations, and comprehensive study materials. Perfect for medical students, residents, and pathology professionals.",
+      "Free pathology board review: ABPath-aligned questions with explanations, virtual slides from 10 collections and WHO-based diagnosis notes, made by residents.",
     keywords: [
       "pathology education",
       "free pathology questions",
@@ -88,6 +87,15 @@ export function generateHomePageMetadata(): Metadata {
     ],
     url: "/",
   });
+  // Brand first, so searches for the site's name match the title's opening words, then what
+  // people search for when they need it ("pathology board review").
+  const title = "Pathology Bites: Free Pathology Board Review Questions & Slides";
+  return {
+    ...metadata,
+    title: { absolute: title },
+    openGraph: { ...metadata.openGraph, title },
+    twitter: { ...metadata.twitter, title },
+  };
 }
 
 export function generateAboutPageMetadata(): Metadata {
