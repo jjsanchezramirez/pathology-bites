@@ -2,7 +2,7 @@
 import { MetadataRoute } from "next";
 
 /**
- * Comprehensive disallow list of AI training / LLM / scraper user agents,
+ * Disallow list of scraper, data-reseller and minor AI user agents,
  * superset of Cloudflare's old "Managed robots.txt" feature plus every
  * recent public AI crawler we've seen in our access logs.
  *
@@ -14,44 +14,26 @@ import { MetadataRoute } from "next";
  * Sorted alphabetically. Add new bots here rather than inline.
  */
 const AI_AND_SCRAPER_BOTS: readonly string[] = [
-  // OpenAI (OAI-SearchBot is allowed, see note below the list)
-  "GPTBot",
+  // User-initiated AI fetchers: a person asked an assistant to read a page. Kept blocked by
+  // the owner's choice (Dec 2026); the search indexers below the list are what get us cited.
   "ChatGPT-User",
-
-  // Anthropic (Claude-SearchBot is allowed)
-  "ClaudeBot",
-  "Claude-Web", // legacy
   "Claude-User",
-  "anthropic-ai", // legacy
+  "Perplexity-User",
+  "DuckAssistBot",
 
-  // Google AI (Bard / Gemini / training opt-out)
-  "Google-Extended",
+  // Google R&D crawling (not Search, not Gemini training — that is Google-Extended)
   "GoogleOther",
   "GoogleOther-Image",
   "GoogleOther-Video",
 
-  // Meta
+  // Meta speech-model crawler (Meta-ExternalAgent is in AI_TRAINING_BOTS)
   "FacebookBot",
-  "Meta-ExternalAgent",
-  "meta-externalagent",
-
-  // Apple
-  "Applebot-Extended",
-
-  // Amazon
-  "Amazonbot",
 
   // Microsoft / Bing AI training (does not affect Bingbot core search)
   "Bingbot-Extended",
 
   // Bytedance / TikTok
   "Bytespider",
-
-  // Perplexity (PerplexityBot, its search index, is allowed)
-  "Perplexity-User",
-
-  // Common Crawl (most LLM training datasets seed from this)
-  "CCBot",
 
   // Cohere
   "cohere-ai",
@@ -100,9 +82,6 @@ const AI_AND_SCRAPER_BOTS: readonly string[] = [
   // Pegasus Crawl
   "PegasusBot",
 
-  // DuckDuckGo AI assist
-  "DuckAssistBot",
-
   // Alibaba / Tongyi Qianwen
   "TQ-AI-Search",
   "Qwen-Bot",
@@ -128,6 +107,27 @@ const AI_AND_SCRAPER_BOTS: readonly string[] = [
   // identifies itself as something else (which then can be added here).
   "Scrapy",
   "Diffbot",
+];
+
+/*
+ * Training crawlers of the major model makers, allowed onto public pages under the same rules as
+ * Googlebot (owner's decision, Dec 2026). A model only names a site from memory if the site was
+ * in its training data, so blocking these kept Pathology Bites out of answers to "free pathology
+ * education websites". The question bank sits behind login and /api/ stays disallowed, so this
+ * opens the public pages only. Each is named, not left to "*", so the policy is explicit and a
+ * reviewer can see it. Cloudflare's AI Crawl Control blocks these at the edge independently.
+ */
+const AI_TRAINING_BOTS: readonly string[] = [
+  "GPTBot", // OpenAI
+  "ClaudeBot", // Anthropic
+  "Claude-Web", // Anthropic, legacy
+  "anthropic-ai", // Anthropic, legacy
+  "Google-Extended", // Gemini training and grounding (not Google Search)
+  "Applebot-Extended", // Apple Intelligence
+  "Meta-ExternalAgent", // Meta Llama
+  "meta-externalagent",
+  "Amazonbot", // Amazon Nova / Alexa
+  "CCBot", // Common Crawl, the seed of most open model training sets
 ];
 
 /*
@@ -188,7 +188,10 @@ export default function robots(): MetadataRoute.Robots {
       // Same rules, named, for crawlers that ignore "*" (see PREVIEW_AND_ADS_BOTS).
       ...PREVIEW_AND_ADS_BOTS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
 
-      // Block every known AI / LLM / scraper user agent from the entire site.
+      // Training crawlers get the public pages (see AI_TRAINING_BOTS).
+      ...AI_TRAINING_BOTS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
+
+      // Block AI fetchers, scrapers and data resellers from the entire site.
       ...uniqueBots.map((userAgent) => ({ userAgent, disallow: "/" })),
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

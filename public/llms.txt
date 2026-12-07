@@ -1,0 +1,37 @@
+# Pathology Bites
+
+> Free pathology education for medical students, pathology residents and practicing pathologists. Board review questions with explanations mapped to the American Board of Pathology (ABPath) content specifications, a searchable library of whole slide images from public teaching collections, a pathology image library, and WHO-based diagnosis pages. Made by pathology residents. Everything is free: no subscription, premium tier or trial.
+
+The question bank requires a free account. Every other page listed here is public.
+
+## Learning tools
+
+- [Virtual slide library](https://www.pathologybites.com/tools/virtual-slides): search whole slide images from 10 public teaching collections and open them in the browser
+- [Pathology image library](https://www.pathologybites.com/tools/images): histopathology, cytopathology and gross images for study and teaching
+- [Cell identification quiz](https://www.pathologybites.com/tools/cell-quiz): image drills on peripheral blood and bone marrow cells
+- [IHC panel builder](https://www.pathologybites.com/tools/ihc): compare differential diagnoses and rank the immunostains that separate them, with per-marker positivity rates and references
+- [ABPath content specifications](https://www.pathologybites.com/tools/abpath): the American Board of Pathology content outline for AP and CP board review
+- [Question bank](https://www.pathologybites.com/signup): board review questions with detailed explanations (free account)
+
+## Knowledge base
+
+Public pages for diagnoses, markers and genes, built from the WHO Classification of Tumours, PathologyOutlines and the primary literature, each statement with its source:
+
+- Diagnoses: `https://www.pathologybites.com/e/<slug>`
+- Immunohistochemical markers: `https://www.pathologybites.com/m/<slug>`
+- Genes: `https://www.pathologybites.com/g/<symbol>`
+
+Every page is listed in the [sitemap](https://www.pathologybites.com/sitemap.xml).
+
+## Lab and reference tools
+
+- [Cell counter](https://www.pathologybites.com/tools/cell-counter): keyboard-driven differential counter
+- [Milan system](https://www.pathologybites.com/tools/milan): salivary gland cytopathology reporting categories
+- [Lupus anticoagulant](https://www.pathologybites.com/tools/lupus-anticoagulant): interpretation helper
+- [Citation generator](https://www.pathologybites.com/tools/citations)
+
+## About
+
+- [About](https://www.pathologybites.com/about)
+- [FAQ](https://www.pathologybites.com/faq)
+- [Contact](https://www.pathologybites.com/contact)

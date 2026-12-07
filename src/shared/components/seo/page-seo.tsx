@@ -76,9 +76,13 @@ export function generatePageMetadata(config: SEOConfig): Metadata {
 export function generateHomePageMetadata(): Metadata {
   const metadata = generateMetadata({
     description:
-      "Free pathology board review: ABPath-aligned questions with explanations, virtual slides from 10 collections and WHO-based diagnosis notes, made by residents.",
+      "Free pathology education for medical students, residents and pathologists: board review questions with explanations, virtual slides, an image library and WHO-based diagnosis notes.",
     keywords: [
+      "free pathology education",
       "pathology education",
+      "pathology education resources",
+      "free pathology resources",
+      "pathology board review",
       "free pathology questions",
       "medical student resources",
       "pathology board prep",
@@ -87,9 +91,10 @@ export function generateHomePageMetadata(): Metadata {
     ],
     url: "/",
   });
-  // Brand first, so searches for the site's name match the title's opening words, then what
-  // people search for when they need it ("pathology board review").
-  const title = "Pathology Bites: Free Pathology Board Review Questions & Slides";
+  // Brand first, so searches for the site's name match the title's opening words, then the
+  // head term we want to rank for ("free pathology education"), then what it contains.
+  // Kept near 60 characters so Google shows it whole.
+  const title = "Pathology Bites: Free Pathology Education, Questions & Slides";
   return {
     ...metadata,
     title: { absolute: title },

@@ -20,9 +20,26 @@ describe("robots", () => {
     }
   );
 
-  it("still blocks AI training crawlers from the whole site", () => {
-    expect(groupFor("GPTBot")?.disallow).toBe("/");
-    expect(groupFor("Meta-ExternalAgent")?.disallow).toBe("/");
+  // so models can learn the site exists and name it; private areas stay out
+  it.each(["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Meta-ExternalAgent"])(
+    "lets training crawler %s read public pages under the same rules as everyone",
+    (agent) => {
+      const g = groupFor(agent);
+      expect(g?.allow).toBe("/");
+      expect(g?.disallow).toEqual(groupFor("*")?.disallow);
+    }
+  );
+
+  it.each(["ChatGPT-User", "Claude-User", "Perplexity-User", "Bytespider", "Scrapy"])(
+    "still blocks %s from the whole site",
+    (agent) => {
+      expect(groupFor(agent)?.disallow).toBe("/");
+    }
+  );
+
+  it("names each user agent in only one group", () => {
+    const agents = rules().flatMap((g) => g.userAgent);
+    expect(new Set(agents).size).toBe(agents.length);
   });
 
   it("keeps private areas out for everyone", () => {

@@ -51,7 +51,7 @@ export function OrganizationSchema({
   name = "Pathology Bites",
   url = SITE_URL,
   logo = "/images/logo.png",
-  description = "Free pathology education platform with practice questions and comprehensive study materials.",
+  description = "Free pathology education for medical students, residents and pathologists: board review questions, virtual slides, an image library and diagnosis notes.",
   sameAs = [],
 }: OrganizationSchemaProps) {
   // Ensure all required values are present
@@ -61,11 +61,17 @@ export function OrganizationSchema({
 
   const schema = {
     "@context": "https://schema.org",
-    "@type": "Organization",
+    // EducationalOrganization is a subtype of Organization, so Google still reads the logo
+    // and name from it, and it says what kind of site this is.
+    "@type": "EducationalOrganization",
     name,
     url,
     logo: `${url}${logo}`,
     description,
+    audience: {
+      "@type": "EducationalAudience",
+      educationalRole: ["medical student", "resident", "pathologist"],
+    },
     sameAs: Array.isArray(sameAs) ? sameAs : [],
     contactPoint: {
       "@type": "ContactPoint",

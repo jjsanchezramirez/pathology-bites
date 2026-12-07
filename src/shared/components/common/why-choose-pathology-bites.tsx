@@ -23,9 +23,9 @@ export function WhyChoosePathologyBites({ id, className = "" }: WhyChoosePatholo
                 </span>
               </h2>
               <p className="text-lg text-muted-foreground leading-relaxed">
-                Built by pathology residents who understand the real challenges of board
-                preparation. Every feature is designed to help you learn more efficiently and retain
-                information better.
+                Free pathology education resources built by pathology residents who understand the
+                real challenges of board preparation. Every feature is designed to help you learn
+                more efficiently and retain information better.
               </p>
             </div>
 
