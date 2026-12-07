@@ -28,6 +28,7 @@ import { createKbClient } from "@/shared/services/kb-client";
 
 import { selectExcerpts } from "./format";
 import type {
+  CriteriaPassage,
   EntityImage,
   EntityPageData,
   GenePageData,
@@ -120,6 +121,32 @@ export const entityImages = cache(
       .sort((a, b) => Number(b.own) - Number(a.own));
   }
 );
+
+/**
+ * Every WHO diagnostic-criteria passage of the given chapters, in position order. The
+ * kb_pages_entity reader returns only the first passage of each section, so the
+ * "Desirable:" passage never arrives through it; this reads source_copies → source_text
+ * directly (public-read). `chapter_id` is the copy's source id, as on `Excerpt`.
+ */
+export const entityCriteria = cache(async (chapterIds: string[]): Promise<CriteriaPassage[]> => {
+  if (chapterIds.length === 0) return [];
+  const sb = createKbClient() as unknown as SupabaseClient;
+  const { data, error } = await sb
+    .from("source_copies")
+    .select("source_id, source_text(position, body)")
+    .in("source_id", chapterIds)
+    .eq("is_current", true)
+    .eq("source_text.topic", "criteria")
+    .order("position", { referencedTable: "source_text" });
+  if (error || !data) return [];
+  const rows = data as unknown as Array<{
+    source_id: string;
+    source_text: { position: number; body: string }[] | null;
+  }>;
+  return rows.flatMap((r) =>
+    (r.source_text ?? []).map((t) => ({ chapter_id: r.source_id, position: t.position, body: t.body }))
+  );
+});
 
 /** A gene page (/g/<symbol>): the protein it makes and the alterations that name it. */
 export const genePage = cache(async (symbol: string): Promise<GenePageData | null> => {

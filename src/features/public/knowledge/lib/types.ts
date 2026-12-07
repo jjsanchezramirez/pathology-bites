@@ -210,3 +210,14 @@ export interface EntityImage {
   /** Whom to credit, when the image is not Pathology Bites' own. */
   credit: string | null;
 }
+
+/**
+ * One WHO diagnostic-criteria passage ("Essential: …" / "Desirable: …"), read straight from
+ * source_text: the kb_pages_entity reader returns only the first passage of each section.
+ */
+export interface CriteriaPassage {
+  /** The chapter (sources.id) the passage belongs to; matches `Excerpt.chapter_id`. */
+  chapter_id: string;
+  position: number;
+  body: string;
+}

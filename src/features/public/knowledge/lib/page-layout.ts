@@ -1,0 +1,217 @@
+/**
+ * Pure shaping for the /e diagnosis page layout: section order, merged WHO
+ * sentences, the name line, WHO criteria and the "At a glance" panel. No data
+ * access, so it is unit-tested (page-layout.test.ts).
+ */
+import { bookTitle, plainText } from "./format";
+import type {
+  CriteriaPassage,
+  EntityFact,
+  EntityPageData,
+  Excerpt,
+  NameRow,
+  Placement,
+} from "./types";
+
+/** A WHO book as a chip: where to read the sentence. */
+export interface BookChip {
+  label: string;
+  url: string | null;
+}
+
+/** "Digestive System Tumours (6th ed.)" → "Digestive System 6e"; "… and Bone …" → "… & Bone …". */
+export function shortBook(title: string | null): string {
+  const t = bookTitle(title);
+  if (!t) return "WHO";
+  const edition = t.match(/\((\d+)(?:st|nd|rd|th)\s+ed\.?\)/i)?.[1];
+  const name = t
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .replace(/\s+Tumours$/i, "")
+    .replace(/\s+and\s+/gi, " & ")
+    .trim();
+  return edition ? `${name} ${edition}e` : name;
+}
+
+/** One sentence as the page prints it, with every book that says the same. */
+export interface MergedSentence {
+  text: string;
+  books: BookChip[];
+}
+
+function words(text: string): Set<string> {
+  const tokens = plainText(text).toLowerCase().match(/[a-z0-9À-ɏ]+/g) ?? [];
+  return new Set(tokens.filter((w) => w.length > 2));
+}
+
+function numbers(text: string): string {
+  return (plainText(text).match(/\d+(\.\d+)?%?/g) ?? []).join(" ");
+}
+
+function sameSentence(a: string, b: string): boolean {
+  if (numbers(a) !== numbers(b)) return false;
+  const wa = words(a);
+  const wb = words(b);
+  const min = Math.min(wa.size, wb.size);
+  if (min === 0) return false;
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared++;
+  return shared / min > 0.75;
+}
+
+/**
+ * The same WHO sentence printed by several books, once, with each book as a
+ * chip. Two sentences merge only when most of their words match AND their
+ * numbers are identical, so a 5th-edition figure never hides under a 6th.
+ */
+export function mergeSentences(items: Excerpt[]): MergedSentence[] {
+  const out: MergedSentence[] = [];
+  for (const item of items) {
+    const book = { label: shortBook(item.book), url: item.url };
+    const group = out.find((g) => sameSentence(g.text, item.excerpt));
+    if (!group) {
+      out.push({ text: item.excerpt, books: [book] });
+    } else if (!group.books.some((b) => b.label === book.label)) {
+      group.books.push(book);
+    }
+  }
+  return out;
+}
+
+export interface PageSection {
+  /** The topic code, used as the anchor id. */
+  id: string;
+  label: string;
+  sentences: MergedSentence[];
+}
+
+export const SECTION_ORDER = [
+  "epidemiology",
+  "site",
+  "clinical",
+  "etiology",
+  "gross",
+  "histology",
+  "cytology",
+  "ihc",
+  "molecular",
+  "differential",
+  "criteria",
+  "staging",
+  "prognosis",
+];
+
+/** WHO excerpts as page sections in WHO order; the definition is printed in the hero instead. */
+export function orderSections(excerpts: Excerpt[]): PageSection[] {
+  const groups = new Map<string, Excerpt[]>();
+  for (const e of excerpts) {
+    if (e.topic === "definition") continue;
+    const list = groups.get(e.topic);
+    if (list) list.push(e);
+    else groups.set(e.topic, [e]);
+  }
+  const rank = (topic: string) => {
+    const i = SECTION_ORDER.indexOf(topic);
+    return i === -1 ? SECTION_ORDER.length : i;
+  };
+  // Array.prototype.sort is stable, so unknown topics keep their input order.
+  return [...groups.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([id, list]) => ({ id, label: list[0].label, sentences: mergeSentences(list) }));
+}
+
+function distinct(list: string[]): string[] {
+  const seen = new Set<string>();
+  return list.filter((s) => {
+    const key = s.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The line under the title: abbreviations, other names in use, and former names. */
+export function nameLine(names: NameRow[]): {
+  abbreviations: string[];
+  also: string[];
+  former: string[];
+} {
+  const of = (...types: string[]) =>
+    distinct(names.filter((n) => types.includes(n.name_type)).map((n) => n.name));
+  const abbreviations = of("abbreviation");
+  const also = of("acceptable", "common");
+  const formerAll = of("not_recommended", "obsolete");
+  const abbr = new Set(abbreviations.map((a) => a.toLowerCase()));
+  const formerKeys = new Set(formerAll.map((f) => f.toLowerCase()));
+  const former = formerAll.filter((f) => {
+    if (abbr.has(f.toLowerCase())) return false;
+    // "gastrointestinal autonomic nerve sheath tumour (GANT)" next to the same name without "(GANT)".
+    const base = f.match(/^(.*\S)\s*\([^()]+\)$/)?.[1];
+    return !(base && formerKeys.has(base.toLowerCase()));
+  });
+  return { abbreviations, also, former };
+}
+
+/** WHO essential and desirable diagnostic criteria, from one chapter. Shown in full (owner, 2026-12-06). */
+export interface Criteria {
+  essential: string[];
+  desirable: string[];
+  book: BookChip;
+}
+
+const CRITERIA_PREFIX = /^\s*(essential|desirable)\s*:\s*/i;
+
+/**
+ * The criteria of the newest edition's chapter only — editions are never
+ * interleaved. `year` is null in production, so the edition decides; a tie goes
+ * to the first excerpt. Each passage is split on ";" into items.
+ */
+export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null {
+  let chosen: Excerpt | null = null;
+  for (const e of excerpts) {
+    if (e.topic !== "criteria") continue;
+    if (!chosen || (e.edition ?? -Infinity) > (chosen.edition ?? -Infinity)) chosen = e;
+  }
+  if (!chosen) return null;
+  const chapterId = chosen.chapter_id;
+  const essential: string[] = [];
+  const desirable: string[] = [];
+  const own = passages
+    .filter((p) => p.chapter_id === chapterId)
+    .sort((a, b) => a.position - b.position);
+  for (const p of own) {
+    const prefix = p.body.match(CRITERIA_PREFIX)?.[1]?.toLowerCase();
+    const target = prefix === "desirable" ? desirable : essential;
+    const items = p.body
+      .replace(CRITERIA_PREFIX, "")
+      .split(";")
+      .map((s) => s.trim().replace(/\.$/, "").trim())
+      .filter(Boolean);
+    target.push(...items);
+  }
+  if (essential.length === 0 && desirable.length === 0) return null;
+  return { essential, desirable, book: { label: shortBook(chosen.book), url: chosen.url } };
+}
+
+/** The right-hand "At a glance" panel. */
+export interface Glance {
+  criteria: Criteria | null;
+  positive: EntityFact[];
+  negative: EntityFact[];
+  molecular: EntityFact[];
+  classifiedAs: Placement | null;
+  icdo: string[];
+}
+
+const NEGATIVE = /neg|absent|loss/i;
+
+export function glanceOf(d: EntityPageData, criteria: Criteria | null): Glance {
+  const stains = d.facts.filter((f) => f.kind === "test_result" && !f.alternative);
+  return {
+    criteria,
+    positive: stains.filter((f) => !NEGATIVE.test(f.result)).slice(0, 8),
+    negative: stains.filter((f) => NEGATIVE.test(f.result)).slice(0, 8),
+    molecular: d.facts.filter((f) => f.kind === "carries" && !f.alternative).slice(0, 3),
+    classifiedAs: d.parents.find((p) => p.who) ?? d.parents[0] ?? null,
+    icdo: distinct(d.names.filter((n) => n.code_system === "ICD-O").map((n) => n.name)),
+  };
+}
