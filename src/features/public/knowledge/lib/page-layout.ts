@@ -39,7 +39,7 @@ export interface MergedSentence {
 }
 
 function words(text: string): Set<string> {
-  const tokens = plainText(text).toLowerCase().match(/[a-z0-9À-ɏ]+/g) ?? [];
+  const tokens: string[] = plainText(text).toLowerCase().match(/[a-z0-9À-ɏ]+/g) ?? [];
   return new Set(tokens.filter((w) => w.length > 2));
 }
 
@@ -184,7 +184,8 @@ function splitTopLevel(text: string): string[] {
 /**
  * The criteria of the newest edition's chapter only — editions are never
  * interleaved. `year` is null in production, so the edition decides; a tie goes
- * to the first excerpt. Each passage is split on ";" into items.
+ * to the first excerpt. Each passage is split into items on top-level ";" only
+ * (never inside (), [] or {}), and citation markers are stripped from each item.
  */
 export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null {
   let chosen: Excerpt | null = null;
