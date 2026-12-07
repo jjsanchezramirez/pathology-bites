@@ -3,6 +3,7 @@ import { PublicStatsSection } from "@/shared/components/common/public-stats-sect
 import { WhyChoosePathologyBites } from "@/shared/components/common/why-choose-pathology-bites";
 import { VirtualSlideSearchEngine } from "@/shared/components/common/virtual-slide-search-engine";
 import { HeroSection } from "@/shared/components/common/hero-section";
+import { FreeResourcesSection } from "@/shared/components/common/free-resources-section";
 import { DemoQuestionSection } from "@/shared/components/common/demo-question-section";
 import { FinalCTASection } from "@/shared/components/common/final-cta-section";
 import { ScrollReveal } from "@/shared/components/common/scroll-reveal";
@@ -19,6 +20,9 @@ export function LandingPage() {
       <HeroSection />
       <ScrollReveal animation="fade-up">
         <WhyChoosePathologyBites id="learn-more-section" />
+      </ScrollReveal>
+      <ScrollReveal animation="fade-up">
+        <FreeResourcesSection />
       </ScrollReveal>
       <ScrollReveal animation="fade-up">
         <VirtualSlideSearchEngine />

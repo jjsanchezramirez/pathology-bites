@@ -46,7 +46,7 @@ export function HeroSection({ onLearnMoreClick }: HeroSectionProps) {
                       : "none",
                   }}
                 >
-                  Pathology learning{" "}
+                  Free pathology education{" "}
                   <span className="bg-gradient-to-r from-primary via-primary to-primary/70 bg-clip-text text-transparent">
                     by residents, for residents
                   </span>
@@ -60,7 +60,8 @@ export function HeroSection({ onLearnMoreClick }: HeroSectionProps) {
                     animationDelay: mounted ? "0.2s" : "0s",
                   }}
                 >
-                  Explore our virtual slide library or sharpen your skills with our question bank
+                  Virtual slides, an image library and a board review question bank for medical
+                  students, residents and pathologists. No subscription, no paywall.
                 </p>
               </div>
 

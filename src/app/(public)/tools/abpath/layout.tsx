@@ -2,10 +2,16 @@ import { Metadata } from "next";
 import { generateMetadata } from "@/shared/utils/seo";
 
 export const metadata: Metadata = generateMetadata({
-  title: "ABPath - Anatomic & Body Pathology Reference",
+  title: "ABPath Content Specifications Viewer",
   description:
-    "Comprehensive anatomic and body pathology reference tool. Browse pathology topics organized by organ system and specialty.",
-  keywords: ["anatomic pathology", "body pathology", "pathology reference", "organ pathology"],
+    "Browse the American Board of Pathology (ABPath) content specifications for anatomic and clinical pathology board review, organized by section and topic.",
+  keywords: [
+    "ABPath content specifications",
+    "American Board of Pathology",
+    "pathology board review",
+    "anatomic pathology boards",
+    "clinical pathology boards",
+  ],
   url: "/tools/abpath",
 });
 
