@@ -25,6 +25,7 @@ import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createKbClient } from "@/shared/services/kb-client";
+import { log } from "@/shared/utils/logging";
 
 import { selectExcerpts } from "./format";
 import type {
@@ -138,7 +139,11 @@ export const entityCriteria = cache(async (chapterIds: string[]): Promise<Criter
     .eq("is_current", true)
     .eq("source_text.topic", "criteria")
     .order("position", { referencedTable: "source_text" });
-  if (error || !data) return [];
+  if (error) {
+    log.error("entityCriteria:", error.message);
+    return [];
+  }
+  if (!data) return [];
   const rows = data as unknown as Array<{
     source_id: string;
     source_text: { position: number; body: string }[] | null;

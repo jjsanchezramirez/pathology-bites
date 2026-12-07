@@ -237,6 +237,43 @@ describe("criteriaOf", () => {
     expect(out?.desirable).toEqual([]);
   });
 
+  it("splits only on semicolons outside brackets", () => {
+    const out = criteriaOf(
+      [ex({ topic: "criteria", chapter_id: "A" })],
+      [
+        {
+          chapter_id: "A",
+          position: 1,
+          body: "Essential: high-grade features (i.e. enlarged, hyperchromatic, and pleomorphic nuclei; numerous atypical mitotic figures); infiltrative growth.",
+        },
+        {
+          chapter_id: "A",
+          position: 2,
+          body: "Desirable: demonstration of t(X;18)(p11;q11) (in selected cases).",
+        },
+      ]
+    );
+    expect(out?.essential).toEqual([
+      "high-grade features (i.e. enlarged, hyperchromatic, and pleomorphic nuclei; numerous atypical mitotic figures)",
+      "infiltrative growth",
+    ]);
+    expect(out?.desirable).toEqual(["demonstration of t(X;18)(p11;q11) (in selected cases)"]);
+  });
+
+  it("strips citation markers from items, including ones holding a semicolon", () => {
+    const out = criteriaOf(
+      [ex({ topic: "criteria", chapter_id: "A" })],
+      [
+        {
+          chapter_id: "A",
+          position: 1,
+          body: "Essential: spindle cells {12345678; 23456789}; KIT expression [[WHO Classification of Tumours Editorial Board. Soft tissue; 2020.]].",
+        },
+      ]
+    );
+    expect(out?.essential).toEqual(["spindle cells", "KIT expression"]);
+  });
+
   it("returns null when there is nothing", () => {
     expect(criteriaOf(criteriaEx, [])).toBeNull();
     expect(criteriaOf([], passages)).toBeNull();

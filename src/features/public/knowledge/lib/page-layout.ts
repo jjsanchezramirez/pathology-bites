@@ -161,6 +161,27 @@ export interface Criteria {
 const CRITERIA_PREFIX = /^\s*(essential|desirable)\s*:\s*/i;
 
 /**
+ * Split on ";" only outside brackets: "t(X;18)(p11;q11)", "(… nuclei; numerous …)",
+ * "{123; 456}" and "[[Author; 2017.]]" stay whole.
+ */
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if ((c === ")" || c === "]" || c === "}") && depth > 0) depth--;
+    else if (c === ";" && depth === 0) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/**
  * The criteria of the newest edition's chapter only — editions are never
  * interleaved. `year` is null in production, so the edition decides; a tie goes
  * to the first excerpt. Each passage is split on ";" into items.
@@ -181,10 +202,8 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   for (const p of own) {
     const prefix = p.body.match(CRITERIA_PREFIX)?.[1]?.toLowerCase();
     const target = prefix === "desirable" ? desirable : essential;
-    const items = p.body
-      .replace(CRITERIA_PREFIX, "")
-      .split(";")
-      .map((s) => s.trim().replace(/\.$/, "").trim())
+    const items = splitTopLevel(p.body.replace(CRITERIA_PREFIX, ""))
+      .map((s) => plainText(s).replace(/\.$/, "").trim())
       .filter(Boolean);
     target.push(...items);
   }
