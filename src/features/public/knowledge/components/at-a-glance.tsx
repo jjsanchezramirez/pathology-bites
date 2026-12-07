@@ -107,6 +107,15 @@ export function AtAGlance({ glance }: { glance: Glance }) {
               <EssentialCriteriaList items={criteria.unlabelled} />
             </div>
           )}
+          {criteria.notes.length > 0 && (
+            <div className="flex flex-col gap-1 text-xs leading-snug text-slate-500">
+              {criteria.notes.map((note, i) => (
+                <p key={i}>
+                  <span className="font-semibold">Note:</span> {note}
+                </p>
+              ))}
+            </div>
+          )}
           <div>
             <WhoBookChip book={criteria.book} touch />
           </div>

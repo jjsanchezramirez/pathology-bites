@@ -162,6 +162,8 @@ export interface Criteria {
   essential: string[];
   desirable: string[];
   unlabelled: string[];
+  /** WHO's "Note: …" lines under the criteria, whole — caveats, not criteria. */
+  notes: string[];
   book: BookChip;
 }
 
@@ -173,6 +175,10 @@ const CRITERIA_HEADER = /^\s*(essential|desirable)\b([^:]{0,80}):\s*$/i;
 const CRITERIA_PREFIX = /^\s*(essential|desirable)\b([^:]{0,80}):\s*(?=\S)/i;
 /** "See #37360 Table 3.04." — a pointer to a table the page does not have. */
 const TABLE_POINTER = /^\s*see\s+(also\s+)?#\d+/i;
+/** "Note: …" — a caveat printed after the criteria, never one of them. */
+const NOTE_PREFIX = /^\s*notes?\s*:\s*/i;
+/** A note that only points elsewhere ("See also Table #0084", "See Histopathology, above"). */
+const POINTER_NOTE = /^see\b/i;
 
 /** " (in selected cases)" / " – low-grade" / " for CHL-like MGZL" → "in selected cases" / "low-grade" / "for CHL-like MGZL". */
 function qualifierOf(raw: string | undefined): string {
@@ -227,6 +233,8 @@ function itemsOf(text: string, qualifier: string): string[] {
  * in brackets after each item. Items split on top-level ";" only (never inside
  * (), [] or {}), citation markers are stripped, and no item that is only a header
  * or ends in a bare ":" is ever returned. "See #N Table" pointers are dropped.
+ * "Note: …" passages go to `notes`, unsplit, and do not break a run of headers;
+ * a note that only says "See …" is dropped.
  */
 export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Criteria | null {
   let chosen: Excerpt | null = null;
@@ -241,6 +249,7 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
     desirable: [],
     unlabelled: [],
   };
+  const notes: string[] = [];
   // Duplicate is_current copies would repeat every passage.
   const seen = new Set<string>();
   const own = passages
@@ -258,6 +267,13 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
   let lastWasHeader = false;
   for (const p of own) {
     if (TABLE_POINTER.test(p.body)) continue;
+    const note = p.body.match(NOTE_PREFIX);
+    if (note) {
+      // The WHO export leaves a space before punctuation ("Histopathology , above").
+      const text = plainText(p.body.slice(note[0].length)).replace(/\s+([,.;:)])/g, "$1");
+      if (text && !POINTER_NOTE.test(text)) notes.push(text);
+      continue;
+    }
     const header = p.body.match(CRITERIA_HEADER);
     if (header) {
       if (lastWasHeader) {
@@ -285,6 +301,7 @@ export function criteriaOf(excerpts: Excerpt[], passages: CriteriaPassage[]): Cr
     essential,
     desirable,
     unlabelled,
+    notes,
     book: { label: shortBook(chosen.book), url: chosen.url },
   };
 }

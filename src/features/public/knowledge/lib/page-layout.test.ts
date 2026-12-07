@@ -235,6 +235,7 @@ describe("criteriaOf", () => {
       ],
       desirable: ["demonstration of KIT or PDGFRA gene mutations (~85% of tumours)"],
       unlabelled: [],
+      notes: [],
       book: { label: "Digestive System 6e", url: "https://who/A" },
     });
   });
@@ -287,6 +288,7 @@ describe("criteriaOf", () => {
         "Metastasis from other organs should be carefully ruled out",
         "Demonstration of MYB - NFIB gene fusion",
       ],
+      notes: [],
       book: { label: "Digestive System 6e", url: null },
     });
   });
@@ -356,6 +358,7 @@ describe("criteriaOf", () => {
       essential: ["confluent growth of pleomorphic cells (for CHL-like MGZL)"],
       desirable: ["demonstration of FN1 :: EGF fusion (in selected cases)"],
       unlabelled: [],
+      notes: [],
       book: { label: "Digestive System 6e", url: null },
     });
   });
@@ -364,6 +367,36 @@ describe("criteriaOf", () => {
     expect(criteriaOf(one, at(["Essential:", "Desirable:"]))).toBeNull();
     const out = criteriaOf(one, at(["Essential:", "Classic features:", "a"]));
     expect(out?.essential).toEqual(["a"]);
+  });
+
+  it("keeps WHO notes out of the criteria lists, whole, and drops pointer-only notes", () => {
+    const out = criteriaOf(
+      one,
+      at([
+        "Essential:",
+        "squamous cell carcinoma",
+        "Note: The presence of adenoid or microcystic changes within squamous foci is not sufficient for the diagnosis; see below.",
+        "Desirable:",
+        "p40 positivity",
+        "Note: See also Table #0084 .",
+        "Notes: For NF1 [[WHO Editorial Board. Paediatric tumours]], see the related sections.",
+      ])
+    );
+    expect(out).toEqual({
+      essential: ["squamous cell carcinoma"],
+      desirable: ["p40 positivity"],
+      unlabelled: [],
+      notes: [
+        "The presence of adenoid or microcystic changes within squamous foci is not sufficient for the diagnosis; see below.",
+        "For NF1, see the related sections.",
+      ],
+      book: { label: "Digestive System 6e", url: null },
+    });
+  });
+
+  it("returns null when a chapter has only notes", () => {
+    expect(criteriaOf(one, at(["Note: See Histopathology, above."]))).toBeNull();
+    expect(criteriaOf(one, at(["Note: Caution in small biopsies."]))).toBeNull();
   });
 
   it("dedupes repeated passages from duplicate current copies", () => {
@@ -492,6 +525,7 @@ describe("glanceOf", () => {
       essential: ["x"],
       desirable: [],
       unlabelled: [],
+      notes: [],
       book: { label: "WHO", url: null },
     };
     expect(glanceOf(page(), criteria)).toEqual({
