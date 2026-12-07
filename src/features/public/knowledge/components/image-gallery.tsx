@@ -51,7 +51,7 @@ export function ImageGallery({ images }: { images: EntityImage[] }) {
         <button
           type="button"
           onClick={() => setAll((v) => !v)}
-          className="self-start text-sm text-primary hover:underline"
+          className="min-h-10 self-start text-sm text-primary hover:underline"
         >
           {all ? "Show fewer" : `Show all ${images.length} images`}
         </button>

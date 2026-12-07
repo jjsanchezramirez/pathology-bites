@@ -91,7 +91,8 @@ export const markerPage = cache(async (slug: string): Promise<MarkerPageData | n
 /**
  * Library images filed under a diagnosis or its direct subtypes (`images.diagnosis_id`, linked by
  * dev/resources/kb2/load/l10_images.py). The diagnosis's own images come first. A plain select: the
- * table is public-read and small, and a page never shows more than `limit`.
+ * table is public-read and small, and a page never shows more than `limit`. On error it logs
+ * and returns [], as entityCriteria does.
  */
 export const entityImages = cache(
   async (conceptId: string, childIds: string[], limit = 48): Promise<EntityImage[]> => {
@@ -106,7 +107,11 @@ export const entityImages = cache(
       .in("diagnosis_id", ids)
       .order("id")
       .limit(limit);
-    if (error) throw new Error(`images: ${error.message}`);
+    if (error) {
+      // Images are an extra: a failed read must not turn the page into a 500.
+      log.error("entityImages:", error.message);
+      return [];
+    }
     const rows = (data ?? []) as unknown as Array<
       Omit<EntityImage, "own" | "credit"> & {
         diagnosis_id: string;
