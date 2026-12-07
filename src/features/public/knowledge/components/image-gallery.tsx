@@ -20,7 +20,7 @@ export function ImageGallery({ images }: { images: EntityImage[] }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-        {shown.map((im) => (
+        {shown.map((im, i) => (
           <button
             key={im.id}
             type="button"
@@ -32,7 +32,10 @@ export function ImageGallery({ images }: { images: EntityImage[] }) {
               <img
                 src={im.url}
                 alt={im.caption ?? ""}
-                loading="lazy"
+                // The gallery opens the page: the first screenful loads at once.
+                loading={i < FIRST ? "eager" : "lazy"}
+                fetchPriority={i < 4 ? "high" : "auto"}
+                decoding="async"
                 className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
               />
             </div>
