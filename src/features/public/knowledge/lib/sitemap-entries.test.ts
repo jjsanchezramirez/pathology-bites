@@ -55,6 +55,31 @@ describe("knowledgeSitemap", () => {
     vi.unstubAllEnvs();
   });
 
+  it("gives up on the knowledge base in a build that waits too long, and logs why", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const hang = () => new Promise<typeof lists>(() => {});
+    expect(await knowledgeSitemap(BASE, hang, true, 20)).toEqual([]);
+    expect(logged).toHaveBeenCalledOnce();
+    expect(JSON.stringify(logged.mock.calls[0])).toContain("did not answer within 20 ms");
+    logged.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps a slow but answering knowledge base in a build", async () => {
+    vi.stubEnv("NEXT_PHASE", "phase-production-build");
+    const slow = () => new Promise<typeof lists>((resolve) => setTimeout(() => resolve(lists), 10));
+    const out = await knowledgeSitemap(BASE, slow, true, 1_000);
+    expect(out).toHaveLength(3);
+    vi.unstubAllEnvs();
+  });
+
+  it("does not time out at runtime, so a slow call never empties the cached sitemap", async () => {
+    const slow = () => new Promise<typeof lists>((resolve) => setTimeout(() => resolve(lists), 40));
+    const out = await knowledgeSitemap(BASE, slow, true, 5);
+    expect(out).toHaveLength(3);
+  });
+
   it("treats a missing list as empty", async () => {
     const one = await knowledgeSitemap(BASE, async () => ({ entities: ["example-tumour"] }), true);
     expect(one.map((e) => e.url)).toEqual(["https://example.org/e/example-tumour"]);
