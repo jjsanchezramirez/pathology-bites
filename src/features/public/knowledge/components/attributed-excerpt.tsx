@@ -90,18 +90,6 @@ export function AttributedExcerpt({ excerpt }: { excerpt: Excerpt }) {
   // The reader draws excerpts from paragraph and bullet passages only, so table
   // markup never arrives here; and the text is rendered as text regardless, so
   // a sentence that opens with "<" ("< 5% bone marrow blasts") is just prose.
-  const behind =
-    excerpt.n_passages > 1 || excerpt.n_citations > 0
-      ? [
-          excerpt.n_passages > 1 ? `${excerpt.n_passages} paragraphs` : null,
-          excerpt.n_citations > 0
-            ? `${excerpt.n_citations} ${excerpt.n_citations === 1 ? "reference" : "references"}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : null;
-
   return (
     <figure className="flex flex-col gap-1.5">
       <blockquote className="border-l-2 border-muted-foreground/30 pl-3 text-[15px] italic leading-relaxed text-foreground/90">
@@ -126,7 +114,6 @@ export function AttributedExcerpt({ excerpt }: { excerpt: Excerpt }) {
             </a>
           </>
         )}
-        {behind && <span className="ml-1.5 text-muted-foreground/70">({behind} in this section)</span>}
       </figcaption>
     </figure>
   );

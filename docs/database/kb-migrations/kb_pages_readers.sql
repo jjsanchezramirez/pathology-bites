@@ -22,15 +22,13 @@
 --   * A slug is looked up as a current slug first, then as a former_slug (old KB slugs), within
 --     the kinds the page serves. No redirect: the page renders under the old address.
 --
--- All three are SECURITY INVOKER: every table they read is public-read under RLS, so they see
--- exactly what anon would. They are granted to service_role only because the pages call them
--- server-side with the secret key; there is no browser caller.
+-- All are SECURITY INVOKER and granted to service_role only: the pages call them server-side with
+-- the secret key, and since 2026-12-08 no KB table is readable by anon or authenticated at all.
 
 -- ───────────────────────────── indexes the readers rely on ─────────────────────────────
 -- facts is copied from a materialized view; the copy does not inherit the view's indexes.
 create index if not exists facts_subject on public.facts (subject_id, kind);
 create index if not exists facts_object on public.facts (object_id);
-create index if not exists facts_object_ids on public.facts using gin (object_ids);
 create index if not exists statements_subject on public.statements (subject_id, kind);
 create index if not exists relationships_to on public.relationships (to_id, type);
 create index if not exists relationships_from on public.relationships (from_id, type);
@@ -247,9 +245,7 @@ begin
             'book', bk.title, 'edition', coalesce(ch.edition, bk.edition),
             'year', coalesce(ch.year, bk.year), 'url', ch.url,
             'heading', first_t.heading,
-            'body', left(first_t.body, 600),
-            'n_passages', sec.n_passages,
-            'n_citations', (select count(*) from text_references r where r.text_id = any(sec.ids))
+            'body', left(first_t.body, 600)
           ) as j
         from (select distinct r.source_id from relationships r
               where r.from_id = c.id and r.type = 'is_a') rs
@@ -258,7 +254,7 @@ begin
         join source_copies sc on sc.source_id = ch.id and sc.is_current
         cross join lateral (
           -- the first paragraph that says something: a bare label ('Essential:') introduces a list
-          select t.topic, count(*) as n_passages, array_agg(t.id) as ids,
+          select t.topic,
                  coalesce(min(t.position) filter (where t.body !~ ':\s*$'), min(t.position)) as first_pos
           from source_text t
           where t.copy_id = sc.id and t.topic is not null and t.topic <> 'terminology'

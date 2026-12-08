@@ -217,8 +217,6 @@ describe("selectExcerpts", () => {
     url: null,
     heading: null,
     body,
-    n_passages: 1,
-    n_citations: 0,
   });
 
   it("drops repeated sentences and caps each section", () => {

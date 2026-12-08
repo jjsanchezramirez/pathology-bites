@@ -126,8 +126,6 @@ export interface RawExcerpt {
   heading: string | null;
   /** The paragraph, cut to 600 characters by the reader. Never rendered as is. */
   body: string | null;
-  n_passages: number;
-  n_citations: number;
 }
 
 /** What the page prints: one sentence, attributed. */
@@ -142,8 +140,6 @@ export interface Excerpt {
   heading: string | null;
   /** First sentence, <= 240 chars, may end in "…"; inline `{pmid}` markers kept. */
   excerpt: string;
-  n_passages: number;
-  n_citations: number;
 }
 
 export interface EntityPageData {
