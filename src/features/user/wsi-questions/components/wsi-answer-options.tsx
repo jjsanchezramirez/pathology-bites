@@ -31,6 +31,7 @@ export function WSIAnswerOptions({
       onViewSlide={onViewSlide}
       // Once answered, underline options that have an in-house slide (hover for a preview).
       autoTerms={isAnswered ? options?.map((o) => o.text) : undefined}
+      diagnosisMarks={isAnswered}
     >
       <div className="grid gap-2" role="listbox" aria-label="Answer options">
         {options
