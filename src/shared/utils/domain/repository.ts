@@ -21,6 +21,28 @@ export function getRepositoryFromId(id: string): string {
   return "Unknown";
 }
 
+// Who made the slides, credited next to the repository that serves them. PathPresenter
+// hosts Ace My Path's cases; Hematopathology eTutorial and LearnHaem are author-run sites,
+// so their authors are named the way each site names them (eTutorial footer: "Contact
+// Jerald Gong, MD"; LearnHaem footer: "Created by Dr Jen Wei Ying, Dr Chee Yen Lin and
+// Dr Cheong May Anne", both read 2026-12-08). Keyed by repository name, with the corpus
+// id prefix as a fallback for records whose repository field is missing.
+const REPOSITORY_CO_CREDITS: Record<string, string> = {
+  PathPresenter: "Ace My Path",
+  "Hematopathology eTutorial": "Jerald Gong, MD",
+  LearnHaem: "Drs Jen Wei Ying, Chee Yen Lin and Cheong May Anne",
+};
+
+export function getRepositoryCoCredit(
+  repository: string | null | undefined,
+  id?: string | null
+): string | null {
+  const repo = (repository || "").trim();
+  if (repo && REPOSITORY_CO_CREDITS[repo]) return REPOSITORY_CO_CREDITS[repo];
+  const fromId = id ? getRepositoryFromId(id) : "Unknown";
+  return REPOSITORY_CO_CREDITS[fromId] ?? null;
+}
+
 // Repositories our in-house OSD viewer can render (tilesource resolver handles DZI / Leeds
 // / Aperio / Wirtualny). Others — Recut (login), University of Toronto (auth-walled) and
 // WHO Blue Books Online (subscription-walled since Nov 2026, see whoSourceViewerUrl) —

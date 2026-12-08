@@ -1,6 +1,7 @@
 "use client";
 
 import { VirtualSlide } from "@/shared/types/virtual-slides";
+import { getRepositoryCoCredit } from "@/shared/utils/domain/repository";
 
 /** Attribution line under the WSI viewer, including formatted author list when present. */
 export function WSISlideCredits({ wsi }: { wsi: VirtualSlide }) {
@@ -23,17 +24,19 @@ export function WSISlideCredits({ wsi }: { wsi: VirtualSlide }) {
   // PathPresenter alone, so this line was a constant; it now also carries curated
   // haematolymphoid slides from Leeds, WHO, MGH and others, and crediting those to
   // PathPresenter would be a false attribution rather than a cosmetic slip.
-  const isPathPresenter = (wsi.repository || "PathPresenter") === "PathPresenter";
+  // Repositories that host one author's (or one team's) teaching set also name the
+  // author: Ace My Path on PathPresenter, and the eTutorial and LearnHaem authors.
+  const repository = wsi.repository || "PathPresenter";
+  const coCredit = getRepositoryCoCredit(repository, wsi.id);
 
   return (
     <div className="mt-2 text-xs text-muted-foreground text-center">
       <div>
-        Virtual slide provided by{" "}
-        <span className="font-bold">{wsi.repository || "PathPresenter"}</span>
-        {isPathPresenter && (
+        Virtual slide provided by <span className="font-bold">{repository}</span>
+        {coCredit && (
           <>
             {" "}
-            and <span className="font-bold">Ace My Path</span>
+            and <span className="font-bold">{coCredit}</span>
           </>
         )}
         . All credits belong to the original authors.
