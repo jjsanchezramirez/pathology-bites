@@ -45,7 +45,8 @@ holds the v3 schema built locally in Postgres `kb_next` (port 54329;
 `dev/resources/kb2/schema.sql`): `concepts`, `names`, `relationships`,
 `alterations`, `statements` (+ `statement_kinds`, `topics`, `corrections`),
 the `facts` snapshot, and `sources` / `source_copies` / `source_text` /
-`text_references`. The old tables (entities, markers, evidence, claims,
+`text_citations` (per passage: citation positions + PMIDs; replaced
+`text_references` and its citation-only sources on 2026-12-08). The old tables (entities, markers, evidence, claims,
 passages…) and their `kb_*` / `kg_*` functions are gone (dump: R2
 `pathology-bites-db-backups` `kb/kb-2026-12-04.dump`; scripts that used them:
 `dev/archive/who_classification-old-schema/`). kb_next is the source of truth:
@@ -56,7 +57,8 @@ the Supabase KB directly, and never ship unreviewed work sitting in kb_next. The
 `KB_SUPABASE_SERVICE_ROLE_KEY`). Users, questions, quizzes, images and Ask
 Dr. Albright usage stay in main. Nothing joins across the two
 (`questions.entity_id` is a bare uuid), and the KB project has no idea who the
-app's users are: RLS is public-read, every write goes through the secret key.
+app's users are: RLS is on with no policies (no anon or authenticated reads since
+2026-12-08), and every read and write goes through the secret key.
 
 **Naming: say "knowledge base".** It is the dataset and everything that reads
 it — `concepts` / `names` / `statements` / `facts` / `sources` and their kin,

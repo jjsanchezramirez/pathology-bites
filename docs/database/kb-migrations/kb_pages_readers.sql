@@ -5,7 +5,8 @@
 --
 -- Apply to the KB project ("Pathology Bites Knowledge Base") AFTER the switch-over load, once
 -- these exist in public: concepts, names, relationships, alterations, topics, sources,
--- source_copies, source_text, text_references, statements, facts (a TABLE with `shown boolean`).
+-- source_copies, source_text, text_citations, statements, facts (a TABLE with `shown boolean`).
+-- (text_citations replaced text_references on 2026-12-08: 20261208120000_kb_size_trims.sql.)
 --
 -- source_copies is required: it is the only link from a passage (source_text.copy_id) to the
 -- chapter it belongs to, and source_text has a foreign key to it anyway.
@@ -22,15 +23,14 @@
 --   * A slug is looked up as a current slug first, then as a former_slug (old KB slugs), within
 --     the kinds the page serves. No redirect: the page renders under the old address.
 --
--- All three are SECURITY INVOKER: every table they read is public-read under RLS, so they see
--- exactly what anon would. They are granted to service_role only because the pages call them
--- server-side with the secret key; there is no browser caller.
+-- All of them are SECURITY INVOKER and granted to service_role only: the pages call them
+-- server-side with the secret key, which bypasses RLS. There is no browser caller, and since
+-- 2026-12-08 anon and authenticated cannot read the KB tables at all (RLS on, no policies).
 
 -- ───────────────────────────── indexes the readers rely on ─────────────────────────────
 -- facts is copied from a materialized view; the copy does not inherit the view's indexes.
 create index if not exists facts_subject on public.facts (subject_id, kind);
 create index if not exists facts_object on public.facts (object_id);
-create index if not exists facts_object_ids on public.facts using gin (object_ids);
 create index if not exists statements_subject on public.statements (subject_id, kind);
 create index if not exists relationships_to on public.relationships (to_id, type);
 create index if not exists relationships_from on public.relationships (from_id, type);
@@ -38,7 +38,6 @@ create index if not exists names_concept on public.names (concept_id);
 create index if not exists names_former_slug on public.names (name) where name_type = 'former_slug';
 create index if not exists source_copies_source on public.source_copies (source_id);
 create index if not exists source_text_copy on public.source_text (copy_id);
-create index if not exists text_references_text on public.text_references (text_id);
 create index if not exists alterations_gene on public.alterations (gene_id);
 create index if not exists alterations_partner on public.alterations (partner_gene_id);
 
@@ -103,10 +102,10 @@ language sql stable security invoker set search_path = public, pg_temp as $$
         'quote', case when t.id is not null and s.span_start is not null then
                    left(substr(t.body, s.span_start + 1, s.span_end - s.span_start), 400) end,
         'pmids', coalesce((
-          select jsonb_agg(distinct cs.pmid) from text_references r
-          join sources cs on cs.id = r.cited_source_id
-          where r.text_id = s.text_id and cs.pmid is not null
-            and r.char_position between s.span_start and s.span_end + 2), '[]'::jsonb)
+          select jsonb_agg(distinct u.pmid) from text_citations tc
+          cross join lateral unnest(tc.positions, tc.pmids) u(pos, pmid)
+          where tc.text_id = s.text_id and u.pmid is not null
+            and u.pos between s.span_start and s.span_end + 2), '[]'::jsonb)
       ) as j
     from statements s
     join sources so on so.id = s.source_id
@@ -249,7 +248,8 @@ begin
             'heading', first_t.heading,
             'body', left(first_t.body, 600),
             'n_passages', sec.n_passages,
-            'n_citations', (select count(*) from text_references r where r.text_id = any(sec.ids))
+            'n_citations', (select coalesce(sum(cardinality(tc.positions)), 0) from text_citations tc
+                            where tc.text_id = any(sec.ids))
           ) as j
         from (select distinct r.source_id from relationships r
               where r.from_id = c.id and r.type = 'is_a') rs
