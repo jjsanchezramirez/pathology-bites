@@ -358,6 +358,15 @@ export interface SlideCue {
   lines: { lineId: string; start: number; end: number }[];
 }
 
+/**
+ * Which piece of a slide a request speaks, when the slide has more sentences
+ * than one request holds (see batchNarration). A whole slide has no piece.
+ * The pieces of a slide join into the audio one request would have made: the
+ * lead-in only before the first, the tail only after the last, and the
+ * sentence gap where one piece hands over to the next.
+ */
+export type SlidePiece = "first" | "middle" | "last";
+
 export interface AssembledNarration {
   pcm: Pcm16;
   duration: number;
@@ -369,14 +378,16 @@ export interface AssembledNarration {
 /**
  * Lay clips end to end, slide by slide, in the given slide order. Slides with
  * no clips keep `fallbackDurations[slideId]` of silence so the track stays in
- * step with the lesson timeline.
+ * step with the lesson timeline. `pieces` names the slides this call holds
+ * only a piece of (see SlidePiece).
  */
 export function assembleNarration(
   slideOrder: string[],
   clips: ClipInput[],
   fallbackDurations: Record<string, number>,
   pacing: NarrationPacing = DEFAULT_PACING,
-  sampleRate = 24000
+  sampleRate = 24000,
+  pieces: Record<string, SlidePiece> = {}
 ): AssembledNarration {
   const sec = (n: number) => Math.round(n * sampleRate);
   const parts: Int16Array[] = [];
@@ -398,7 +409,9 @@ export function assembleNarration(
     if (!mine.length) {
       silence(fallbackDurations[slideId] ?? 3);
     } else {
-      silence(pacing.leadIn);
+      const piece = pieces[slideId];
+      // A later piece carries on from the sentence before it.
+      silence(piece === "middle" || piece === "last" ? pacing.gap : pacing.leadIn);
       mine.forEach((clip, i) => {
         if (i > 0) silence(pacing.gap);
         const pcm = resample(clip.pcm, sampleRate).samples;
@@ -413,7 +426,8 @@ export function assembleNarration(
         wordTimings.push(...estimateWordTimings(clip.text, absStart, absEnd));
         transcript.push(clip.text);
       });
-      silence(pacing.tail);
+      // More of this slide follows in the next request: no tail yet.
+      if (piece !== "first" && piece !== "middle") silence(pacing.tail);
     }
     slides.push({ slideId, duration: round3((cursor - slideStart) / sampleRate), lines });
   }
@@ -439,34 +453,64 @@ export function assembleNarration(
 
 /**
  * Group slides, in order, into requests of at most `maxLines` sentences each.
- * A slide is never split (its timing is laid out as one piece), so a single
- * slide with more sentences than `maxLines` can't be narrated: that's an error.
+ * A slide that fits in one request is never split. One with more sentences
+ * than a request holds is cut into pieces (SlidePiece), each a request of its
+ * own except the last, which shares its request with the slides after it.
  * Slides with no sentences ride along with their neighbours (they become silence).
  */
 export function batchNarration<T extends { lines: unknown[] }>(
   slides: T[],
   maxLines: number
-): T[][] {
-  const batches: T[][] = [];
-  let current: T[] = [];
+): (T & { piece?: SlidePiece })[][] {
+  const max = Math.max(1, Math.floor(maxLines));
+  const batches: (T & { piece?: SlidePiece })[][] = [];
+  let current: (T & { piece?: SlidePiece })[] = [];
   let count = 0;
+  const close = () => {
+    if (current.length) batches.push(current);
+    current = [];
+    count = 0;
+  };
   for (const slide of slides) {
     const n = slide.lines.length;
-    if (n > maxLines) {
-      throw new Error(
-        `One slide has ${n} sentences; the most one slide can have is ${maxLines}. Split it into two slides.`
-      );
+    if (count + n > max) close();
+    if (n <= max) {
+      current.push(slide);
+      count += n;
+      continue;
     }
-    if (count + n > maxLines && current.length) {
-      batches.push(current);
-      current = [];
-      count = 0;
+    for (let at = 0; at < n; at += max) {
+      const piece: SlidePiece = at === 0 ? "first" : at + max >= n ? "last" : "middle";
+      const lines = slide.lines.slice(at, at + max);
+      current.push({ ...slide, lines, piece });
+      count += lines.length;
+      if (piece !== "last") close();
     }
-    current.push(slide);
-    count += n;
   }
-  if (current.length) batches.push(current);
+  close();
   return batches;
+}
+
+/**
+ * One cue per slide: the cues of a slide spoken in pieces (they arrive in
+ * order, one per request) become a single cue, each later piece's lines moved
+ * on by the length of the pieces before it.
+ */
+export function mergeSlideCues(cues: SlideCue[]): SlideCue[] {
+  const out: SlideCue[] = [];
+  for (const cue of cues) {
+    const last = out[out.length - 1];
+    if (!last || last.slideId !== cue.slideId) {
+      out.push({ ...cue, lines: [...cue.lines] });
+      continue;
+    }
+    const shift = last.duration;
+    for (const l of cue.lines) {
+      last.lines.push({ ...l, start: round3(l.start + shift), end: round3(l.end + shift) });
+    }
+    last.duration = round3(last.duration + cue.duration);
+  }
+  return out;
 }
 
 export interface NarrationPart {
@@ -477,9 +521,9 @@ export interface NarrationPart {
 }
 
 /**
- * Join parts narrated separately into one track. Each part holds whole slides,
- * and slide cues are slide-relative, so only the word times need moving: each
- * part's are shifted by the length of the parts before it.
+ * Join parts narrated separately into one track. Slide cues are slide-relative
+ * (mergeSlideCues joins those of a slide spoken in pieces), so only the word
+ * times need moving: each part's are shifted by the length of the parts before it.
  */
 export function joinNarrationParts(parts: NarrationPart[]): AssembledTrack {
   if (!parts.length) throw new Error("No narration parts to join");

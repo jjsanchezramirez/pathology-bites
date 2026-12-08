@@ -9,6 +9,12 @@ import { log } from "@/shared/utils/logging";
 /** Read on every request so the CDN headers below decide caching, not a build-time snapshot. */
 export const dynamic = "force-dynamic";
 
+/**
+ * Reading every name out of the knowledge base takes 15 to 20 s, past the 10 s
+ * a function gets by default with Fluid Compute off (vercel.json).
+ */
+export const maxDuration = 60;
+
 /** A day at the CDN, then served stale for up to a week while one request refreshes it. */
 const CACHED = "public, s-maxage=86400, stale-while-revalidate=604800";
 

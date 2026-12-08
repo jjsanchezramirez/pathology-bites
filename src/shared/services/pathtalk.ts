@@ -126,7 +126,7 @@ async function post(body: unknown, session: string | null, timeoutMs: number): P
   });
 }
 
-// Fluid Compute reuses instances, so one session serves many requests. It is
+// A warm instance serves many requests, so one session serves them all. It is
 // held as a promise so concurrent searches share ONE in-flight initialize:
 // letting each parallel search connect on its own (and reconnect on any error)
 // stampeded PathTalk with ~24 initializes per burst and timed them all out.

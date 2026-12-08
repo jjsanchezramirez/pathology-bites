@@ -19,9 +19,13 @@ import type { Json } from "@/shared/types/supabase";
 import { log } from "@/shared/utils/logging";
 
 // Download the parts, join, encode MP3, optional Whisper, upload, record.
-export const maxDuration = 120;
+// 60 s is the most a function gets: Fluid Compute stays off (vercel.json).
+export const maxDuration = 60;
 
 const WHISPER_MAX_BYTES = 24 * 1024 * 1024;
+/** Whisper is optional, so it only gets the time the rest of the request can spare. */
+const WHISPER_BY_MS = 45_000;
+const WHISPER_MIN_MS = 5_000;
 
 const word = z.object({ text: z.string(), start: z.number(), end: z.number() });
 
@@ -71,6 +75,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unknown narration part." }, { status: 400 });
   }
 
+  const started = Date.now();
   let storagePath: string | null = null;
   try {
     const parts = await Promise.all(
@@ -93,9 +98,16 @@ export async function POST(request: NextRequest) {
         timingNote = "Whisper isn't set up on the server, so word times are estimated.";
       } else if (mp3.length > WHISPER_MAX_BYTES) {
         timingNote = "Track is too long for Whisper, so word times are estimated.";
+      } else if (WHISPER_BY_MS - (Date.now() - started) < WHISPER_MIN_MS) {
+        timingNote = "No time left for Whisper on a track this long, so word times are estimated.";
       } else {
         try {
-          const heard = await transcribeWords(mp3, track.transcript, "mp3");
+          const heard = await transcribeWords(
+            mp3,
+            track.transcript,
+            "mp3",
+            WHISPER_BY_MS - (Date.now() - started)
+          );
           const refined = refineWordTimings(track.wordTimings, heard);
           wordTimings = refined.timings;
           timingSource = "whisper";

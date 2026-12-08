@@ -16,7 +16,8 @@ export function whisperAvailable(): boolean {
 export async function transcribeWords(
   audio: Uint8Array,
   prompt?: string,
-  format: "wav" | "mp3" = "wav"
+  format: "wav" | "mp3" = "wav",
+  timeoutMs = 120_000
 ): Promise<WordTiming[]> {
   const apiKey = getApiKey("openai");
   if (!apiKey) throw new Error("OPENAI_API_KEY is not set or OpenAI is switched off");
@@ -32,7 +33,7 @@ export async function transcribeWords(
   const res = await fetchWithTimeout(
     "https://api.openai.com/v1/audio/transcriptions",
     { method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form },
-    120_000,
+    timeoutMs,
     undefined,
     "Whisper"
   );

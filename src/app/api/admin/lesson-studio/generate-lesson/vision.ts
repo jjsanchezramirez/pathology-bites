@@ -373,7 +373,11 @@ export function overrideToolDeterministically(
 // Single image analysis with fallback chain
 // ---------------------------------------------------------------------------
 
-async function analyzeOneImage(image: ImageInput, modelOverride?: string): Promise<VisionResult> {
+async function analyzeOneImage(
+  image: ImageInput,
+  modelOverride?: string,
+  budgetMs?: number
+): Promise<VisionResult> {
   const FALLBACK: VisionResult = {
     canSeeImage: false,
     featurePosition: null,
@@ -397,6 +401,7 @@ async function analyzeOneImage(image: ImageInput, modelOverride?: string): Promi
       system: "You are an expert pathologist. Respond with only the JSON requested.",
       label: `lesson-vision[${image.title.slice(0, 30)}]`,
       modelOverride,
+      budgetMs,
       // Parsing inside the attempt is what makes fallback meaningful: a model
       // that answers but returns unparseable JSON hands off to the next one.
       parse: (content) => {
@@ -419,10 +424,14 @@ async function analyzeOneImage(image: ImageInput, modelOverride?: string): Promi
 
 export async function analyzeImages(
   images: ImageInput[],
-  modelOverride?: string
+  modelOverride?: string,
+  /** The images are read side by side, so this bounds all of them together. */
+  budgetMs?: number
 ): Promise<VisionResult[]> {
   log.debug(`[lesson-vision] Analysing ${images.length} images...`);
-  const results = await Promise.all(images.map((img) => analyzeOneImage(img, modelOverride)));
+  const results = await Promise.all(
+    images.map((img) => analyzeOneImage(img, modelOverride, budgetMs))
+  );
   const seen = results.filter((r) => r.canSeeImage).length;
   log.debug(`[lesson-vision] Done — ${seen}/${images.length} analysed successfully`);
   return results;

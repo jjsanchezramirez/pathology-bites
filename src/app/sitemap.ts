@@ -8,6 +8,10 @@ import { knowledgeSitemap } from "@/features/public/knowledge/lib/sitemap-entrie
 /* Rebuilt daily: the knowledge pages change whenever the knowledge base is re-shipped. */
 export const revalidate = 86400;
 
+/* Listing every knowledge page takes about 10 s, which is all a function gets
+ * by default with Fluid Compute off (vercel.json). */
+export const maxDuration = 60;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Trim like robots.ts: the production env value carries a trailing newline,
   // which otherwise lands inside every <loc> after the homepage.

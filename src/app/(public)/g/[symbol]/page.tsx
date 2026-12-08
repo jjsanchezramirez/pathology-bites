@@ -16,6 +16,9 @@ import { sharePreview } from "@/shared/utils/seo";
  * knowledge base changes only when it is re-shipped, and a deploy starts a fresh cache. */
 export const revalidate = 86400;
 export const dynamicParams = true;
+/* A render takes 2 to 3 s; the default without Fluid Compute is 10 s, which a
+ * slow knowledge base read could pass. */
+export const maxDuration = 30;
 
 /** Empty on purpose: nothing is built ahead of time, but the route becomes ISR, not
  * render-on-every-request (see the note on generateStaticParams in e/[slug]/page.tsx). */

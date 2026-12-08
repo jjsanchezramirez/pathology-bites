@@ -232,6 +232,32 @@ export interface RunAITaskOptions<T> {
   modelOverride?: string;
   label?: string;
   parse?: (content: string) => T;
+  /**
+   * What is left of the caller's own time limit, in ms, for a route that runs
+   * more than one task inside a single function. Nothing runs past it: the
+   * walk stops starting attempts at this or the task's deadline, whichever is
+   * sooner, and each attempt's timeout is cut to what remains.
+   */
+  budgetMs?: number;
+}
+
+/** A provider cannot answer in less than this, so an attempt is never given less. */
+const MIN_ATTEMPT_MS = 1_000;
+
+/** A task's time limits, tightened to the caller's budget when it gives one. */
+function taskLimits(
+  profile: { timeoutMs: number; deadlineMs: number },
+  budgetMs: number | undefined
+): { deadlineMs: number; attemptTimeoutMs: () => number } {
+  if (budgetMs === undefined) {
+    return { deadlineMs: profile.deadlineMs, attemptTimeoutMs: () => profile.timeoutMs };
+  }
+  const startedAt = Date.now();
+  return {
+    deadlineMs: Math.min(profile.deadlineMs, budgetMs),
+    attemptTimeoutMs: () =>
+      Math.max(MIN_ATTEMPT_MS, Math.min(profile.timeoutMs, budgetMs - (Date.now() - startedAt))),
+  };
 }
 
 export async function runAITask<T = undefined>(
@@ -241,6 +267,7 @@ export async function runAITask<T = undefined>(
 ): Promise<AICallResult & { model: string; parsed: T }> {
   const profile = AI_TASKS[task];
   const label = options.label ?? task;
+  const limits = taskLimits(profile, options.budgetMs);
 
   return callWithFallback(
     profile.chain,
@@ -249,7 +276,7 @@ export async function runAITask<T = undefined>(
         system: options.system,
         maxTokens: profile.maxTokens,
         temperature: profile.temperature,
-        timeoutMs: profile.timeoutMs,
+        timeoutMs: limits.attemptTimeoutMs(),
         jsonMode: profile.jsonMode,
       });
       if (!res.content) throw new Error(`${model} returned empty content`);
@@ -257,7 +284,7 @@ export async function runAITask<T = undefined>(
       return { ...res, model, parsed };
     },
     label,
-    { modelOverride: options.modelOverride, deadlineMs: profile.deadlineMs }
+    { modelOverride: options.modelOverride, deadlineMs: limits.deadlineMs }
   );
 }
 
@@ -276,6 +303,7 @@ export async function runVisionTask<T = undefined>(
 ): Promise<AICallResult & { model: string; parsed: T }> {
   const profile = AI_TASKS[task];
   const label = options.label ?? task;
+  const limits = taskLimits(profile, options.budgetMs);
 
   return callWithFallback(
     profile.chain,
@@ -284,13 +312,13 @@ export async function runVisionTask<T = undefined>(
         system: options.system,
         maxTokens: profile.maxTokens,
         temperature: profile.temperature,
-        timeoutMs: profile.timeoutMs,
+        timeoutMs: limits.attemptTimeoutMs(),
       });
       if (!res.content) throw new Error(`${model} returned empty content`);
       const parsed = (options.parse ? options.parse(res.content) : undefined) as T;
       return { ...res, model, parsed };
     },
     label,
-    { modelOverride: options.modelOverride, deadlineMs: profile.deadlineMs }
+    { modelOverride: options.modelOverride, deadlineMs: limits.deadlineMs }
   );
 }

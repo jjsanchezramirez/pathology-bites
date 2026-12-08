@@ -187,11 +187,14 @@ const TTS_RPM = Math.max(1, Number(process.env.GEMINI_TTS_RPM) || 10);
 const TTS_SPACING_MS = Math.ceil(60_000 / TTS_RPM) + 150;
 
 /**
- * Sentences one narration request may speak inside the route's 300 s budget
- * (280 s of speaking at one request per slot). Longer lessons are narrated in
- * several requests, a few slides at a time (see batchNarration).
+ * Sentences one narration request may speak. The route has 60 s (the most a
+ * function gets with Fluid Compute off) and requests start one slot apart, so
+ * 36 s of slots leaves time for the last sentence to come back, for the part
+ * to be stored, and for one short rate-limit wait. Lessons are narrated in as
+ * many requests as that takes (see batchNarration).
  */
-export const TTS_MAX_LINES_PER_REQUEST = Math.max(1, Math.floor(280_000 / TTS_SPACING_MS));
+const SPEAK_BUDGET_MS = 36_000;
+export const TTS_MAX_LINES_PER_REQUEST = Math.max(1, Math.floor(SPEAK_BUDGET_MS / TTS_SPACING_MS));
 let nextSlotAt = 0;
 
 /** Wait for the next free request slot (per server instance). */

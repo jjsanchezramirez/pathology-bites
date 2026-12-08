@@ -62,6 +62,10 @@ function keepPublic(question: string, outcome: PublicOutcome, result: AskResult 
  * limit; then the durable browser / network / global-budget buckets.
  */
 
+// Same pipeline and time limit as /api/user/ask-albright: 60 s is the most a
+// function gets with Fluid Compute off (vercel.json).
+export const maxDuration = 60;
+
 const bodySchema = z.object({
   question: z.string().trim().min(2, "Ask a question").max(MAX_QUESTION_CHARS),
   /** Honeypot: hidden in the form; people leave it empty, form-filling bots don't. */

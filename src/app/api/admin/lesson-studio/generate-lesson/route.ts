@@ -7,9 +7,16 @@ import { log } from "@/shared/utils/logging";
 import { analyzeImages, type ImageInput } from "./vision";
 import { writeScript } from "./writer";
 
-// Vision (parallel, one deadline) + the writer: see the lesson-vision and
-// lesson-writer budgets in ai-models.ts. Needs Fluid Compute for > 60 s.
-export const maxDuration = 120;
+// 60 s is the most a function gets: Fluid Compute stays off (vercel.json).
+// Vision (every image side by side, so one budget for all of them) and then
+// the writer share it. Each is handed what is left, so the writer gets nearly
+// all of it when vision is quick (the usual case, about 2 s).
+export const maxDuration = 60;
+
+/** Time the AI calls may use; the rest is for the image lookup and the reply. */
+const AI_BUDGET_MS = 54_000;
+/** The most vision may take of it, so the writer always has over half a minute. */
+const VISION_BUDGET_MS = 20_000;
 
 const MAX_IMAGES = 8;
 
@@ -92,10 +99,14 @@ export async function POST(request: NextRequest) {
         height: img.height ?? 0,
       }))
     );
-    const vision = images.length ? await analyzeImages(images, body.modelOverride) : [];
+    const left = () => AI_BUDGET_MS - (Date.now() - started);
+    const vision = images.length
+      ? await analyzeImages(images, body.modelOverride, Math.min(VISION_BUDGET_MS, left()))
+      : [];
     const { script, warnings, model } = await writeScript(
       { topic: body.topic, notes: body.notes, minutes: body.minutes, images, vision },
-      body.modelOverride
+      body.modelOverride,
+      left()
     );
     log.info(
       `[generate-lesson] ${script.scenes.length} scenes from ${images.length} images in ${Date.now() - started}ms (${model})`
