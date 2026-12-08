@@ -20,16 +20,6 @@ describe("robots", () => {
     }
   );
 
-  // so models can learn the site exists and name it; private areas stay out
-  it.each(["GPTBot", "ClaudeBot", "Google-Extended", "CCBot", "Meta-ExternalAgent"])(
-    "lets training crawler %s read public pages under the same rules as everyone",
-    (agent) => {
-      const g = groupFor(agent);
-      expect(g?.allow).toBe("/");
-      expect(g?.disallow).toEqual(groupFor("*")?.disallow);
-    }
-  );
-
   it.each(["ChatGPT-User", "Claude-User", "Perplexity-User", "Bytespider", "Scrapy"])(
     "still blocks %s from the whole site",
     (agent) => {

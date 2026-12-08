@@ -4,6 +4,7 @@ export * from "./conditional-theme-provider";
 export * from "./connection-status";
 export * from "./demo-question-error";
 export * from "./demo-question";
+export * from "./question-card";
 export * from "./dr-albright";
 export * from "./font-size-control";
 export * from "./icons";

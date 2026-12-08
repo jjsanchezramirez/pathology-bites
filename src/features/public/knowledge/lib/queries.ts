@@ -36,6 +36,7 @@ import type {
   KnowledgeSitemapSlugs,
   MarkerPageData,
   RawExcerpt,
+  ReviewData,
 } from "./types";
 
 /**
@@ -76,6 +77,20 @@ export const entityPage = cache(async (slug: string): Promise<EntityPageData | n
       scoped: (f.scoped ?? []).map((s) => ({ ...s, sources: s.sources ?? [] })),
     })),
   };
+});
+
+/**
+ * The hand-written review of a diagnosis page, or null when it has none (most pages). A failed read
+ * also returns null, so the page falls back to the standard layout instead of failing.
+ */
+export const entityReview = cache(async (slug: string): Promise<ReviewData | null> => {
+  try {
+    const raw = await rpcJson<ReviewData>("kb_pages_review", { p_slug: slug });
+    return raw?.blocks?.length ? { ...raw, sources: raw.sources ?? {} } : null;
+  } catch (e) {
+    log.error("entityReview:", e instanceof Error ? e.message : String(e));
+    return null;
+  }
 });
 
 /**

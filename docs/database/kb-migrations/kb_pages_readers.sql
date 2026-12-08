@@ -474,6 +474,46 @@ language sql stable security invoker set search_path = public, pg_temp as $$
   )
 $$;
 
+-- A diagnosis page's hand-written review (dev/resources/kb2/load/l11_reviews.py), or null when it has none.
+-- The review is a `pathology_bites` source whose url is the page's address; its current copy's text, in order,
+-- with each block's citations (character position + marker as printed) and every cited source once.
+create or replace function public.kb_pages_review(p_slug text)
+returns jsonb
+language plpgsql stable security invoker set search_path = public, pg_temp as $$
+declare
+  v_slug text;
+  v_src uuid;
+  v_copy uuid;
+  v_reviewed date;
+begin
+  select c.slug into v_slug
+  from public.kb_pages_resolve(p_slug, array['diagnosis','category','syndrome']) r join concepts c on c.id = r.id;
+  if v_slug is null then return null; end if;
+  select s.id, sc.id, sc.downloaded_at::date into v_src, v_copy, v_reviewed
+  from sources s join source_copies sc on sc.source_id = s.id and sc.is_current
+  where s.kind = 'pathology_bites' and s.url = 'https://pathologybites.com/e/' || v_slug
+  limit 1;
+  if v_copy is null then return null; end if;
+  return jsonb_build_object(
+    'source', (select jsonb_build_object('id', s.id, 'title', s.title, 'authors', s.authors, 'year', s.year)
+               from sources s where s.id = v_src),
+    'reviewed', v_reviewed,
+    'blocks', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'position', t.position, 'kind', t.kind, 'topic', t.topic, 'heading', t.heading, 'body', t.body,
+               'refs', coalesce((select jsonb_agg(jsonb_build_object('at', r.char_position, 'text', r.reference_text,
+                                                                     'source_id', r.cited_source_id)
+                                                  order by r.char_position)
+                                 from text_references r where r.text_id = t.id), '[]'::jsonb))
+             order by t.position)
+      from source_text t where t.copy_id = v_copy), '[]'::jsonb),
+    'sources', coalesce((
+      select jsonb_object_agg(x.id, public.kb_pages_source(x.id))
+      from (select distinct r.cited_source_id id from text_references r join source_text t on t.id = r.text_id
+            where t.copy_id = v_copy) x), '{}'::jsonb)
+  );
+end $$;
+
 -- ───────────────────────────── grants ─────────────────────────────
 revoke all on function public.kb_pages_resolve(text, text[]) from public, anon, authenticated;
 revoke all on function public.kb_pages_source(uuid) from public, anon, authenticated;
@@ -484,6 +524,7 @@ revoke all on function public.kb_pages_entity(text) from public, anon, authentic
 revoke all on function public.kb_pages_marker(text) from public, anon, authenticated;
 revoke all on function public.kb_pages_gene(text) from public, anon, authenticated;
 revoke all on function public.kb_pages_sitemap() from public, anon, authenticated;
+revoke all on function public.kb_pages_review(text) from public, anon, authenticated;
 grant execute on function public.kb_pages_resolve(text, text[]) to service_role;
 grant execute on function public.kb_pages_source(uuid) to service_role;
 grant execute on function public.kb_pages_concept(uuid) to service_role;
@@ -493,3 +534,4 @@ grant execute on function public.kb_pages_entity(text) to service_role;
 grant execute on function public.kb_pages_marker(text) to service_role;
 grant execute on function public.kb_pages_gene(text) to service_role;
 grant execute on function public.kb_pages_sitemap() to service_role;
+grant execute on function public.kb_pages_review(text) to service_role;
