@@ -14,8 +14,7 @@ import { MetadataRoute } from "next";
  * Sorted alphabetically. Add new bots here rather than inline.
  */
 const AI_AND_SCRAPER_BOTS: readonly string[] = [
-  // User-initiated AI fetchers: a person asked an assistant to read a page. Kept blocked by
-  // the owner's choice (Dec 2026); the search indexers below the list are what get us cited.
+  // User-initiated AI fetchers: a person asked an assistant to read a page.
   "ChatGPT-User",
   "Claude-User",
   "Perplexity-User",
@@ -110,22 +109,24 @@ const AI_AND_SCRAPER_BOTS: readonly string[] = [
 ];
 
 /*
- * Training crawlers of the major model makers, allowed onto public pages under the same rules as
- * Googlebot (owner's decision, Dec 2026). A model only names a site from memory if the site was
- * in its training data, so blocking these kept Pathology Bites out of answers to "free pathology
- * education websites". The question bank sits behind login and /api/ stays disallowed, so this
- * opens the public pages only. Each is named, not left to "*", so the policy is explicit and a
- * reviewer can see it. Cloudflare's AI Crawl Control blocks these at the edge independently.
+ * Every AI crawler of the major model makers — training, AI search and assistant fetchers —
+ * blocked from the whole site (owner's decision, 2026-12-08: a PerplexityBot crawl of the
+ * knowledge base pages overloaded the KB database the day after these were let in). The
+ * Cloudflare custom rule "Block all AI crawlers…" enforces the same at the edge with a 403.
  */
-const AI_TRAINING_BOTS: readonly string[] = [
-  "GPTBot", // OpenAI
-  "ClaudeBot", // Anthropic
+const AI_BOTS: readonly string[] = [
+  "GPTBot", // OpenAI training
+  "OAI-SearchBot", // ChatGPT search
+  "ClaudeBot", // Anthropic training
+  "Claude-SearchBot", // Claude search
   "Claude-Web", // Anthropic, legacy
   "anthropic-ai", // Anthropic, legacy
+  "PerplexityBot", // Perplexity search index
   "Google-Extended", // Gemini training and grounding (not Google Search)
   "Applebot-Extended", // Apple Intelligence
   "Meta-ExternalAgent", // Meta Llama
   "meta-externalagent",
+  "meta-webindexer", // Meta AI search
   "Amazonbot", // Amazon Nova / Alexa
   "CCBot", // Common Crawl, the seed of most open model training sets
 ];
@@ -140,13 +141,6 @@ const AI_TRAINING_BOTS: readonly string[] = [
  */
 const PREVIEW_AND_ADS_BOTS: readonly string[] = ["AdsBot-Google", "facebookexternalhit"];
 
-/*
- * AI search crawlers are deliberately NOT in the list above, so the site can
- * appear and be cited in AI search results: OAI-SearchBot (ChatGPT search),
- * PerplexityBot and Claude-SearchBot. They index for search, not training,
- * and follow the same "*" rules as Googlebot (auth, admin and API blocked).
- */
-
 export default function robots(): MetadataRoute.Robots {
   const rawBaseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://pathologybites.com";
   // Trim whitespace + trailing slash so `${baseUrl}/sitemap.xml` cannot produce
@@ -154,7 +148,7 @@ export default function robots(): MetadataRoute.Robots {
   const baseUrl = rawBaseUrl.trim().replace(/\/+$/, "");
 
   // De-dupe in case an entry is listed twice across categories.
-  const uniqueBots = Array.from(new Set(AI_AND_SCRAPER_BOTS));
+  const uniqueBots = Array.from(new Set([...AI_BOTS, ...AI_AND_SCRAPER_BOTS]));
 
   const disallow = [
     // Protected areas (require auth)
@@ -188,10 +182,7 @@ export default function robots(): MetadataRoute.Robots {
       // Same rules, named, for crawlers that ignore "*" (see PREVIEW_AND_ADS_BOTS).
       ...PREVIEW_AND_ADS_BOTS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
 
-      // Training crawlers get the public pages (see AI_TRAINING_BOTS).
-      ...AI_TRAINING_BOTS.map((userAgent) => ({ userAgent, allow: "/", disallow })),
-
-      // Block AI fetchers, scrapers and data resellers from the entire site.
+      // Block AI crawlers, AI fetchers, scrapers and data resellers from the entire site.
       ...uniqueBots.map((userAgent) => ({ userAgent, disallow: "/" })),
     ],
     sitemap: `${baseUrl}/sitemap.xml`,

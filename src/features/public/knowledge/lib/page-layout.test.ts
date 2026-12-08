@@ -28,8 +28,6 @@ function ex(over: Partial<Excerpt>): Excerpt {
     url: null,
     heading: null,
     excerpt: "",
-    n_passages: 1,
-    n_citations: 0,
     ...over,
   };
 }

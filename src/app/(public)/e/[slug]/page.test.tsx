@@ -4,7 +4,10 @@ const { entityPage } = vi.hoisted(() => ({ entityPage: vi.fn() }));
 vi.mock("@/features/public/knowledge/lib/queries", () => ({ entityPage }));
 vi.mock("@/features/public/knowledge/lib/enabled", () => ({ KNOWLEDGE_PAGES_ENABLED: true }));
 // next/font is a build-time transform that Vitest does not run
-vi.mock("next/font/google", () => ({ Source_Serif_4: () => ({ className: "", variable: "" }) }));
+vi.mock("next/font/google", () => {
+  const font = () => ({ className: "", variable: "" });
+  return { Source_Serif_4: font, Inter: font };
+});
 
 import { generateMetadata } from "./page";
 
@@ -36,8 +39,6 @@ const excerpt = {
   url: null,
   heading: null,
   excerpt: "Example tumours arise in the example organ of adults.",
-  n_passages: 1,
-  n_citations: 0,
 };
 
 // the same test kb_pages_sitemap() applies: a diagnosis is listed with a shown fact or WHO text

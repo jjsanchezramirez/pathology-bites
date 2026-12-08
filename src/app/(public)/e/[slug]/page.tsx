@@ -4,7 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
-import { entityCriteria, entityImages, entityPage } from "@/features/public/knowledge/lib/queries";
+import {
+  entityCriteria,
+  entityImages,
+  entityPage,
+  entityReview,
+} from "@/features/public/knowledge/lib/queries";
+import { ReviewEntity } from "@/features/public/knowledge/review/review-entity";
 import { bookTitle, clampText, plainText } from "@/features/public/knowledge/lib/format";
 import {
   SECTION_ORDER,
@@ -147,6 +153,10 @@ export default async function EntityPage({ params }: Params) {
   const { slug } = await params;
   const d = await entityPage(slug);
   if (!d) notFound();
+
+  // A diagnosis with a hand-written review gets the review layout; every other page this one.
+  const review = await entityReview(slug);
+  if (review) return <ReviewEntity d={d} review={review} />;
 
   const { concept, names, parents, children, facts } = d;
   const criteriaChapters = [

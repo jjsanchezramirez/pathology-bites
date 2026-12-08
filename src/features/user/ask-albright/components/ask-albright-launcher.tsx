@@ -19,6 +19,7 @@ import { cn } from "@/shared/utils";
 import { hasLongLines, inlineLinks, parseAnswerBlocks, streamingText } from "../lib/answer-blocks";
 import type { AskVisual } from "../lib/visuals";
 import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
+import { getAskAlbrightTopic } from "../lib/page-topic";
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
@@ -942,7 +943,9 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
     setOpen(true);
     setJustAnswered(false);
     setAnsweredQuestion(null);
-    setQuestion("");
+    // On a page about one topic (a diagnosis), start the question with it.
+    const topic = getAskAlbrightTopic();
+    setQuestion(topic ? `${topic}: `.slice(0, MAX_QUESTION_CHARS) : "");
     setResult(null);
     setError(null);
     if (!isCoarsePointer()) inputRef.current?.focus();

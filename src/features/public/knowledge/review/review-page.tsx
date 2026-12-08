@@ -1,0 +1,357 @@
+"use client";
+// A diagnosis page written by hand (/e/<slug> when the diagnosis has a review in the knowledge base).
+// The text, tables and diagrams are the review's own blocks (kb_pages_review); the counted tables,
+// slides, images, WHO volume links and practice questions are filled from the data at render time,
+// so the numbers follow the knowledge base. One reading column, contents on the left.
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { Fragment, useState } from "react";
+
+import { useAskAlbrightTopic } from "@/features/user/ask-albright/lib/page-topic";
+import type { Question } from "@/shared/hooks/use-demo-questions";
+import type { VirtualSlide } from "@/shared/types/virtual-slides";
+
+import type { EntityFact, EntityImage, ReviewBlock, ReviewData, SourceRef } from "../lib/types";
+import { FactsTable } from "./facts-table";
+import { Images } from "./images";
+import { InlineNodes, InlineText } from "./inline";
+import { anchor, headingParts, numberRefs, parseBody, parseFactsSpec, parseTable, reviewedLine } from "./markdown";
+import { Mermaid } from "./mermaid";
+import { SlideDialog, SlidesSection, slidesFor, useDxSlides } from "./slides";
+import { Toc, type TocItem } from "./toc";
+import "./review.css";
+
+// The front page's question card, client-only as it is there (its images render differently on the server).
+const QuestionCard = dynamic(() => import("@/shared/components/common/question-card").then((m) => m.QuestionCard), {
+  ssr: false,
+  loading: () => <div className="min-h-[400px]" aria-hidden />,
+});
+
+export interface ReviewPageProps {
+  name: string;
+  /** The WHO groups the diagnosis sits in, e.g. Large B-cell lymphomas. */
+  crumbs: { name: string; slug: string }[];
+  /** "DLBCL · ICD-O 9680/3". */
+  meta: string | null;
+  review: ReviewData;
+  facts: EntityFact[];
+  images: EntityImage[];
+  /** Other WHO volumes with a chapter on this diagnosis. */
+  volumes: { book: string; url: string | null }[];
+  questions: Question[];
+  /** What to search the slide index for. */
+  slideQueries: string[];
+}
+
+interface Section {
+  h2: string;
+  id: string;
+  blocks: ReviewBlock[];
+}
+
+function sectionsOf(blocks: ReviewBlock[]): Section[] {
+  const out: Section[] = [];
+  for (const b of blocks) {
+    const { h2 } = headingParts(b.heading);
+    if (out.at(-1)?.h2 !== h2) out.push({ h2, id: anchor(h2), blocks: [] });
+    out.at(-1)!.blocks.push(b);
+  }
+  return out;
+}
+
+function refLabel(s: SourceRef) {
+  if (s.kind === "classification_chapter")
+    return (
+      <>
+        WHO Classification of Tumours Editorial Board. <i>{s.book}</i>. Chapter: {s.title}.
+      </>
+    );
+  if (s.kind === "web_page") return <>{[s.publisher, s.title].filter(Boolean).join(": ")}.</>;
+  return (
+    <>
+      {s.title.replace(/\.$/, "")}. {s.journal && <i>{s.journal}</i>}
+      {s.journal && s.year ? " " : ""}
+      {s.year}
+      {s.journal || s.year ? "." : ""}
+    </>
+  );
+}
+
+function TestYourself({ questions }: { questions: Question[] }) {
+  const [n, setN] = useState(0);
+  const q = questions[n];
+  if (!q) return null;
+  return (
+    <>
+      <h2 id="test-yourself">Test yourself</h2>
+      <div className="ck-small not-prose">
+        <QuestionCard
+          question={q}
+          onNext={questions.length > 1 ? () => setN((n + 1) % questions.length) : undefined}
+          nextLabel="Next question"
+        />
+      </div>
+    </>
+  );
+}
+
+const COMPUTED = /^\[\[([a-z-]+)/;
+
+export function ReviewPage(p: ReviewPageProps) {
+  useAskAlbrightTopic(p.name);
+  const { review } = p;
+  const { num, order } = numberRefs(review.blocks);
+  const dx = useDxSlides(p.slideQueries);
+  const [dialog, setDialog] = useState<VirtualSlide[] | null>(null);
+  const sections = sectionsOf(review.blocks);
+  const [overview, ...rest] = sections;
+
+  // Computed blocks that have nothing to show drop out, with their subsection heading.
+  const empty = (b: ReviewBlock) => {
+    const c = COMPUTED.exec(b.body)?.[1];
+    if (c === "slides") return dx !== null && dx.cases.length === 0;
+    if (c === "images") return p.images.length === 0;
+    if (c === "who-volumes") return p.volumes.length === 0;
+    if (c === "facts") {
+      const spec = parseFactsSpec(b.body);
+      return !spec || !p.facts.some((f) => f.kind === spec.kind);
+    }
+    return false;
+  };
+
+  // Contents: each section, its subsections, the questions and the references.
+  const toc: TocItem[] = [{ id: overview.id, label: overview.h2 }];
+  for (const s of rest) {
+    if (s.h2 === "Related pages" && p.questions.length) toc.push({ id: "test-yourself", label: "Test yourself" });
+    toc.push({ id: s.id, label: s.h2 });
+    const subs = [...new Set(s.blocks.map((b) => headingParts(b.heading).h3).filter(Boolean))] as string[];
+    for (const h3 of subs) {
+      const own = s.blocks.filter((b) => headingParts(b.heading).h3 === h3);
+      if (own.every(empty)) continue;
+      toc.push({ id: anchor(h3), label: h3, sub: true });
+    }
+  }
+  if (!rest.some((s) => s.h2 === "Related pages") && p.questions.length)
+    toc.push({ id: "test-yourself", label: "Test yourself" });
+  toc.push({ id: "references", label: "References" });
+
+  let tableN = 0;
+  let figureN = 0;
+  const renderBlocks = (blocks: ReviewBlock[], lede: boolean) => {
+    const out: React.ReactNode[] = [];
+    let h3: string | null = null;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      const sub = headingParts(b.heading).h3;
+      if (sub !== h3) {
+        h3 = sub;
+        const own = blocks.filter((x) => headingParts(x.heading).h3 === sub);
+        if (sub && !own.every(empty))
+          out.push(
+            <h3 key={`h3-${b.position}`} id={anchor(sub)} className="ck-h3">
+              {sub}
+            </h3>
+          );
+      }
+      if (b.kind === "list_item") {
+        const items = [b];
+        while (blocks[i + 1]?.kind === "list_item" && blocks[i + 1].heading === b.heading) items.push(blocks[++i]);
+        out.push(
+          <ul key={b.position} className="ck-list">
+            {items.map((x) => (
+              <li key={x.position}>
+                <InlineNodes nodes={parseBody(x, num)} />
+              </li>
+            ))}
+          </ul>
+        );
+        continue;
+      }
+      if (b.kind === "figure_caption") {
+        out.push(
+          <p key={b.position} className="ck-small ck-grey ck-cap">
+            <InlineNodes nodes={parseBody(b, num)} />
+          </p>
+        );
+        continue;
+      }
+      if (b.kind === "table") {
+        const computed = COMPUTED.exec(b.body)?.[1];
+        if (b.body.startsWith("```mermaid")) {
+          figureN++;
+          const code = b.body.replace(/^```mermaid\n/, "").replace(/\n```$/, "");
+          out.push(
+            <figure key={b.position} id={`figure-${figureN}`} className="ck-fig">
+              <Mermaid code={code} />
+            </figure>
+          );
+        } else if (computed === "slides") {
+          out.push(
+            dx ? (
+              dx.cases.length > 0 && <SlidesSection key={b.position} cases={dx.cases} />
+            ) : (
+              <div key={b.position} className="mk-stage animate-pulse" />
+            )
+          );
+        } else if (computed === "images") {
+          out.push(<Images key={b.position} images={p.images} diagnosis={p.name} />);
+        } else if (computed === "who-volumes") {
+          if (p.volumes.length)
+            out.push(
+              <p key={b.position} className="ck-aside">
+                WHO also covers it in {p.volumes.length === 1 ? "one other volume" : `${p.volumes.length} other volumes`}, each with site-specific features and shorter criteria:{" "}
+                {p.volumes.map((v, k) => (
+                  <Fragment key={v.book}>
+                    {v.url ? (
+                      <a className="ck-link" href={v.url} target="_blank" rel="noopener noreferrer">
+                        {v.book}
+                      </a>
+                    ) : (
+                      v.book
+                    )}
+                    {k < p.volumes.length - 1 ? ", " : "."}
+                  </Fragment>
+                ))}
+              </p>
+            );
+        } else if (computed === "facts") {
+          const spec = parseFactsSpec(b.body);
+          if (spec) {
+            tableN++;
+            out.push(
+              <FactsTable
+                key={b.position}
+                id={`table-${tableN}`}
+                spec={spec}
+                facts={p.facts}
+                hasSlides={spec.kind === "test_result" ? (l) => slidesFor(dx?.stains, l).length > 0 : undefined}
+                onSlides={(l) => setDialog(slidesFor(dx?.stains, l))}
+              />
+            );
+          }
+        } else if (b.body.trim().startsWith("|")) {
+          tableN++;
+          const t = parseTable(b.body);
+          out.push(
+            <div key={b.position} className="ck-table-wrap">
+              <table id={`table-${tableN}`} className="ck-small">
+                {t.head.some(Boolean) && (
+                  <thead>
+                    <tr>
+                      {t.head.map((h, k) => (
+                        <th key={k}>
+                          <InlineText text={h} />
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                )}
+                {splitGroups(t.rows).map((g, k) => (
+                  <tbody key={k}>
+                    {g.group && (
+                      <tr className="ck-grp">
+                        <td colSpan={t.head.length}>
+                          <InlineText text={g.group} />
+                        </td>
+                      </tr>
+                    )}
+                    {g.rows.map((r, j) => (
+                      <tr key={j}>
+                        {r.map((c, m) => (
+                          <td key={m}>
+                            <InlineText text={c} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
+            </div>
+          );
+        }
+        continue;
+      }
+      // paragraphs
+      const aside = b.body.startsWith("> ");
+      const nodes = parseBody(aside ? { ...b, body: b.body.slice(2), refs: b.refs.map((r) => ({ ...r, at: r.at - 2 })) } : b, num);
+      if (lede && i === 0) {
+        out.push(
+          <p key={b.position} className="ck-lede mt-5">
+            <InlineNodes nodes={nodes} />
+          </p>
+        );
+      } else {
+        out.push(
+          <p key={b.position} className={aside ? "ck-aside" : undefined}>
+            <InlineNodes nodes={nodes} />
+          </p>
+        );
+      }
+    }
+    return out;
+  };
+
+  return (
+    <div className="ck ck-wrap">
+      <Toc items={toc} />
+      <article className="min-w-0">
+        <div id={overview.id} style={{ scrollMarginTop: "5rem" }} className="ck-small ck-grey">
+          {p.crumbs.map((c, k) => (
+            <Fragment key={c.slug}>
+              {k > 0 && " · "}
+              <Link className="ck-quiet" href={`/e/${c.slug}`}>
+                {c.name}
+              </Link>
+            </Fragment>
+          ))}
+        </div>
+        <h1 className="mt-1">{p.name}</h1>
+        <div className="ck-small ck-grey ck-meta">
+          {[p.meta, `Reviewed by ${reviewedLine(review)}`].filter(Boolean).join(" · ")}
+        </div>
+        {renderBlocks(overview.blocks, true)}
+
+        {rest.map((s) => (
+          <Fragment key={s.id}>
+            {s.h2 === "Related pages" && <TestYourself questions={p.questions} />}
+            <h2 id={s.id}>{s.h2}</h2>
+            {renderBlocks(s.blocks, false)}
+          </Fragment>
+        ))}
+        {!rest.some((s) => s.h2 === "Related pages") && <TestYourself questions={p.questions} />}
+
+        <h2 id="references">References</h2>
+        <ol className="ck-refs ck-small">
+          {order.map((id, i) => {
+            const s = review.sources[id];
+            if (!s) return <li key={id} id={`ref-${i + 1}`} />;
+            const url = s.url ?? (s.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/` : null);
+            return (
+              <li key={id} id={`ref-${i + 1}`}>
+                {refLabel(s)}{" "}
+                {url && (
+                  <a className="ck-quiet whitespace-nowrap" href={url} target="_blank" rel="noopener noreferrer">
+                    {s.pmid ? `PMID ${s.pmid}` : new URL(url).hostname.replace(/^www\./, "")}
+                  </a>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        {dialog && dialog.length > 0 && <SlideDialog slides={dialog} onClose={() => setDialog(null)} />}
+      </article>
+    </div>
+  );
+}
+
+/** Table rows split at group rows, so each group is its own tbody. */
+function splitGroups(rows: { group: string | null; cells: string[] }[]) {
+  const out: { group: string | null; rows: string[][] }[] = [];
+  for (const r of rows) {
+    if (r.group !== null || out.length === 0) out.push({ group: r.group, rows: [] });
+    if (r.group === null) out.at(-1)!.rows.push(r.cells);
+  }
+  return out;
+}
+

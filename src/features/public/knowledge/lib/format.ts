@@ -97,8 +97,6 @@ export function selectExcerpts(raw: RawExcerpt[], perTopic = 3): Excerpt[] {
       url: r.url,
       heading: r.heading,
       excerpt,
-      n_passages: r.n_passages,
-      n_citations: r.n_citations,
     });
   }
   return out;
