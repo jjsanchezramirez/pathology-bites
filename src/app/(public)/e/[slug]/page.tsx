@@ -36,7 +36,9 @@ const serif = Source_Serif_4({
 
 /* Rendered on the first request and then served from Vercel's cache for a day
  * (ISR), like /m and /g. The knowledge base changes only when it is re-shipped, and a
- * deploy starts a fresh cache. */
+ * deploy starts a fresh cache. Cloudflare also holds the HTML of /e, /m and /g for a day
+ * (zone cache rule), so a re-shipped KB shows after a Cloudflare purge of those prefixes;
+ * .github/workflows/purge-kb-cache.yml does that after every production deploy. */
 export const revalidate = 86400;
 export const dynamicParams = true;
 

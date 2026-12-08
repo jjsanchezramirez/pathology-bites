@@ -1,0 +1,45 @@
+# Clear the knowledge base pages from Cloudflare's cache after every production deploy.
+#
+# Cloudflare holds /e/*, /m/* and /g/* as full HTML for a day (zone cache rule "Knowledge base
+# pages (/e /m /g)…", added 2026-12-08) so crawlers re-walking thousands of pages, and every deploy
+# wiping Vercel's ISR cache, stop costing Vercel Active CPU. Each deploy deletes the previous build's
+# /_next/static chunks, so HTML cached before a deploy would point at scripts that now 404. Purging
+# those three prefixes right after the deploy goes live prevents that.
+#
+# Not covered: an instant rollback or promote in the Vercel dashboard creates no GitHub deployment.
+# After one, purge by hand (Cloudflare dashboard → Caching → Custom purge → Prefix), or re-run this
+# workflow from the Actions tab.
+#
+# Needs the repo secret CLOUDFLARE_PURGE_TOKEN: a Cloudflare API token scoped to
+# Zone → Cache Purge → Purge, for pathologybites.com only.
+
+name: Purge KB pages from Cloudflare
+
+on:
+  deployment_status:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  purge:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Purge /e, /m and /g
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_PURGE_TOKEN }}
+          ZONE_ID: 53c7bb8448b9689c52aba59a9b7264ea
+        run: |
+          # Give the production alias a moment to point at the new build, so a request landing
+          # between the purge and the switch can't re-cache the old HTML.
+          sleep 30
+          body='{"prefixes":["www.pathologybites.com/e/","www.pathologybites.com/m/","www.pathologybites.com/g/"]}'
+          resp=$(curl -sS -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \
+            -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data "$body")
+          echo "$resp"
+          echo "$resp" | grep -q '"success":true'
