@@ -20,6 +20,12 @@ export const TOP_MATCH_MIN_SCORE_OTHER = 90;
 export const PATHPRESENTER_TIE_DELTA = 5;
 export const PATHPRESENTER_REPOSITORY = "PathPresenter";
 
+// Slide auto-marks: after an answer is revealed, answer options that have an in-house
+// viewable slide get a dotted underline and a hover card that opens the slide viewer
+// (the `autoTerms` prop). Switched OFF 2026-12-08 because the slide links were broken.
+// Set to true to bring them back; nothing else needs to change.
+export const SLIDE_AUTO_MARKS_ENABLED = false;
+
 export type TopMatch = { slide: VirtualSlide; score: number; isWho: boolean };
 
 /**
