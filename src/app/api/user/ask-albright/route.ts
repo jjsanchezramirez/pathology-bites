@@ -19,6 +19,11 @@ import { APIRateLimiter } from "@/shared/utils/api/api-rate-limiter";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
 import { log } from "@/shared/utils/logging";
 
+// An answer is planned, searched and streamed inside one request: up to 10 s
+// before the first word, then the stream (lib/ask.ts ANSWER_BY_MS). 60 s is
+// the most a function gets: Fluid Compute stays off (vercel.json).
+export const maxDuration = 60;
+
 const bodySchema = z.object({
   question: z.string().trim().min(2, "Ask a question").max(MAX_QUESTION_CHARS),
 });

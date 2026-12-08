@@ -9,6 +9,9 @@ const fetchReferencesSchema = z.object({
   searchTerms: z.string().min(1),
 });
 
+/** Semantic Scholar gets 15 s to answer, past the 10 s a function has by default. */
+export const maxDuration = 30;
+
 /**
  * Semantic Scholar API route for fetching academic references
  * Optimized for pathology research with advanced filtering options

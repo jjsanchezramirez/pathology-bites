@@ -247,7 +247,8 @@ export const DEFAULT_AI_MODEL = TEXT_FALLBACK_CHAIN[0];
  * sized to real output plus headroom, not to a round number.
  *
  * On `deadlineMs`: the whole fallback walk happens inside one serverless
- * invocation, so this must stay comfortably under the route's `maxDuration`.
+ * invocation, so this must stay comfortably under the route's `maxDuration`,
+ * and no route has more than 60 s (Fluid Compute stays off, see vercel.json).
  */
 export interface AITaskProfile {
   chain: string[];
@@ -326,23 +327,24 @@ export const AI_TASKS = {
   },
   /**
    * Lesson-studio generator: writes a whole lesson script (scenes of the five
-   * templates) as JSON. Runs after per-image vision in a 120s route.
+   * templates) as JSON. Runs after per-image vision in a 60 s route, which
+   * hands it the time vision left (budgetMs), so these are upper limits.
    */
   "lesson-writer": {
     chain: TEXT_FALLBACK_CHAIN,
     maxTokens: 6000,
     temperature: 0.4,
     timeoutMs: 45_000,
-    deadlineMs: 75_000,
+    deadlineMs: 50_000,
     jsonMode: true, // the prompt demands a JSON object
   },
-  /** Per-image vision analysis for the lesson generator. */
+  /** Per-image vision analysis for the lesson generator (20 s of its route's 60). */
   "lesson-vision": {
     chain: VISION_FALLBACK_CHAIN,
     maxTokens: 800,
     temperature: 0.1,
     timeoutMs: 15_000,
-    deadlineMs: 25_000,
+    deadlineMs: 20_000,
     jsonMode: false,
   },
 } satisfies Record<string, AITaskProfile>;

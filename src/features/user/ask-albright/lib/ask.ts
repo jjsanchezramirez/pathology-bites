@@ -223,6 +223,13 @@ const HEDGE_AFTER_MS = 1_500;
  * so the switch needs no reset.
  */
 const ANSWER_STALL_MS = 4_000;
+/**
+ * No answer stream runs past this point of the request (ms from its start).
+ * Both routes have 60 s (their maxDuration; Fluid Compute stays off). An answer
+ * that fails here ends with an error the reader sees and the routes account
+ * for; one cut off by the platform at 60 s does neither.
+ */
+const ANSWER_BY_MS = 50_000;
 /** Knowledge-base profiles are short by design; cap each so one can't crowd out the passages. */
 const PROFILE_CHARS = 900;
 /** Passages are trimmed to this before one is dropped to fit the budget… */
@@ -240,7 +247,7 @@ export function isAskAlbrightAvailable(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Answer cache. In-memory, per instance — Fluid Compute keeps instances warm,
+// Answer cache. In-memory, per instance: a warm instance serves many requests,
 // so repeat questions (the same quiz item, the same classic differential) hit.
 // Map insertion order doubles as LRU order.
 // ---------------------------------------------------------------------------
@@ -1219,9 +1226,10 @@ export async function* askAlbrightStream(
     if (!budget.hold(held)) throw new BudgetError("answer does not fit the cost budget");
     let text = "";
     let usage: { prompt_tokens?: number; completion_tokens?: number; neurons?: number } | undefined;
-    // The whole stream: a long table on a slow minute ran past 20 s. (A
-    // caller's signal replaces the stream's own timeout, so both are joined.)
-    const timeout = AbortSignal.timeout(40_000);
+    // The whole stream: a long table on a slow minute ran past 20 s, so 40 s,
+    // less when the request is already late (ANSWER_BY_MS). (A caller's signal
+    // replaces the stream's own timeout, so both are joined.)
+    const timeout = AbortSignal.timeout(Math.max(5_000, Math.min(40_000, ANSWER_BY_MS - since())));
     try {
       for await (const chunk of streamOpenAICompatText(
         route.provider,

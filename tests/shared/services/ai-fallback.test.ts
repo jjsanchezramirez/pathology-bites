@@ -331,6 +331,25 @@ describe("runAITask", () => {
     });
   });
 
+  it("cuts an attempt's timeout to what is left of the caller's budget", async () => {
+    callModel.mockResolvedValue({ content: "hello" });
+    await runAITask("wsi-question", "p", { budgetMs: 5_000 });
+    const timeoutMs = callModel.mock.calls[0][4].timeoutMs;
+    expect(timeoutMs).toBeLessThanOrEqual(5_000);
+    expect(timeoutMs).toBeGreaterThan(4_000);
+  });
+
+  it("keeps the task's own timeout when the caller's budget is larger", async () => {
+    callModel.mockResolvedValue({ content: "hello" });
+    await runAITask("wsi-question", "p", { budgetMs: 50_000 });
+    expect(callModel.mock.calls[0][4].timeoutMs).toBe(12_000);
+  });
+
+  it("starts no attempt once the caller's budget is spent", async () => {
+    await expect(runAITask("wsi-question", "p", { budgetMs: 0 })).rejects.toThrow(/deadline/);
+    expect(callModel).not.toHaveBeenCalled();
+  });
+
   it("advances to the next model when parsing fails, not just when the call fails", async () => {
     // The reason parse runs inside the attempt: a model that answers 200 with
     // unusable content is as useless as one that errors, and should fail over.

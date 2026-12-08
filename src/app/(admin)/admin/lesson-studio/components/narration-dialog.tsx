@@ -19,7 +19,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Loader2, Mic, Sparkles, Trash2 } from "lucide-react";
 import { useEditorStore } from "../model/store";
-import { batchNarration, type SlideCue } from "@/shared/lesson/narration";
+import { batchNarration, mergeSlideCues, type SlideCue } from "@/shared/lesson/narration";
 import type { LessonAudio } from "../model/types";
 
 interface VoiceOption {
@@ -42,6 +42,23 @@ interface VoicesResponse {
 interface NarrationPartResponse {
   part: { key: string; duration: number; transcript: string; wordTimings: unknown[] };
   slides: SlideCue[];
+}
+
+/**
+ * A part that ran out of its 60 s (Gemini slow, or holding it to its rate
+ * limit) is asked for again after a pause; a part can be repeated safely.
+ */
+const PART_RETRIES = 2;
+const PART_RETRY_WAIT_S = 20;
+
+/** A failed narration request; `retryable` when asking again may work. */
+class NarrationRequestError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean
+  ) {
+    super(message);
+  }
 }
 
 /** Gemini's own one-word descriptions of the prebuilt voices that suit teaching. */
@@ -222,14 +239,40 @@ function NarrationDialogBase({
   }
 
   async function post<T>(path: string, body: unknown): Promise<T> {
-    const r = await fetch(`/api/admin/lesson-studio/narration/${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let r: Response;
+    try {
+      r = await fetch(`/api/admin/lesson-studio/narration/${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      // The request never got an answer (connection dropped).
+      throw new NarrationRequestError(e instanceof Error ? e.message : String(e), true);
+    }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error ?? `Narration failed (HTTP ${r.status})`);
+    if (!r.ok) {
+      throw new NarrationRequestError(
+        j.error ?? `Narration failed (HTTP ${r.status})`,
+        r.status >= 500 && j.retryable !== false
+      );
+    }
     return j as T;
+  }
+
+  /** Speak one part, asking again after a pause when the failure may pass. */
+  async function speakPart(body: unknown, label: string): Promise<NarrationPartResponse> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await post<NarrationPartResponse>("generate", body);
+      } catch (e) {
+        const retry = e instanceof NarrationRequestError && e.retryable;
+        if (!retry || attempt >= PART_RETRIES) throw e;
+        setProgress(`${label} Trying again in ${PART_RETRY_WAIT_S} s.`);
+        await new Promise((resolve) => setTimeout(resolve, PART_RETRY_WAIT_S * 1000));
+        setProgress(label);
+      }
+    }
   }
 
   async function generate() {
@@ -237,22 +280,18 @@ function NarrationDialogBase({
     setError(null);
     setResult(null);
     try {
-      const batches = batchNarration(slides, meta?.maxLinesPerRequest ?? 40);
+      const batches = batchNarration(slides, meta?.maxLinesPerRequest ?? 5);
       const session = crypto.randomUUID();
       const parts: NarrationPartResponse["part"][] = [];
       const cues: SlideCue[] = [];
       for (let i = 0; i < batches.length; i++) {
-        setProgress(
-          batches.length > 1 ? `Speaking part ${i + 1} of ${batches.length}…` : "Speaking…"
+        const label =
+          batches.length > 1 ? `Speaking part ${i + 1} of ${batches.length}…` : "Speaking…";
+        setProgress(label);
+        const j = await speakPart(
+          { voice, style, model, session, part: i, slides: batches[i] },
+          label
         );
-        const j = await post<NarrationPartResponse>("generate", {
-          voice,
-          style,
-          model,
-          session,
-          part: i,
-          slides: batches[i],
-        });
         parts.push(j.part);
         cues.push(...j.slides);
       }
@@ -273,7 +312,8 @@ function NarrationDialogBase({
           })),
         }
       );
-      onNarrated(audio, cues);
+      // A slide spoken across parts comes back as one cue per piece.
+      onNarrated(audio, mergeSlideCues(cues));
       const total = audio.duration ?? 0;
       setResult(
         `Narration ready: ${Math.floor(total / 60)}:${String(Math.round(total % 60)).padStart(2, "0")}, ` +

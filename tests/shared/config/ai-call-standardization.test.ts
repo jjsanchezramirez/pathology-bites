@@ -161,15 +161,15 @@ describe("AI call standardization", () => {
     }
   });
 
-  it("keeps the lesson-studio critical path inside the 120s generate-lesson budget", () => {
-    // generate-lesson (maxDuration 120) runs vision on every image in parallel,
-    // so vision contributes one deadline rather than one per image, then the
-    // writer. The critical path is vision + writer.
-    const criticalPath =
-      AI_TASKS["lesson-vision"].deadlineMs + AI_TASKS["lesson-writer"].deadlineMs;
-
-    // Headroom for DB reads and validation, which are not AI time.
-    expect(criticalPath).toBeLessThanOrEqual(110_000);
+  it("keeps the lesson-studio tasks inside the 60s generate-lesson limit", () => {
+    // generate-lesson has 60 s, the most a function gets with Fluid Compute off.
+    // It runs vision on every image in parallel (one budget for all of them),
+    // then the writer, and hands each what is left of its 54 s for AI
+    // (RunAITaskOptions.budgetMs), so neither can run the route past its limit
+    // whatever these say. They still have to make sense on their own: vision
+    // within its 20 s share, the writer within the 54 s.
+    expect(AI_TASKS["lesson-vision"].deadlineMs).toBeLessThanOrEqual(20_000);
+    expect(AI_TASKS["lesson-writer"].deadlineMs).toBeLessThanOrEqual(54_000);
   });
 
   // Providers retire models on their own schedule, and a remap is the one place

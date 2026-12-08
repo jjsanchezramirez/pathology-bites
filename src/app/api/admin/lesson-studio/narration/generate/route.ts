@@ -16,10 +16,10 @@ import { log } from "@/shared/utils/logging";
 
 // One TTS call per sentence, spaced to Gemini's per-minute limit (about 6 s
 // apart on the 10-a-minute tier), so one request speaks at most
-// TTS_MAX_LINES_PER_REQUEST sentences. The studio narrates longer lessons in
-// several of these requests, then joins them with narration/finish.
-// 300 s needs Fluid Compute (`"fluid": true` in vercel.json).
-export const maxDuration = 300;
+// TTS_MAX_LINES_PER_REQUEST sentences. The studio narrates a lesson in as many
+// of these requests as it takes, then joins them with narration/finish.
+// 60 s is the most a function gets: Fluid Compute stays off (vercel.json).
+export const maxDuration = 60;
 
 const SAMPLE_RATE = 24000;
 const MAX_CHARS = 12_000;
@@ -46,6 +46,8 @@ const schema = z.object({
         slideId: z.string().min(1),
         /** Current slide length; used as silence for slides with no script. */
         duration: z.number().min(0).max(600),
+        /** Set when this request speaks only a piece of a long slide. */
+        piece: z.enum(["first", "middle", "last"]).optional(),
         lines: z.array(
           z.object({ id: z.string().min(1), text: z.string().trim().min(1).max(1000) })
         ),
@@ -60,7 +62,7 @@ const schema = z.object({
  * /api/admin/lesson-studio/narration/generate:
  *   post:
  *     summary: Narrate one part of a lesson with Gemini
- *     description: Speaks each slide's narration lines with Gemini TTS (one call per sentence) and lays them out with fixed pauses into one part of the narration track, kept in R2 until narration/finish joins the parts. Returns the part's key, its per-slide cues (slide durations and each line's start/end, slide-relative) and its word timings (relative to the part). A lesson longer than maxLinesPerRequest sentences (see narration/voices) is sent as several parts, whole slides each. Requires admin role.
+ *     description: Speaks each slide's narration lines with Gemini TTS (one call per sentence) and lays them out with fixed pauses into one part of the narration track, kept in R2 until narration/finish joins the parts. Returns the part's key, its per-slide cues (slide durations and each line's start/end, slide-relative) and its word timings (relative to the part). A lesson longer than maxLinesPerRequest sentences (see narration/voices) is sent as several parts; a slide longer than that is sent in pieces (`piece`), whose cues the caller adds up. Requires admin role.
  *     tags:
  *       - Admin - Lesson Studio
  *     security:
@@ -85,6 +87,7 @@ const schema = z.object({
  *                   properties:
  *                     slideId: { type: string }
  *                     duration: { type: number }
+ *                     piece: { type: string, enum: [first, middle, last], description: "Only for a slide spoken across several parts" }
  *                     lines:
  *                       type: array
  *                       items:
@@ -98,7 +101,7 @@ const schema = z.object({
  *       400:
  *         description: No script, or too many sentences for one part
  *       502:
- *         description: Gemini or storage failure
+ *         description: "Gemini or storage failure. `retryable: false` when trying again cannot help (a voice or model Gemini rejects)."
  */
 export async function POST(request: NextRequest) {
   const auth = requireAdmin(request);
@@ -139,7 +142,8 @@ export async function POST(request: NextRequest) {
       clips,
       Object.fromEntries(body.slides.map((s) => [s.slideId, s.duration])),
       { ...DEFAULT_PACING, ...body.pacing },
-      SAMPLE_RATE
+      SAMPLE_RATE,
+      Object.fromEntries(body.slides.flatMap((s) => (s.piece ? [[s.slideId, s.piece]] : [])))
     );
     const key = narrationPartKey(body.session, body.part);
     await uploadToR2(Buffer.from(encodeWav(track.pcm)), key, {
@@ -161,7 +165,11 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     log.error("[narration] part failed:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Narration failed" },
+      {
+        error: error instanceof Error ? error.message : "Narration failed",
+        // The studio tries a part again unless Gemini refused the request itself.
+        retryable: (error as { fatal?: boolean } | null)?.fatal !== true,
+      },
       { status: 502 }
     );
   }

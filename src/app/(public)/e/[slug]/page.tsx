@@ -39,6 +39,9 @@ const serif = Source_Serif_4({
  * deploy starts a fresh cache. */
 export const revalidate = 86400;
 export const dynamicParams = true;
+/* A render takes 2 to 3 s; the default without Fluid Compute is 10 s, which a
+ * slow knowledge base read could pass. */
+export const maxDuration = 30;
 
 /**
  * No page is built ahead of time: pre-rendering every diagnosis would add

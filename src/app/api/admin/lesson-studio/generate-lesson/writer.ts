@@ -230,12 +230,15 @@ export function parseWriterResponse(
 
 export async function writeScript(
   input: WriterInput,
-  modelOverride?: string
+  modelOverride?: string,
+  /** What is left of the route's time (see generate-lesson/route.ts). */
+  budgetMs?: number
 ): Promise<WriterResult & { model: string }> {
   const { parsed, model } = await runAITask("lesson-writer", buildWriterPrompt(input), {
     system:
       "You are an expert pathologist and medical educator writing narrated teaching lessons. Respond with only the JSON requested.",
     modelOverride,
+    budgetMs,
     parse: (content) => parseWriterResponse(content, input.images, input.vision),
   });
   return { ...parsed, model };
