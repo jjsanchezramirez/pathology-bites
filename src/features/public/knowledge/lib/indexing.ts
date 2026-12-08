@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import type { EntityPageData, GenePageData, MarkerPageData } from "./types";
 
 /*
- * Which knowledge pages search engines may index. A page with nothing to show yet (no verified
- * finding and, for a diagnosis, no WHO text) still answers visitors, and crawlers still follow its
- * links, but it stays out of search results.
+ * Which knowledge pages have something to show. A diagnosis with nothing yet (no verified finding
+ * and no WHO text) still answers visitors, and crawlers still follow its links, but it stays out of
+ * search results. An empty marker or gene page answers "not found" instead: there are about 50,000
+ * of them, and crawlers fetched them by the thousand a day although none could be indexed, each
+ * one a server render (Dec 2026, Vercel CPU limit).
  *
  * Keep these in step with kb_pages_sitemap() (docs/database/kb-migrations/kb_pages_readers.sql):
  * the sitemap lists exactly the pages they pass, so none of its URLs answers noindex.
