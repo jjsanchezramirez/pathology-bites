@@ -8,6 +8,7 @@ import {
   SEARCH_WORD_LIMIT,
   TOP_MATCH_MIN_SCORE_WHO,
   TOP_MATCH_MIN_SCORE_OTHER,
+  SLIDE_AUTO_MARKS_ENABLED,
   openGoogleImages,
   openVirtualSlides,
   openWsi,
@@ -145,7 +146,12 @@ function FakeSelectionHighlightImpl({
   const topMatch = useTopWsiMatch(queryText, allSlides);
   const topMatches = useTopMatches(queryText, allSlides, 8);
 
-  const autoMatches = useAutoSlideTerms(onViewSlide ? autoTerms : undefined, allSlides);
+  // Off while SLIDE_AUTO_MARKS_ENABLED is false: no terms are ranked, so no marks or
+  // hover cards render. Selecting text and picking View Slide still works.
+  const autoMatches = useAutoSlideTerms(
+    SLIDE_AUTO_MARKS_ENABLED && onViewSlide ? autoTerms : undefined,
+    allSlides
+  );
   const [autoMarks, setAutoMarks] = useState<
     Array<{ term: string; slide: VirtualSlide; rects: LocalRect[] }>
   >([]);
