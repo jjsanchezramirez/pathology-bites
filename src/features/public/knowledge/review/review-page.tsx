@@ -5,7 +5,8 @@
 // so the numbers follow the knowledge base. One reading column, contents on the left.
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { usePathname } from "next/navigation";
+import { Fragment, useRef, useState } from "react";
 
 import { useAskAlbrightTopic } from "@/features/user/ask-albright/lib/page-topic";
 import type { Question } from "@/shared/hooks/use-demo-questions";
@@ -16,6 +17,8 @@ import { Images } from "./images";
 import { InlineNodes, InlineText } from "./inline";
 import { anchor, headingParts, numberRefs, parseBody, parseCell, parseFactsSpec, parseTable, reviewedLine, type Table } from "./markdown";
 import { Mermaid } from "./mermaid";
+import { READING_PREFS_SCRIPT } from "./reading-prefs";
+import { ReadingTools } from "./reading-tools";
 import { SlidesSection, useDxSlides } from "./slides";
 import { Toc, type TocItem } from "./toc";
 import "./review.css";
@@ -81,7 +84,7 @@ function TestYourself({ questions }: { questions: Question[] }) {
   const q = questions[n];
   if (!q) return null;
   return (
-    <>
+    <div className="ck-noprint">
       <h2 id="test-yourself">Test yourself</h2>
       <div className="ck-small not-prose">
         <QuestionCard
@@ -90,7 +93,7 @@ function TestYourself({ questions }: { questions: Question[] }) {
           nextLabel="Next question"
         />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -99,6 +102,8 @@ const COMPUTED = /^\[\[([a-z-]+)/;
 export function ReviewPage(p: ReviewPageProps) {
   useAskAlbrightTopic(p.name);
   const { review } = p;
+  const root = useRef<HTMLDivElement>(null);
+  const path = usePathname();
   const { num, order } = numberRefs(review.blocks);
   const dx = useDxSlides(p.slideQueries);
   const sections = sectionsOf(review.blocks);
@@ -186,7 +191,11 @@ export function ReviewPage(p: ReviewPageProps) {
         } else if (computed === "slides") {
           out.push(
             dx ? (
-              dx.cases.length > 0 && <SlidesSection key={b.position} cases={dx.cases} />
+              dx.cases.length > 0 && (
+                <div key={b.position} className="ck-noprint">
+                  <SlidesSection cases={dx.cases} />
+                </div>
+              )
             ) : (
               <div key={b.position} className="mk-stage animate-pulse" />
             )
@@ -289,7 +298,10 @@ export function ReviewPage(p: ReviewPageProps) {
   };
 
   return (
-    <div className="ck ck-wrap">
+    <div ref={root} className="ck ck-wrap" suppressHydrationWarning>
+      {/* Applies the saved text size and typeface before the first paint (reading-prefs.ts); the
+          data attributes it sets are why this element suppresses the hydration warning. */}
+      <script dangerouslySetInnerHTML={{ __html: READING_PREFS_SCRIPT }} />
       <Toc items={toc} />
       <article className="min-w-0">
         <div id={overview.id} style={{ scrollMarginTop: "5rem" }} className="ck-small ck-grey">
@@ -303,8 +315,11 @@ export function ReviewPage(p: ReviewPageProps) {
           ))}
         </div>
         <h1 className="mt-1">{p.name}</h1>
-        <div className="ck-small ck-grey ck-meta">
-          {[p.meta, `Reviewed by ${reviewedLine(review)}`].filter(Boolean).join(" · ")}
+        <div className="ck-head">
+          <div className="ck-small ck-grey ck-meta">
+            {[p.meta, `Reviewed by ${reviewedLine(review)}`].filter(Boolean).join(" · ")}
+          </div>
+          <ReadingTools root={root} title={p.name} citation={citationOf(p.name, review)} />
         </div>
         {renderBlocks(overview.blocks, true)}
 
@@ -335,9 +350,20 @@ export function ReviewPage(p: ReviewPageProps) {
             );
           })}
         </ol>
+        <p className="ck-printonly ck-small ck-grey mt-8">From Pathology Bites: https://www.pathologybites.com{path}</p>
       </article>
     </div>
   );
+}
+
+/** "Sanchez J. Diffuse large B-cell lymphoma NOS. Pathology Bites. Reviewed December 2026." */
+function citationOf(name: string, r: ReviewData): string {
+  const d = new Date(`${r.reviewed}T00:00:00Z`);
+  const when = isNaN(d.getTime())
+    ? String(r.source.year ?? "")
+    : d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  const authors = (r.source.authors ?? []).join(", ");
+  return [authors && `${authors}.`, `${name}.`, "Pathology Bites.", when && `Reviewed ${when}.`].filter(Boolean).join(" ");
 }
 
 /** Table rows split at group rows, so each group is its own tbody. */
