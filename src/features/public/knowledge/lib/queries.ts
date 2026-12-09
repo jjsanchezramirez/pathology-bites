@@ -192,3 +192,16 @@ export const genePage = cache(async (symbol: string): Promise<GenePageData | nul
 export async function sitemapSlugs(): Promise<Partial<KnowledgeSitemapSlugs> | null> {
   return rpcJson<Partial<KnowledgeSitemapSlugs>>("kb_pages_sitemap", {});
 }
+
+/**
+ * Slugs of the /e pages that have a hand-written review: one `pathology_bites` source per page,
+ * its url https://pathologybites.com/e/<slug> (dev/resources/kb2/load/l11_reviews.py).
+ */
+export async function reviewedEntitySlugs(): Promise<string[]> {
+  const sb = createKbClient() as unknown as SupabaseClient;
+  const { data, error } = await sb.from("sources").select("url").eq("kind", "pathology_bites");
+  if (error) throw new Error(`reviewed pages: ${error.message}`);
+  return (data ?? [])
+    .map((r: { url: string | null }) => /\/e\/([^/?#]+)$/.exec(r.url ?? "")?.[1])
+    .filter((s): s is string => !!s);
+}
