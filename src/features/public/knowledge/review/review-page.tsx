@@ -9,7 +9,6 @@ import { Fragment, useState } from "react";
 
 import { useAskAlbrightTopic } from "@/features/user/ask-albright/lib/page-topic";
 import type { Question } from "@/shared/hooks/use-demo-questions";
-import type { VirtualSlide } from "@/shared/types/virtual-slides";
 
 import type { EntityFact, EntityImage, ReviewBlock, ReviewData, SourceRef } from "../lib/types";
 import { FactsTable } from "./facts-table";
@@ -17,7 +16,7 @@ import { Images } from "./images";
 import { InlineNodes, InlineText } from "./inline";
 import { anchor, headingParts, numberRefs, parseBody, parseCell, parseFactsSpec, parseTable, reviewedLine, type Table } from "./markdown";
 import { Mermaid } from "./mermaid";
-import { SlideDialog, SlidesSection, slidesFor, useDxSlides } from "./slides";
+import { SlidesSection, useDxSlides } from "./slides";
 import { Toc, type TocItem } from "./toc";
 import "./review.css";
 
@@ -102,7 +101,6 @@ export function ReviewPage(p: ReviewPageProps) {
   const { review } = p;
   const { num, order } = numberRefs(review.blocks);
   const dx = useDxSlides(p.slideQueries);
-  const [dialog, setDialog] = useState<VirtualSlide[] | null>(null);
   const sections = sectionsOf(review.blocks);
   const [overview, ...rest] = sections;
 
@@ -224,8 +222,6 @@ export function ReviewPage(p: ReviewPageProps) {
                 id={`table-${tableN}`}
                 spec={spec}
                 facts={p.facts}
-                hasSlides={spec.kind === "test_result" ? (l) => slidesFor(dx?.stains, l).length > 0 : undefined}
-                onSlides={(l) => setDialog(slidesFor(dx?.stains, l))}
               />
             );
           }
@@ -339,7 +335,6 @@ export function ReviewPage(p: ReviewPageProps) {
             );
           })}
         </ol>
-        {dialog && dialog.length > 0 && <SlideDialog slides={dialog} onClose={() => setDialog(null)} />}
       </article>
     </div>
   );
