@@ -10,7 +10,7 @@ import { MarkerFactTable } from "@/features/public/knowledge/components/fact-tab
 import { markerPage } from "@/features/public/knowledge/lib/queries";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { sharePreview } from "@/shared/utils/seo";
-import { markerHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
+import { markerHasContent } from "@/features/public/knowledge/lib/indexing";
 import type { ConceptRef } from "@/features/public/knowledge/lib/types";
 
 /* Rendered on the first request, then served from Vercel's cache for a day (ISR). The
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!KNOWLEDGE_PAGES_ENABLED) return { title: "Not found" };
   const { slug } = await params;
   const d = await markerPage(slug);
-  if (!d) return { title: "Not found" };
+  if (!d || !markerHasContent(d)) return { title: "Not found" };
   const title = `${d.concept.name} in pathology`;
   const description = `${d.concept.name}: the diagnoses it is reported in, and how.`;
   const path = `/m/${d.concept.slug}`;
@@ -42,7 +42,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description,
     alternates: { canonical: path },
     ...sharePreview({ title, description, path }),
-    ...noindexUnless(markerHasContent(d)),
   };
 }
 
@@ -58,7 +57,9 @@ export default async function MarkerPage({ params }: Params) {
   if (!KNOWLEDGE_PAGES_ENABLED) notFound();
   const { slug } = await params;
   const d = await markerPage(slug);
-  if (!d) notFound();
+  // A marker with no verified finding has nothing to show: "not found", like the sitemap (see
+  // lib/indexing.ts). Crawlers drop such addresses, where a noindex page kept them coming back.
+  if (!d || !markerHasContent(d)) notFound();
   const { concept, alteration, genes, names, facts } = d;
 
   const badgeKind = alteration ? alteration.kind : concept.kind;

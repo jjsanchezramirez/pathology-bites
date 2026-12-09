@@ -9,7 +9,7 @@ import { Separator } from "@/shared/components/ui/separator";
 import { genePage } from "@/features/public/knowledge/lib/queries";
 import { markerKindOf } from "@/features/public/knowledge/lib/format";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
-import { geneHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
+import { geneHasContent } from "@/features/public/knowledge/lib/indexing";
 import { sharePreview } from "@/shared/utils/seo";
 
 /* Rendered on the first request, then served from Vercel's cache for a day (ISR). The
@@ -34,7 +34,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   // the page must not decode it again; the canonical below folds such stray addresses into one.
   const { symbol } = await params;
   const d = await genePage(symbol);
-  if (!d) return { title: "Not found" };
+  if (!d || !geneHasContent(d)) return { title: "Not found" };
   const title = `${d.gene.symbol} gene in pathology`;
   const description =
     d.full_name ?? `${d.gene.symbol}: the tests and alterations that reference it.`;
@@ -45,7 +45,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     description,
     alternates: { canonical: path },
     ...sharePreview({ title, description, path }),
-    ...noindexUnless(geneHasContent(d)),
   };
 }
 
@@ -55,7 +54,9 @@ export default async function GenePage({ params }: Params) {
   if (!KNOWLEDGE_PAGES_ENABLED) notFound();
   const { symbol } = await params;
   const d = await genePage(symbol);
-  if (!d) notFound();
+  // No marker naming the gene has a verified finding: "not found", like the sitemap (see
+  // lib/indexing.ts). Crawlers drop such addresses, where a noindex page kept them coming back.
+  if (!d || !geneHasContent(d)) notFound();
   const { gene, full_name, hgnc, cytoband, markers } = d;
 
   return (
@@ -107,9 +108,14 @@ export default async function GenePage({ params }: Params) {
             {markers.map((m) => (
               <Card key={m.marker.id}>
                 <CardContent className="flex flex-col gap-2 p-4">
-                  <Link href={`/m/${m.marker.slug}`} className="font-medium hover:underline">
-                    {m.marker.name}
-                  </Link>
+                  {/* a marker with no verified finding has no page (it answers not found) */}
+                  {m.n_diagnoses > 0 ? (
+                    <Link href={`/m/${m.marker.slug}`} className="font-medium hover:underline">
+                      {m.marker.name}
+                    </Link>
+                  ) : (
+                    <span className="font-medium">{m.marker.name}</span>
+                  )}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <MarkerKindBadge
                       kind={markerKindOf(m.marker)}
