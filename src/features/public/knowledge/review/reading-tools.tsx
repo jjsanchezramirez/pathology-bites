@@ -1,14 +1,18 @@
 "use client";
 // The row of reading tools under a review's title: PDF (the browser's print-to-PDF, laid out by
-// review.css's print rules), Cite (copies an AMA-style line), Share (the device's share sheet, or
+// review.css's print rules), Cite (a dialog: the citation in AMA, APA, Vancouver or BibTeX, to copy,
+// or an .ris file for a reference manager: citation.ts), Share (the device's share sheet, or
 // copy the link) and "Aa" (text size and typeface, kept in a cookie: reading-prefs.ts).
 // Labels show beside the icons from the sm breakpoint up; phones get the icons alone.
-import { Quote, Share2 } from "lucide-react";
+import { Copy, Download, Quote, Share2 } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
 
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { toast } from "@/shared/utils/ui/toast";
 
+import { afterPrint, beforePrint } from "./print-layout";
+import { CITE_STYLES, formatCitation, formatRis, type CiteInput, type CiteStyle } from "./citation";
 import {
   applyReadingPrefs,
   readReadingPrefs,
@@ -20,9 +24,10 @@ import {
 } from "./reading-prefs";
 
 const SIZES: { v: TextSize; label: string; px: number }[] = [
-  { v: "s", label: "Small", px: 13 },
-  { v: "m", label: "Default", px: 16 },
-  { v: "l", label: "Large", px: 19 },
+  { v: "s", label: "Small", px: 12 },
+  { v: "m", label: "Default", px: 14 },
+  { v: "l", label: "Large", px: 17 },
+  { v: "xl", label: "Larger", px: 20 },
 ];
 const FACES: { v: Typeface; label: string }[] = [
   { v: "serif", label: "Serif" },
@@ -52,19 +57,95 @@ async function copy(text: string, done: string) {
   }
 }
 
+function CiteDialog({ open, onOpenChange, cite }: { open: boolean; onOpenChange: (o: boolean) => void; cite: CiteInput }) {
+  const [style, setStyle] = useState<CiteStyle>("ama");
+  const text = formatCitation(style, cite);
+  const ris = () => {
+    const blob = new Blob([formatRis(cite)], { type: "application/x-research-info-systems" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${cite.url.split("/").pop() || "citation"}.ris`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="font-sans sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Cite this page</DialogTitle>
+          <DialogDescription>Copy the citation, or download it for a reference manager.</DialogDescription>
+        </DialogHeader>
+        <div className="flex overflow-hidden rounded-md border text-[13px]" role="radiogroup" aria-label="Citation style">
+          {CITE_STYLES.map((c) => (
+            <button
+              key={c.v}
+              type="button"
+              role="radio"
+              aria-checked={style === c.v}
+              onClick={() => setStyle(c.v)}
+              className={`h-9 flex-1 ${style === c.v ? "bg-sky-50 text-sky-800" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <pre
+          className={`rounded-md bg-slate-50 p-3 text-[13px] leading-relaxed whitespace-pre-wrap text-slate-800 select-all ${style === "bibtex" ? "font-mono text-[12px]" : "font-serif"}`}
+          style={style === "bibtex" ? undefined : { fontFamily: "var(--font-serif), Georgia, serif" }}
+        >
+          {text}
+        </pre>
+        <div className="flex items-center justify-between gap-2 text-[13px]">
+          <button type="button" onClick={ris} className="inline-flex items-center gap-1.5 text-slate-600 hover:text-sky-700">
+            <Download className="h-4 w-4" aria-hidden />
+            Download .ris
+          </button>
+          <button
+            type="button"
+            onClick={() => copy(text, "Citation copied")}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-slate-900 px-3 text-white hover:bg-slate-700"
+          >
+            <Copy className="h-4 w-4" aria-hidden />
+            Copy
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function ReadingTools({
   root,
-  citation,
   title,
+  authors,
+  citeTitle,
+  reviewed,
 }: {
   /** The review's root element, which carries the data-size / data-face attributes. */
   root: RefObject<HTMLElement | null>;
-  /** Everything of the citation but the URL and the accessed date. */
-  citation: string;
   title: string;
+  /** The review's authors as its front matter writes them ("Family, Given" or "Given Family"). */
+  authors: string[];
+  /** The title to cite: the review's own ("Diffuse large B-cell lymphoma, NOS"). */
+  citeTitle: string;
+  /** YYYY-MM-DD of the current version. */
+  reviewed: string;
 }) {
   const [prefs, setPrefs] = useState<ReadingPrefs>(DEFAULT_PREFS);
+  const [citeOpen, setCiteOpen] = useState(false);
   useEffect(() => setPrefs(readReadingPrefs()), []);
+  // Printing (the PDF button, or the browser's own Print) swaps in the journal layout
+  // (print-layout.ts) and takes it out again afterwards.
+  useEffect(() => {
+    const before = () => beforePrint(root.current);
+    const after = () => afterPrint(root.current);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, [root]);
 
   const set = (next: Partial<ReadingPrefs>) => {
     const p = { ...prefs, ...next };
@@ -74,10 +155,6 @@ export function ReadingTools({
   };
 
   const url = () => window.location.href.split("#")[0];
-  const cite = () => {
-    const accessed = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-    copy(`${citation} Accessed ${accessed}. ${url()}`, "Citation copied");
-  };
   const share = async () => {
     if (navigator.share) {
       try {
@@ -96,7 +173,7 @@ export function ReadingTools({
         <PdfIcon />
         <span>PDF</span>
       </button>
-      <button type="button" onClick={cite} title="Copy a citation">
+      <button type="button" onClick={() => setCiteOpen(true)} title="Cite this page">
         <Quote aria-hidden />
         <span>Cite</span>
       </button>
@@ -150,6 +227,13 @@ export function ReadingTools({
           </div>
         </PopoverContent>
       </Popover>
+      {citeOpen && (
+        <CiteDialog
+          open={citeOpen}
+          onOpenChange={setCiteOpen}
+          cite={{ authors, title: citeTitle, reviewed, url: url(), accessed: new Date() }}
+        />
+      )}
     </div>
   );
 }

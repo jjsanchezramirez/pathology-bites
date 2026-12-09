@@ -16,7 +16,7 @@ export function Mermaid({ code }: { code: string }) {
         securityLevel: "strict",
         theme: "neutral",
         fontFamily: "inherit",
-        flowchart: { htmlLabels: false, useMaxWidth: true, curve: "linear", nodeSpacing: 40, rankSpacing: 46, padding: 14 },
+        flowchart: { htmlLabels: false, useMaxWidth: true, curve: "basis", nodeSpacing: 40, rankSpacing: 46, padding: 14 },
         themeVariables: { fontSize: "14px", edgeLabelBackground: "#ffffff", lineColor: "#94a3b8" },
       });
       const out = await mermaid.render(`mk-mermaid-${id}`, code);

@@ -306,13 +306,16 @@ export function sharePreview({
   title,
   description,
   path,
+  image: own,
 }: {
   title: string;
   description: string;
   path: string;
+  /** The page's own share picture (a site path, 1200×630); the site-wide one otherwise. */
+  image?: { path: string; alt: string };
 }): Pick<Metadata, "openGraph" | "twitter"> {
   const fullTitle = `${title} | Pathology Bites`;
-  const image = `${SITE_URL}${DEFAULT_IMAGE}`;
+  const image = `${SITE_URL}${own?.path ?? DEFAULT_IMAGE}`;
   return {
     openGraph: {
       type: "article",
@@ -321,7 +324,7 @@ export function sharePreview({
       siteName: "Pathology Bites",
       title: fullTitle,
       description,
-      images: [{ url: image, width: 1200, height: 630, alt: "Pathology Bites" }],
+      images: [{ url: image, width: 1200, height: 630, alt: own?.alt ?? "Pathology Bites" }],
     },
     twitter: {
       card: "summary_large_image",

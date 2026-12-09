@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 
 import type { EntityImage } from "../lib/types";
 
+const isHE = (i: EntityImage) => !i.stain || /h\s*&\s*e|haematoxylin|hematoxylin/i.test(i.stain.name);
+
 /** H&E photos, then other stains, then figures, then diagrams. */
 function imageGroups(images: EntityImage[]) {
-  const isHE = (i: EntityImage) => !i.stain || /h\s*&\s*e|haematoxylin|hematoxylin/i.test(i.stain.name);
   const groups = [
     { label: "H&E", items: images.filter((i) => (i.kind === "photo" || i.kind === "slide") && isHE(i)) },
     { label: "Stains", items: images.filter((i) => (i.kind === "photo" || i.kind === "slide") && !isHE(i)) },
@@ -30,7 +31,7 @@ function Lightbox({ list, at, onMove, onClose }: { list: EntityImage[]; at: numb
     <div className="mk-lb mk-sans" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="mk-lbtop" onClick={(e) => e.stopPropagation()}>
         <span>
-          {at + 1} / {list.length} · {im.stain?.name ? <b>{im.stain.name} · </b> : null}
+          {at + 1} / {list.length} · {im.stain?.name && !isHE(im) ? <b>{im.stain.name} · </b> : null}
           {im.caption}
           {im.credit ? <span className="mk-lbcredit"> — {im.credit}</span> : null}
         </span>
@@ -92,7 +93,9 @@ export function Images({ images, diagnosis }: { images: EntityImage[]; diagnosis
                     <img src={im.url} alt={im.caption ?? ""} loading="lazy" />
                   </span>
                   <span className="mk-cardcap">
-                    <b>{im.stain?.name ?? (im.kind === "photo" ? "H&E" : "Figure")}</b> {captionOf(im, diagnosis)}
+                    {/* The group heading says H&E or Figures; only another stain needs naming. */}
+                    {!isHE(im) && <b>{im.stain!.name} </b>}
+                    {captionOf(im, diagnosis)}
                   </span>
                 </button>
               );

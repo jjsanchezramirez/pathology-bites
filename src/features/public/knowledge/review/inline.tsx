@@ -1,7 +1,27 @@
 // Renders a review's inline markdown (markdown.ts): bold, italic, links and numbered citations.
 import Link from "next/link";
+import { createContext, useContext, type ReactNode } from "react";
+
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/components/ui/tooltip";
 
 import { parseInline, type Inline } from "./markdown";
+
+/** The reference list, by citation number, so a citation can show its reference on hover. */
+export const RefLabels = createContext<ReactNode[]>([]);
+
+function Cite({ n }: { n: number }) {
+  const label = useContext(RefLabels)[n - 1];
+  const link = <a href={`#ref-${n}`}>{n}</a>;
+  if (!label) return link;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent className="ck-reftip" side="top">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function InlineNodes({ nodes }: { nodes: Inline[] }) {
   return (
@@ -42,7 +62,7 @@ export function InlineNodes({ nodes }: { nodes: Inline[] }) {
                 {n.n.map((x, k) => (
                   <span key={x}>
                     {k > 0 && ","}
-                    <a href={`#ref-${x}`}>{x}</a>
+                    <Cite n={x} />
                   </span>
                 ))}
               </sup>

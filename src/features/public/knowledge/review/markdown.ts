@@ -4,6 +4,7 @@
  * citation markers; blocks: pipe tables, ```mermaid diagrams and computed blocks ([[slides]]).
  */
 import type { ReviewBlock, ReviewData } from "../lib/types";
+import { displayName } from "./citation";
 
 export type Inline =
   | { t: "text"; v: string }
@@ -185,5 +186,5 @@ export function reviewedLine(r: Pick<ReviewData, "source" | "reviewed">): string
   const when = isNaN(d.getTime())
     ? String(r.source.year ?? "")
     : d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-  return [(r.source.authors ?? []).join(", "), when].filter(Boolean).join(", ");
+  return [(r.source.authors ?? []).map(displayName).join(", "), when].filter(Boolean).join(", ");
 }

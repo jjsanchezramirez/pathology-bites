@@ -3,18 +3,20 @@
 // The text, tables and diagrams are the review's own blocks (kb_pages_review); the counted tables,
 // slides, images, WHO volume links and practice questions are filled from the data at render time,
 // so the numbers follow the knowledge base. One reading column, contents on the left.
+import { MicroscopeIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, isValidElement, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { useAskAlbrightTopic } from "@/features/user/ask-albright/lib/page-topic";
+import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import type { Question } from "@/shared/hooks/use-demo-questions";
 
 import type { EntityFact, EntityImage, ReviewBlock, ReviewData, SourceRef } from "../lib/types";
 import { FactsTable } from "./facts-table";
 import { Images } from "./images";
-import { InlineNodes, InlineText } from "./inline";
+import { InlineNodes, InlineText, RefLabels } from "./inline";
 import { anchor, headingParts, numberRefs, parseBody, parseCell, parseFactsSpec, parseTable, reviewedLine, type Table } from "./markdown";
 import { Mermaid } from "./mermaid";
 import { READING_PREFS_SCRIPT } from "./reading-prefs";
@@ -105,6 +107,7 @@ export function ReviewPage(p: ReviewPageProps) {
   const root = useRef<HTMLDivElement>(null);
   const path = usePathname();
   const { num, order } = numberRefs(review.blocks);
+  const refLabels = order.map((id) => (review.sources[id] ? refLabel(review.sources[id]) : null));
   const dx = useDxSlides(p.slideQueries);
   const sections = sectionsOf(review.blocks);
   const [overview, ...rest] = sections;
@@ -201,7 +204,11 @@ export function ReviewPage(p: ReviewPageProps) {
             )
           );
         } else if (computed === "images") {
-          out.push(<Images key={b.position} images={p.images} diagnosis={p.name} />);
+          out.push(
+            <div key={b.position} className="ck-noprint">
+              <Images images={p.images} diagnosis={p.name} />
+            </div>
+          );
         } else if (computed === "who-volumes") {
           if (p.volumes.length)
             out.push(
@@ -294,7 +301,7 @@ export function ReviewPage(p: ReviewPageProps) {
         );
       }
     }
-    return out;
+    return keepTogether(out);
   };
 
   return (
@@ -303,8 +310,20 @@ export function ReviewPage(p: ReviewPageProps) {
           data attributes it sets are why this element suppresses the hydration warning. */}
       <script dangerouslySetInnerHTML={{ __html: READING_PREFS_SCRIPT }} />
       <Toc items={toc} />
+      <RefLabels.Provider value={refLabels}>
+      <TooltipProvider delayDuration={150}>
       <article className="min-w-0">
-        <div id={overview.id} style={{ scrollMarginTop: "5rem" }} className="ck-small ck-grey">
+        {/* Printed only: the reprint masthead's journal line (review.css, @media print). */}
+        <div className="ck-printonly ck-journal">
+          <span className="ck-brand">
+            <MicroscopeIcon aria-hidden />
+            <b>Pathology Bites</b>
+            <i>Diagnosis review</i>
+          </span>
+          <span>pathologybites.com{path}</span>
+        </div>
+        <header className="ck-masthead">
+        <div id={overview.id} style={{ scrollMarginTop: "5rem" }} className="ck-small ck-grey ck-crumbs">
           {p.crumbs.map((c, k) => (
             <Fragment key={c.slug}>
               {k > 0 && " · "}
@@ -319,10 +338,18 @@ export function ReviewPage(p: ReviewPageProps) {
           <div className="ck-small ck-grey ck-meta">
             {[p.meta, `Reviewed by ${reviewedLine(review)}`].filter(Boolean).join(" · ")}
           </div>
-          <ReadingTools root={root} title={p.name} citation={citationOf(p.name, review)} />
+          <ReadingTools
+            root={root}
+            title={p.name}
+            authors={review.source.authors ?? []}
+            citeTitle={review.source.title || p.name}
+            reviewed={review.reviewed}
+          />
         </div>
-        {renderBlocks(overview.blocks, true)}
+        </header>
+        <div className="ck-overview">{renderBlocks(overview.blocks, true)}</div>
 
+        <div className="ck-body">
         {rest.map((s) => (
           <Fragment key={s.id}>
             {s.h2 === "Related pages" && <TestYourself questions={p.questions} />}
@@ -332,6 +359,9 @@ export function ReviewPage(p: ReviewPageProps) {
         ))}
         {!rest.some((s) => s.h2 === "Related pages") && <TestYourself questions={p.questions} />}
 
+        </div>
+
+        <section className="ck-refsec">
         <h2 id="references">References</h2>
         <ol className="ck-refs ck-small">
           {order.map((id, i) => {
@@ -350,20 +380,62 @@ export function ReviewPage(p: ReviewPageProps) {
             );
           })}
         </ol>
-        <p className="ck-printonly ck-small ck-grey mt-8">From Pathology Bites: https://www.pathologybites.com{path}</p>
+        </section>
       </article>
+      </TooltipProvider>
+      </RefLabels.Provider>
     </div>
   );
 }
 
-/** "Sanchez J. Diffuse large B-cell lymphoma NOS. Pathology Bites. Reviewed December 2026." */
-function citationOf(name: string, r: ReviewData): string {
-  const d = new Date(`${r.reviewed}T00:00:00Z`);
-  const when = isNaN(d.getTime())
-    ? String(r.source.year ?? "")
-    : d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-  const authors = (r.source.authors ?? []).join(", ");
-  return [authors && `${authors}.`, `${name}.`, "Pathology Bites.", when && `Reviewed ${when}.`].filter(Boolean).join(" ");
+/** className of a rendered block, or "" (FactsTable reads as a table). */
+function cls(n: ReactNode): string {
+  if (!isValidElement(n)) return "";
+  if (n.type === FactsTable) return "ck-table-wrap";
+  return ((n as ReactElement<{ className?: string }>).props.className ?? "") as string;
+}
+
+/**
+ * Binds blocks that must not be parted when the page is printed in two columns (review.css):
+ * a table or diagram with the caption under it (one "exhibit", which spans both columns when
+ * wide), and a subheading with the paragraph or list that opens its section.
+ */
+function keepTogether(out: ReactNode[]): ReactNode[] {
+  const res: ReactNode[] = [];
+  for (let i = 0; i < out.length; i++) {
+    const n = out[i];
+    const c = cls(n);
+    const next = cls(out[i + 1]);
+    const key = isValidElement(n) ? n.key : i;
+    if ((c.includes("ck-table-wrap") || c.includes("ck-fig")) && next.includes("ck-cap")) {
+      res.push(
+        <div key={`x-${key}`} className="ck-exhibit">
+          {n}
+          {out[++i]}
+        </div>
+      );
+    } else if (
+      // a bold "**Label**" line, or any short lead-in, stays with the list it introduces
+      isValidElement(n) &&
+      n.type === "p" &&
+      next.includes("ck-list")
+    ) {
+      res.push(
+        <div key={`k-${key}`} className="ck-keep">
+          {n}
+          {out[++i]}
+        </div>
+      );
+    } else if (c.includes("ck-h3") && isValidElement(out[i + 1]) && (out[i + 1] as ReactElement).type !== "div" && !next.includes("ck-table-wrap") && !next.includes("ck-fig")) {
+      res.push(
+        <div key={`k-${key}`} className="ck-keep">
+          {n}
+          {out[++i]}
+        </div>
+      );
+    } else res.push(n);
+  }
+  return res;
 }
 
 /** Table rows split at group rows, so each group is its own tbody. */

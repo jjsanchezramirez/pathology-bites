@@ -86,7 +86,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     // An old KB slug renders the page in place (no redirect); the canonical
     // address is the current slug, so search engines index one copy.
     alternates: { canonical: path },
-    ...sharePreview({ title, description, path }),
+    ...sharePreview({
+      title,
+      description,
+      path,
+      image: { path: `/api/public/share-card/e/${d.concept.slug}`, alt: d.concept.name },
+    }),
     ...noindexUnless(entityHasContent(d)),
   };
 }

@@ -7,7 +7,8 @@
 // the toolbar changes it afterwards. Both set data attributes on that element, which review.css
 // reads; React never renders them, so hydration does not fight the script.
 
-export type TextSize = "s" | "m" | "l";
+/** Small, default, large, larger: the default is the second of four. */
+export type TextSize = "s" | "m" | "l" | "xl";
 export type Typeface = "serif" | "sans";
 export interface ReadingPrefs {
   size: TextSize;
@@ -18,11 +19,11 @@ export const READING_COOKIE = "pb_reading";
 const MAX_AGE = 60 * 60 * 24 * 365; // one year
 export const DEFAULT_PREFS: ReadingPrefs = { size: "m", face: "serif" };
 
-/** "<size>.<face>", e.g. "l.sans". Anything else reads as the defaults. */
+/** "<size>.<face>", e.g. "xl.sans". Anything else reads as the defaults. */
 export function parseReadingPrefs(raw: string | null | undefined): ReadingPrefs {
   const [size, face] = (raw ?? "").split(".");
   return {
-    size: size === "s" || size === "l" ? size : "m",
+    size: size === "s" || size === "l" || size === "xl" ? size : "m",
     face: face === "sans" ? "sans" : "serif",
   };
 }
@@ -48,4 +49,4 @@ export function applyReadingPrefs(el: HTMLElement | null, p: ReadingPrefs): void
 }
 
 /** Runs during parsing, before paint: the same reading as parseReadingPrefs, in plain ES5. */
-export const READING_PREFS_SCRIPT = `(function(){try{var e=document.currentScript&&document.currentScript.parentElement;if(!e)return;var m=document.cookie.match(/(?:^|; )${READING_COOKIE}=([^;]*)/);var v=(m?decodeURIComponent(m[1]):"").split(".");e.dataset.size=v[0]==="s"||v[0]==="l"?v[0]:"m";e.dataset.face=v[1]==="sans"?"sans":"serif"}catch(x){}})();`;
+export const READING_PREFS_SCRIPT = `(function(){try{var e=document.currentScript&&document.currentScript.parentElement;if(!e)return;var m=document.cookie.match(/(?:^|; )${READING_COOKIE}=([^;]*)/);var v=(m?decodeURIComponent(m[1]):"").split(".");e.dataset.size=v[0]==="s"||v[0]==="l"||v[0]==="xl"?v[0]:"m";e.dataset.face=v[1]==="sans"?"sans":"serif"}catch(x){}})();`;

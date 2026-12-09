@@ -80,9 +80,12 @@ function SlideViewer({ slide }: { slide: VirtualSlide }) {
   );
 }
 
-function caseLabel(s: VirtualSlide, i: number) {
-  const where = s.subcategory && !/lymphoma/i.test(s.subcategory) ? s.subcategory : null;
-  return `Case ${i + 1}${where ? ` · ${where}` : ""}`;
+/** A case is named by its patient and history ("75 F · Biopsy of thyroid"); the source's site
+ *  field is too coarse to tell cases apart (Leeds files every lymphoma under "Lymph Node"). */
+function caseLabel(s: VirtualSlide) {
+  const who = [s.age, s.gender].filter(Boolean).join(" ");
+  const why = s.clinical_history?.trim().replace(/\.$/, "");
+  return [who, why].filter(Boolean).join(" · ") || s.repository;
 }
 
 export function SlidesSection({ cases }: { cases: VirtualSlide[] }) {
@@ -114,7 +117,8 @@ export function SlidesSection({ cases }: { cases: VirtualSlide[] }) {
         )}
       </div>
       <div className="mk-t12 text-slate-500">
-        <b className="text-slate-700">{caseLabel(cur, sel)}</b> · H&amp;E · {cur.repository}
+        <b className="text-slate-700">{caseLabel(cur)}</b>
+        {caseLabel(cur) !== cur.repository && <> · {cur.repository}</>}
         {panel.length > 0 && <> · also stained for ({panel.map((p) => p.stain_type).join(", ")})</>}
         {cases.length > 1 && (
           <span className="text-slate-400">
@@ -139,7 +143,7 @@ export function SlidesSection({ cases }: { cases: VirtualSlide[] }) {
               ) : (
                 <span className="mk-thumbimg mk-thumb" />
               )}
-              <span className="mk-thumbcap">{caseLabel(s, i)}</span>
+              <span className="mk-thumbcap" title={caseLabel(s)}>{caseLabel(s)}</span>
             </button>
           ))}
         </div>
