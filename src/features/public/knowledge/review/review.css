@@ -1,6 +1,9 @@
 /* The calm layout of a hand-written review page (/e/<slug> with a review; review-page.tsx).
    One reading column, one accent colour (links and citations), four text sizes. */
-.ck{font-family:var(--font-serif),Georgia,serif;font-size:17px;line-height:1.65;color:#1e293b}
+.ck{--ck-fs:1.0625rem;font-family:var(--font-serif),Georgia,serif;font-size:var(--ck-fs);line-height:1.65;color:#1e293b}
+/* reading settings (reading-prefs.ts): text size scales the body, lede and subheads; sans swaps the body face */
+.ck[data-size=s]{--ck-fs:.9375rem}.ck[data-size=l]{--ck-fs:1.1875rem;line-height:1.7}
+.ck[data-face=sans]{font-family:var(--font-inter),system-ui,sans-serif}
 .ck-sans{font-family:var(--font-inter),system-ui,sans-serif}
 .ck-small{font-family:var(--font-inter),system-ui,sans-serif;font-size:13px;line-height:1.5}
 .ck-grey{color:#64748b}
@@ -17,7 +20,7 @@
 .ck h2{font-size:22px;line-height:1.3;font-weight:600;color:#0f172a;margin:2.6em 0 .4em;scroll-margin-top:5rem}
 .ck p+p{margin-top:.8em}
 .ck sup.ck-c{font-family:var(--font-inter),system-ui,sans-serif;font-size:11px;color:#0369a1;margin-left:1px}
-.ck .ck-lede{font-size:17px;color:#334155}
+.ck .ck-lede{font-size:var(--ck-fs);color:#334155}
 .ck table{width:100%;border-collapse:collapse;margin:1.2em 0 .4em}
 .ck th{font-weight:500;color:#64748b;text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid #cbd5e1}
 .ck td{padding:.35rem .6rem .35rem 0;border-bottom:1px solid #f1f5f9;vertical-align:top}
@@ -43,7 +46,7 @@
 .ck .ck-pct{display:inline-block;min-width:3rem;text-align:right;white-space:nowrap}
 .ck .ck-nn{display:inline-block;width:6rem;text-align:left;color:#94a3b8;font-size:11px;margin-left:.5rem}
 .ck td.ck-win{font-weight:600;color:#0f172a}
-.ck h3.ck-h3{font-size:17px;font-weight:600;color:#0f172a;margin:1.4em 0 .3em;scroll-margin-top:5rem}
+.ck h3.ck-h3{font-size:var(--ck-fs);font-weight:600;color:#0f172a;margin:1.4em 0 .3em;scroll-margin-top:5rem}
 .ck .ck-aside{font-family:var(--font-inter),system-ui,sans-serif;font-size:13px;line-height:1.5;color:#64748b;margin-top:.75rem}
 .ck .ck-label{margin-top:.9em}
 .ck .ck-meta{margin-top:.25rem}
@@ -86,3 +89,27 @@
 .mk-mermaid{font-family:var(--font-inter),system-ui,sans-serif}.mk-mermaid svg{max-width:620px!important;height:auto;margin:0 auto;display:block}.mk-mermaid .node rect{rx:6px;ry:6px}
 .mk-mermaid .edgeLabel text,.mk-mermaid .edgeLabel tspan{font-size:12px;fill:#475569}
 .ck ul.ck-list+p{margin-top:.8em}
+/* reading tools under the title (reading-tools.tsx): icons alone on phones, labelled from sm up */
+.ck-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;margin-top:.25rem}
+.ck-head .ck-meta{margin-top:0}
+.ck-tools{display:flex;align-items:center;gap:.125rem;margin-left:-.5rem;font-size:13px;color:#64748b}
+.ck-tools button{display:inline-flex;align-items:center;gap:.35rem;min-height:2.25rem;min-width:2.25rem;justify-content:center;padding:0 .5rem;border-radius:.375rem}
+.ck-tools button:hover{color:#0369a1;background:#f0f9ff}
+.ck-tools button:focus-visible{outline:2px solid #0369a1;outline-offset:1px}
+.ck-tools svg{width:16px;height:16px}
+.ck-tools span{display:none}@media(min-width:640px){.ck-tools span{display:inline}}
+.ck-tools .ck-aa{font-family:var(--font-serif),Georgia,serif;font-size:15px;letter-spacing:-.02em}
+/* PDF = print to PDF: the reading column alone, in black, links as text */
+@media print{
+  @page{margin:16mm 14mm}
+  body .fixed,footer,.ck-toc,.ck-tools,.ck-noprint,#virtual-slides,.mk-imgs{display:none!important}
+  body [class*="pt-14"]{padding-top:0!important}
+  .ck-wrap{display:block;max-width:none;padding:0}
+  .ck{--ck-fs:11pt;font-size:11pt;color:#000}
+  .ck .ck-grey,.ck .ck-quiet,.ck .ck-link,.ck sup.ck-c,.ck th,.ck tr.ck-grp td{color:#000}
+  .ck h2,.ck h3,.ck tr{break-inside:avoid;break-after:avoid-page}
+  .ck table,.ck figure{break-inside:avoid}
+  .ck .ck-table-wrap{overflow:visible}
+  .ck .ck-printonly{display:block}
+}
+.ck .ck-printonly{display:none}
