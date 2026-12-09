@@ -39,12 +39,17 @@ vi.mock("@/features/user/ask-albright/lib/kb-entity", () => ({
   entityNamesIn: vi.fn(async () => []),
   namesakeQuestion: vi.fn(async () => null),
   warmEntityIndex: vi.fn(),
+  whoChapterPassages: vi.fn(async () => []),
 }));
 
 import { getApiKey } from "@/shared/config/ai-keys";
 import { callOpenAICompatText, streamOpenAICompatText } from "@/shared/services/openai-compat";
 import { recordCost, reserveQuestion } from "@/features/user/ask-albright/lib/usage";
-import { entityProfiles, namesakeQuestion } from "@/features/user/ask-albright/lib/kb-entity";
+import {
+  entityProfiles,
+  namesakeQuestion,
+  whoChapterPassages,
+} from "@/features/user/ask-albright/lib/kb-entity";
 import { searchPathTalk, searchPathTalkFigures } from "@/shared/services/pathtalk";
 import { searchImagesForDiagnosis } from "@/shared/services/image-search";
 import { validDiagram } from "@/features/user/ask-albright/lib/visuals";
@@ -189,6 +194,8 @@ describe("POST /api/user/ask-albright", () => {
     vi.mocked(lookupMarkerAliases).mockResolvedValue([]);
     vi.mocked(reserveQuestion).mockResolvedValue({ allowed: true });
     vi.mocked(entityProfiles).mockResolvedValue([]);
+    vi.mocked(whoChapterPassages).mockResolvedValue([]);
+    delete process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST;
     vi.mocked(searchPathTalkFigures).mockResolvedValue([]);
     vi.mocked(searchImagesForDiagnosis).mockResolvedValue([]);
     vi.mocked(streamOpenAICompatText).mockImplementation(async function* (...args) {
@@ -311,7 +318,9 @@ describe("POST /api/user/ask-albright", () => {
   });
 
   it("searches the fallback corpus only when the first one misses (NLPHL / J chain case)", async () => {
-    // Regression: the planned corpus had nothing on J chain; PubMed did.
+    // Regression: the planned corpus had nothing on J chain; PubMed did. On the
+    // miss, the planned corpus is searched again with the planner's rewritten
+    // query, side by side with the fallback.
     mockAi({ source: "outlines", fallback: "pubmed", query: "J chain Hodgkin Reed-Sternberg" });
     searchBy({
       search_pathology_outlines: [
@@ -331,8 +340,11 @@ describe("POST /api/user/ask-albright", () => {
 
     expect(search.mock.calls.map((c) => c[0])).toEqual([
       "search_pathology_outlines",
+      "search_pathology_outlines",
       "search_path_pubmed",
     ]);
+    expect(search.mock.calls[0][1]).toBe("Is J chain expressed by HRS cells?");
+    expect(search.mock.calls[1][1]).toContain("J chain Hodgkin Reed-Sternberg");
     expect(body.citations[0].href).toBe("https://pubmed/28851661");
     expect(answerCall()![3]).toContain("43/43 CHLs");
   });
@@ -360,8 +372,52 @@ describe("POST /api/user/ask-albright", () => {
     const { POST } = await loadRoute();
     // "studies" points the first search at PubMed, which misses TRPS1.
     const body = await getResponseJson(await POST(ask("Is TRPS1 sensitive for TNBC in studies?")));
-    expect(search).toHaveBeenCalledTimes(2);
+    // PubMed as asked, then PubMed with the rewritten query and the fallback side by side.
+    expect(search).toHaveBeenCalledTimes(3);
     expect(body.citations[0].href).toBe("https://po/subtypes");
+  });
+
+  it("answers from the knowledge base's WHO chapter without a further search when it covers the question", async () => {
+    // Knowledge base first: the chapter is read by id beside the plan and the
+    // first search; scored well, it ends the search.
+    vi.mocked(whoChapterPassages).mockResolvedValue([
+      {
+        title: "Chromophobe renal cell carcinoma",
+        href: "https://who/chrcc",
+        body: "Immunohistochemistry: CK7 is frequently diffusely expressed in > 75% of ChRCCs.",
+      },
+    ]);
+    mockAi({ source: "outlines", fallback: "who", query: "chromophobe RCC CK7" });
+    searchBy({ search_pathology_outlines: [] });
+    scoreBy((t) => (/75%/.test(t) ? 0.9 : 0.01));
+    const { POST } = await loadRoute();
+    const body = await getResponseJson(await POST(ask("Is CK7 positive in chromophobe RCC?")));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(["search_pathology_outlines"]);
+    expect(body.citations[0]).toMatchObject({
+      href: "https://who/chrcc",
+      sourceLabel: "WHO Classification",
+    });
+    expect(answerCall()![3]).toContain("> 75% of ChRCCs");
+  });
+
+  it("plans on Groq first only when switched on and a Groq key is set", async () => {
+    const { POST } = await loadRoute();
+    await getResponseJson(await POST(ask("What stains for oncocytoma?")));
+    expect(plannerCalls()[0][0]).toBe("cloudflare");
+
+    vi.clearAllMocks();
+    mockAi();
+    clearAskCache();
+    process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST = "true";
+    await getResponseJson(await POST(ask("What stains for chromophobe RCC?")));
+    expect(plannerCalls()[0].slice(0, 2)).toEqual(["groq", PLANNER_HEDGE_MODEL.slice(5)]);
+
+    vi.clearAllMocks();
+    mockAi();
+    clearAskCache();
+    vi.mocked(getApiKey).mockImplementation((p: string) => (p === "groq" ? "" : "test-token"));
+    await getResponseJson(await POST(ask("What stains for papillary RCC?")));
+    expect(plannerCalls()[0][0]).toBe("cloudflare");
   });
 
   it("searches each compared diagnosis the first results missed, and sends a passage for each", async () => {

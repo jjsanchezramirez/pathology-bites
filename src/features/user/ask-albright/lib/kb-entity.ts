@@ -74,22 +74,48 @@ const db = () => createKbClient() as unknown as SupabaseClient;
 
 type Query = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
 
-/** Every row of a filtered table, paged in key order (unordered paging drops rows). */
+/**
+ * Every row of a filtered table, paged in key order (unordered paging drops
+ * rows). The first page also returns the row count, so the other pages are
+ * read side by side: names alone is 9 pages, and one after another they were
+ * most of a cold instance's 1–4 s wait before its first answer.
+ */
 async function allRows<T>(
   table: string,
   select: string,
   filter: (q: Query) => Query = (q) => q
 ): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await filter(db().from(table).select(select))
+  const page = (from: number, count = false) =>
+    filter(
+      db()
+        .from(table)
+        .select(select, count ? { count: "exact" } : undefined)
+    )
       .order("id")
       .range(from, from + PAGE - 1)
       .abortSignal(AbortSignal.timeout(LOAD_TIMEOUT_MS));
-    if (error) throw error;
-    out.push(...((data ?? []) as T[]));
-    if (!data || data.length < PAGE) return out;
+  const first = await page(0, true);
+  if (first.error) throw first.error;
+  const out = [...((first.data ?? []) as T[])];
+  if (out.length < PAGE) return out;
+  const total = first.count ?? null;
+  if (total === null) {
+    // No count came back: read on page by page, as before.
+    for (let from = PAGE; ; from += PAGE) {
+      const { data, error } = await page(from);
+      if (error) throw error;
+      out.push(...((data ?? []) as T[]));
+      if (!data || data.length < PAGE) return out;
+    }
   }
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, Math.ceil(total / PAGE) - 1) }, (_, i) => page((i + 1) * PAGE))
+  );
+  for (const r of rest) {
+    if (r.error) throw r.error;
+    out.push(...((r.data ?? []) as T[]));
+  }
+  return out;
 }
 
 interface NameRow {
@@ -109,9 +135,11 @@ interface NameRow {
 async function placementsByConcept(): Promise<{
   organs: Map<string, Set<string>>;
   siteOf: Map<string, string[]>;
+  chapters: Map<string, Chapter[]>;
 }> {
   const out = new Map<string, Set<string>>();
   const siteOf = new Map<string, string[]>();
+  const chapters = new Map<string, Chapter[]>();
   try {
     const [rels, books] = await Promise.all([
       allRows<{ from_id: string; to_id: string; source_id: string; facet: string | null }>(
@@ -119,10 +147,15 @@ async function placementsByConcept(): Promise<{
         "id, from_id, to_id, source_id, facet",
         (q) => q.eq("type", "is_a")
       ),
-      allRows<{ id: string; kind: string; parent_id: string | null; title: string }>(
-        "sources",
-        "id, kind, parent_id, title",
-        (q) => q.in("kind", ["classification_book", "classification_chapter"])
+      allRows<{
+        id: string;
+        kind: string;
+        parent_id: string | null;
+        title: string;
+        url: string | null;
+        publisher: string | null;
+      }>("sources", "id, kind, parent_id, title, url, publisher", (q) =>
+        q.in("kind", ["classification_book", "classification_chapter"])
       ),
     ]);
     const byId = new Map(books.map((s) => [s.id, s]));
@@ -133,6 +166,16 @@ async function placementsByConcept(): Promise<{
     }
     for (const r of rels) {
       if (r.facet === "site") siteOf.set(r.from_id, [...(siteOf.get(r.from_id) ?? []), r.to_id]);
+      // The concept's own WHO chapters, for reading its sections (whoChapterPassages).
+      const ch = byId.get(r.source_id);
+      if (ch?.kind === "classification_chapter" && ch.publisher === "WHO/IARC") {
+        const list = chapters.get(r.from_id) ?? [];
+        if (!list.some((c) => c.id === ch.id)) {
+          const book = byId.get(ch.parent_id ?? "");
+          list.push({ id: ch.id, title: ch.title, url: ch.url, book: book?.title ?? null });
+        }
+        chapters.set(r.from_id, list);
+      }
       const organ = organOf.get(r.source_id);
       if (!organ) continue;
       if (!out.has(r.from_id)) out.set(r.from_id, new Set());
@@ -141,16 +184,18 @@ async function placementsByConcept(): Promise<{
   } catch (err) {
     log.warn("[ask-albright] WHO placements unavailable; matching without organs", err);
   }
-  return { organs: out, siteOf };
+  return { organs: out, siteOf, chapters };
 }
 
 let index: { at: number; value: Promise<EntityIndex> } | null = null;
+/** Each concept's own WHO chapters, filled with the index (and replaced when it reloads). */
+let chaptersOf = new Map<string, Chapter[]>();
 
 function loadIndex(): Promise<EntityIndex> {
   if (index && Date.now() - index.at < INDEX_TTL_MS) return index.value;
   const value = (async () => {
     const kinds = [...ENTITY_CONCEPT_KINDS];
-    const [entities, names, { organs, siteOf }] = await Promise.all([
+    const [entities, names, { organs, siteOf, chapters }] = await Promise.all([
       allRows<EntityRow>("concepts", "id, slug, name", (q) =>
         q.in("kind", kinds).eq("status", "active")
       ),
@@ -166,6 +211,7 @@ function loadIndex(): Promise<EntityIndex> {
       e.organs = [...(organs.get(e.id) ?? [])];
       e.siteOf = siteOf.get(e.id);
     }
+    chaptersOf = chapters;
     const synonyms: SynonymRow[] = names.map((n) => ({
       entity_id: n.concept_id,
       term: n.name,
@@ -529,6 +575,137 @@ export async function entityProfiles(
     return [...profiles, ...excerpts];
   } catch (err) {
     log.warn("[ask-albright] knowledge-base entity profile failed; continuing without", err);
+    return [];
+  }
+}
+
+/**
+ * The WHO chapter sections a question is about, by the topic tags the
+ * knowledge base gives each paragraph (source_text.topic). Several patterns
+ * can match ("histologic features and IHC"); with none, the chapter's core:
+ * definition, histology and criteria. Pure.
+ */
+const TOPIC_RULES: Array<[RegExp, string[]]> = [
+  [/\b(criteri|essential|desirable)/i, ["criteria"]],
+  [
+    /\b(ihc|immuno\w*|stain\w*|markers?|positive|negative|express\w*|profile)\b/i,
+    ["histology", "criteria"],
+  ],
+  [
+    /\b(molecular|mutat\w*|fusion|translocat\w*|rearrang\w*|genetic\w*|genomic\w*|fish|ngs|amplif\w*|deletion|karyotype|pathogenes\w*)\b/i,
+    ["molecular", "etiology"],
+  ],
+  [
+    /\b(histolog\w*|morpholog\w*|microscop\w*|features?|look\w*|appearance|patterns?|architecture)\b/i,
+    ["histology", "criteria"],
+  ],
+  [/\b(differential|distinguish\w*|mimic\w*|versus|vs)\b/i, ["histology"]],
+  [/\b(gross|macroscop\w*)\b/i, ["gross"]],
+  [/\b(prognos\w*|outcome|survival|recurr\w*|metasta\w*|behaviou?r)\b/i, ["prognosis"]],
+  [/\b(grade|grading)\b/i, ["prognosis", "histology"]],
+  [/\b(stag\w*)\b/i, ["staging"]],
+  [
+    /\b(epidemiolog\w*|incidence|prevalence|age|sex|population|common)\b/i,
+    ["epidemiology", "clinical"],
+  ],
+  [/\b(clinical|present\w*|symptom\w*|imaging)\b/i, ["clinical"]],
+  [/\b(site|location|localization|where)\b/i, ["site"]],
+  [/\b(cause|etiolog\w*|risk|associat\w*|syndrome|hereditary)\b/i, ["etiology"]],
+  [/\b(cytolog\w*|fna|smear\w*)\b/i, ["cytology"]],
+  [/\b(defin\w*|what is|what are)\b/i, ["definition", "criteria"]],
+];
+
+export function chapterTopics(question: string): string[] {
+  const topics = new Set<string>();
+  for (const [re, ts] of TOPIC_RULES) if (re.test(question)) ts.forEach((t) => topics.add(t));
+  return topics.size ? [...topics] : ["definition", "histology", "criteria"];
+}
+
+/** A chapter read for one question is at most this long; the answer step trims it further. */
+const CHAPTER_CHARS = 6000;
+
+export interface ChapterPassage {
+  title: string;
+  href: string;
+  body: string;
+}
+
+/**
+ * The knowledge base's own copy of the WHO chapter for the one diagnosis a
+ * question names, cut to the sections it asks about (chapterTopics), as one
+ * passage: read by id, no search, no PathTalk. Empty when the question names
+ * no diagnosis, names two or more (comparisons have whoExcerpts), uses a
+ * shared name, or the index is still loading. Never throws.
+ */
+export async function whoChapterPassages(question: string): Promise<ChapterPassage[]> {
+  try {
+    const idx = await Promise.race([
+      loadIndex(),
+      new Promise<null>((r) => setTimeout(() => r(null), QUERY_TIMEOUT_MS)),
+    ]);
+    if (!idx) return [];
+    const found = findEntities(idx, question);
+    if (found.length !== 1 || found[0].namesakeOf) return [];
+    const chapterList = [
+      ...new Map(
+        found[0].entities.flatMap((e) => chaptersOf.get(e.id) ?? []).map((c) => [c.id, c])
+      ).values(),
+    ].slice(0, 2);
+    if (!chapterList.length) return [];
+
+    const copies = await db()
+      .from("source_copies")
+      .select("id, source_id")
+      .in(
+        "source_id",
+        chapterList.map((c) => c.id)
+      )
+      .eq("is_current", true)
+      .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+    if (copies.error) throw copies.error;
+    const copyRows = (copies.data ?? []) as Array<{ id: string; source_id: string }>;
+    if (!copyRows.length) return [];
+    const texts = await db()
+      .from("source_text")
+      .select("copy_id, heading, position, body")
+      .in(
+        "copy_id",
+        copyRows.map((c) => c.id)
+      )
+      .in("topic", chapterTopics(question))
+      .eq("kind", "paragraph")
+      .eq("says_not_applicable", false)
+      .order("position")
+      .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+    if (texts.error) throw texts.error;
+    const rows = (texts.data ?? []) as Array<{
+      copy_id: string;
+      heading: string | null;
+      position: number;
+      body: string;
+    }>;
+
+    return chapterList.flatMap((ch) => {
+      const mine = new Set(copyRows.filter((c) => c.source_id === ch.id).map((c) => c.id));
+      let body = "";
+      let last: string | null = null;
+      for (const r of rows) {
+        if (!mine.has(r.copy_id) || !r.body.trim()) continue;
+        // Each section once by name, then its paragraphs: "Histopathology: … Immunohistochemistry: …".
+        const heading = r.heading?.split(" > ").pop() ?? null;
+        const piece = heading && heading !== last ? `${heading}: ${r.body.trim()}` : r.body.trim();
+        last = heading;
+        if (body.length + piece.length > CHAPTER_CHARS) break;
+        body += (body ? " " : "") + piece;
+      }
+      if (!body) return [];
+      // Titled and linked as PathTalk's WHO hit for the same chapter is: the
+      // same href is one page when passages are chosen, and the criteria
+      // picker matches the bare title against the question.
+      return [{ title: ch.title, href: ch.url ?? WHO_SITE, body }];
+    });
+  } catch (err) {
+    log.warn("[ask-albright] WHO chapter read failed; searching without it", err);
     return [];
   }
 }
