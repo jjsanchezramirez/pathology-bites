@@ -15,7 +15,7 @@ import type { EntityFact, EntityImage, ReviewBlock, ReviewData, SourceRef } from
 import { FactsTable } from "./facts-table";
 import { Images } from "./images";
 import { InlineNodes, InlineText } from "./inline";
-import { anchor, headingParts, numberRefs, parseBody, parseFactsSpec, parseTable, reviewedLine } from "./markdown";
+import { anchor, headingParts, numberRefs, parseBody, parseCell, parseFactsSpec, parseTable, reviewedLine, type Table } from "./markdown";
 import { Mermaid } from "./mermaid";
 import { SlideDialog, SlidesSection, slidesFor, useDxSlides } from "./slides";
 import { Toc, type TocItem } from "./toc";
@@ -257,9 +257,9 @@ export function ReviewPage(p: ReviewPageProps) {
                     )}
                     {g.rows.map((r, j) => (
                       <tr key={j}>
-                        {r.map((c, m) => (
+                        {r.cells.map((c, m) => (
                           <td key={m}>
-                            <InlineText text={c} />
+                            <InlineNodes nodes={parseCell(b, c, r.at[m], num)} />
                           </td>
                         ))}
                       </tr>
@@ -346,11 +346,11 @@ export function ReviewPage(p: ReviewPageProps) {
 }
 
 /** Table rows split at group rows, so each group is its own tbody. */
-function splitGroups(rows: { group: string | null; cells: string[] }[]) {
-  const out: { group: string | null; rows: string[][] }[] = [];
+function splitGroups(rows: Table["rows"]) {
+  const out: { group: string | null; rows: { cells: string[]; at: number[] }[] }[] = [];
   for (const r of rows) {
     if (r.group !== null || out.length === 0) out.push({ group: r.group, rows: [] });
-    if (r.group === null) out.at(-1)!.rows.push(r.cells);
+    if (r.group === null) out.at(-1)!.rows.push(r);
   }
   return out;
 }

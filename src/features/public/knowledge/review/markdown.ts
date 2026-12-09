@@ -80,25 +80,54 @@ export function parseBody(block: Pick<ReviewBlock, "body" | "refs">, num: Map<st
 
 export interface Table {
   head: string[];
-  rows: { group: string | null; cells: string[] }[];
+  /** `at`: where each cell's text starts in the block body, so its citations can be placed. */
+  rows: { group: string | null; cells: string[]; at: number[] }[];
 }
 
 /** A pipe table. A row whose only non-empty cell is the first, all in **bold**, is a group row. */
 export function parseTable(body: string): Table {
-  const split = (line: string) =>
-    line
-      .trim()
-      .replace(/^\||\|$/g, "")
-      .split("|")
-      .map((c) => c.trim());
-  const lines = body.split("\n").filter((l) => l.trim().startsWith("|"));
-  const head = split(lines[0] ?? "");
-  const rows = lines.slice(2).map((l) => {
-    const cells = split(l);
+  const split = (line: string, start: number) => {
+    const cells: string[] = [];
+    const at: number[] = [];
+    let i = line.indexOf("|") + 1;
+    while (i > 0 && i < line.length) {
+      const j = line.indexOf("|", i);
+      const raw = line.slice(i, j < 0 ? line.length : j);
+      const lead = raw.length - raw.trimStart().length;
+      if (j < 0 && !raw.trim()) break;
+      cells.push(raw.trim());
+      at.push(start + i + lead);
+      if (j < 0) break;
+      i = j + 1;
+    }
+    return { cells, at };
+  };
+  const lines: { text: string; start: number }[] = [];
+  let pos = 0;
+  for (const text of body.split("\n")) {
+    if (text.trim().startsWith("|")) lines.push({ text, start: pos });
+    pos += text.length + 1;
+  }
+  const head = lines[0] ? split(lines[0].text, lines[0].start).cells : [];
+  const rows = lines.slice(2).map(({ text, start }) => {
+    const { cells, at } = split(text, start);
     const g = /^\*\*(.+)\*\*$/.exec(cells[0] ?? "");
-    return g && cells.slice(1).every((c) => !c) ? { group: g[1], cells: [] } : { group: null, cells };
+    return g && cells.slice(1).every((c) => !c)
+      ? { group: g[1], cells: [], at: [] }
+      : { group: null, cells, at };
   });
   return { head, rows };
+}
+
+/** One table cell's inline content, its citation markers numbered like the paragraphs'. */
+export function parseCell(
+  block: Pick<ReviewBlock, "refs">,
+  text: string,
+  at: number,
+  num: Map<string, number>
+): Inline[] {
+  const refs = block.refs.filter((r) => r.at >= at && r.at < at + text.length).map((r) => ({ ...r, at: r.at - at }));
+  return parseBody({ body: text, refs }, num);
 }
 
 /** A [[facts <kind>]] block: one "Group: Item, Name=Label @Col" line per group; "*" = every other row. */
