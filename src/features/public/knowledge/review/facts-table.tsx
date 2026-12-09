@@ -3,6 +3,7 @@
 // diagnosis, grouped and ordered as the review lists them, with today's pooled numbers. A row's
 // number opens the sentences it was counted from.
 import { Fragment, useState } from "react";
+import Link from "next/link";
 
 import { frequencyText, sourceFigure, sourceLabel } from "../lib/format";
 import type { EntityFact } from "../lib/types";
@@ -29,15 +30,10 @@ export function FactsTable({
   spec,
   facts,
   id,
-  hasSlides,
-  onSlides,
 }: {
   spec: FactsSpec;
   facts: EntityFact[];
   id: string;
-  /** Stained slides for a marker: the label is a button when there are any. */
-  hasSlides?: (label: string) => boolean;
-  onSlides?: (label: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const mine = facts.filter((f) => f.kind === spec.kind && !f.alternative && f.result !== "value");
@@ -95,10 +91,10 @@ export function FactsTable({
                         <>
                           <i>{gene}</i> <span className="ck-grey">{kind.join(" ")}</span>
                         </>
-                      ) : onSlides && hasSlides?.(label) ? (
-                        <button className="ck-link" onClick={() => onSlides(label)} title="Open a stained slide">
+                      ) : f.object && !f.objects?.length ? (
+                        <Link className="ck-link" href={`/m/${f.object.slug}`}>
                           {label}
-                        </button>
+                        </Link>
                       ) : (
                         label
                       )}

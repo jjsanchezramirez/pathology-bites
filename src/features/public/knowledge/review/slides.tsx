@@ -1,7 +1,7 @@
 "use client";
 // Virtual slides for a review page's diagnosis:
-//  - one search, then split: H&E cases go to the Virtual slides section, stained slides go
-//    to the IHC table (a "slide ▸" link per marker that has one);
+//  - one search; the H&E of each case found goes to the Virtual slides section (its stains
+//    are named under the viewer; marker names in the IHC table link to the /m pages);
 //  - the section shows the first case's preview picture at once and starts the live viewer
 //    when it scrolls near; plain scroll moves the page, Ctrl/⌘ + scroll zooms the slide.
 import dynamic from "next/dynamic";
@@ -21,14 +21,9 @@ const viewable = (s: VirtualSlide) => Boolean(s.tileSourceUrl) || isViewerSuppor
 const HE = /\bh\s*&\s*e\b|\bh\s*\+\s*e\b|\bhe\b|hematoxylin|haematoxylin/i;
 const isHE = (s: VirtualSlide) => !s.stain_type || HE.test(s.stain_type);
 
-/** A marker name folded for matching a slide's stain label to an IHC row ("MUM1/IRF4" ~ "MUM1"). */
-const markerKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-
 interface DxSlides {
   /** One H&E per case, best match first. */
   cases: VirtualSlide[];
-  /** Stained slides keyed by markerKey(stain). */
-  stains: Map<string, VirtualSlide[]>;
 }
 
 export function useDxSlides(queries: string[]): DxSlides | null {
@@ -53,20 +48,14 @@ export function useDxSlides(queries: string[]): DxSlides | null {
       const list = [...seen.values()];
       const cases: VirtualSlide[] = [];
       const caseSeen = new Set<string>();
-      const stains = new Map<string, VirtualSlide[]>();
       for (const s of list) {
-        if (isHE(s)) {
-          const c = s.groupId ?? s.id;
-          if (!caseSeen.has(c)) {
-            caseSeen.add(c);
-            cases.push(s);
-          }
-        } else {
-          const k = markerKey(s.stain_type);
-          stains.set(k, [...(stains.get(k) ?? []), s]);
+        const c = s.groupId ?? s.id;
+        if (isHE(s) && !caseSeen.has(c)) {
+          caseSeen.add(c);
+          cases.push(s);
         }
       }
-      if (!off) setOut({ cases: cases.slice(0, 12), stains });
+      if (!off) setOut({ cases: cases.slice(0, 12) });
     })();
     return () => {
       off = true;
@@ -126,7 +115,7 @@ export function SlidesSection({ cases }: { cases: VirtualSlide[] }) {
       </div>
       <div className="mk-t12 text-slate-500">
         <b className="text-slate-700">{caseLabel(cur, sel)}</b> · H&amp;E · {cur.repository}
-        {panel.length > 0 && <> · stains for this case are in Immunohistochemistry ({panel.map((p) => p.stain_type).join(", ")})</>}
+        {panel.length > 0 && <> · also stained for ({panel.map((p) => p.stain_type).join(", ")})</>}
         {cases.length > 1 && (
           <span className="text-slate-400">
             {" "}
@@ -157,56 +146,4 @@ export function SlidesSection({ cases }: { cases: VirtualSlide[] }) {
       )}
     </div>
   );
-}
-
-/** A stained slide opened from its IHC row: same viewer, in a dialog. */
-export function SlideDialog({ slides, onClose }: { slides: VirtualSlide[]; onClose: () => void }) {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", k);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
-  const s = slides[i];
-  return (
-    <div className="mk-lb mk-sans" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="mk-lbtop" onClick={(e) => e.stopPropagation()}>
-        <span>
-          <b>{s.stain_type}</b> · {s.diagnosis} · {s.repository}
-          {slides.length > 1 && ` · ${i + 1} of ${slides.length}`}
-        </span>
-        <span className="flex gap-2">
-          {slides.length > 1 && (
-            <>
-              <button className="mk-lbbtn" onClick={() => setI((i - 1 + slides.length) % slides.length)}>‹</button>
-              <button className="mk-lbbtn" onClick={() => setI((i + 1) % slides.length)}>›</button>
-            </>
-          )}
-          <button onClick={onClose} aria-label="Close" className="mk-lbbtn">✕</button>
-        </span>
-      </div>
-      <div className="mk-lbslide" onClick={(e) => e.stopPropagation()}>
-        <Viewer
-          key={s.id}
-          slideUrl={s.slide_url || s.case_url}
-          tileSourceUrl={s.tileSourceUrl}
-          repository={s.repository}
-          heightClass="h-full"
-          info={{ diagnosis: s.diagnosis, stain: s.stain_type }}
-        />
-      </div>
-    </div>
-  );
-}
-
-/** Stained slides for an IHC row: "MUM1/IRF4" matches a slide labelled MUM1 or IRF4. */
-export function slidesFor(stains: Map<string, VirtualSlide[]> | undefined, marker: string): VirtualSlide[] {
-  if (!stains) return [];
-  const keys = marker.split(/[\/(]/).map((p) => markerKey(p)).filter(Boolean);
-  return keys.flatMap((k) => stains.get(k) ?? []);
 }
