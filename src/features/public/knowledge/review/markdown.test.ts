@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchor, numberRefs, parseBody, parseFactsSpec, parseInline, parseTable, reviewedLine } from "./markdown";
+import { anchor, numberRefs, parseBody, parseCell, parseFactsSpec, parseInline, parseTable, reviewedLine } from "./markdown";
 
 describe("review markdown", () => {
   it("parses bold, italic and links, nested", () => {
@@ -39,8 +39,20 @@ describe("review markdown", () => {
     const t = parseTable("| A | B |\n|---|---|\n| **Group** | |\n| [x](/e/x) | y |");
     expect(t.head).toEqual(["A", "B"]);
     expect(t.rows).toEqual([
-      { group: "Group", cells: [] },
-      { group: null, cells: ["[x](/e/x)", "y"] },
+      { group: "Group", cells: [], at: [] },
+      { group: null, cells: ["[x](/e/x)", "y"], at: [38, 50] },
+    ]);
+  });
+
+  it("numbers the citations inside a table cell", () => {
+    const body = "| Gene | All |\n|---|---|\n| MYC | 11%{111} |";
+    const t = parseTable(body);
+    const [cell, at] = [t.rows[0].cells[1], t.rows[0].at[1]];
+    expect(body.slice(at, at + cell.length)).toBe("11%{111}");
+    const refs = [{ at: body.indexOf("{111}"), text: "{111}", source_id: "s1" }];
+    expect(parseCell({ refs }, cell, at, new Map([["s1", 4]]))).toEqual([
+      { t: "text", v: "11%" },
+      { t: "cite", n: [4] },
     ]);
   });
 
