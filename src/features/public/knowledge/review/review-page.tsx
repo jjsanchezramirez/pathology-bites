@@ -9,6 +9,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, isValidElement, useRef, useState, type ReactElement, type ReactNode } from "react";
 
+import type { FigureConfig } from "@/features/public/flow-sim/page-figures";
 import { useAskAlbrightTopic } from "@/features/user/ask-albright/lib/page-topic";
 import { TooltipProvider } from "@/shared/components/ui/tooltip";
 import type { Question } from "@/shared/hooks/use-demo-questions";
@@ -24,6 +25,12 @@ import { ReadingTools } from "./reading-tools";
 import { SlidesSection, useDxSlides } from "./slides";
 import { Toc, type TocItem } from "./toc";
 import "./review.css";
+
+// Client-only, and only fetched by the few pages that have a case.
+const FlowFigure = dynamic(() => import("@/features/public/flow-sim/FlowFigure").then((m) => m.FlowFigure), {
+  ssr: false,
+  loading: () => <div className="min-h-[420px]" aria-hidden />,
+});
 
 // The front page's question card, client-only as it is there (its images render differently on the server).
 const QuestionCard = dynamic(() => import("@/shared/components/common/question-card").then((m) => m.QuestionCard), {
@@ -45,6 +52,8 @@ export interface ReviewPageProps {
   questions: Question[];
   /** What to search the slide index for. */
   slideQueries: string[];
+  /** A flow cytometry case to show after the immunohistochemistry. */
+  flow?: FigureConfig | null;
 }
 
 interface Section {
@@ -111,6 +120,17 @@ export function ReviewPage(p: ReviewPageProps) {
   const dx = useDxSlides(p.slideQueries);
   const sections = sectionsOf(review.blocks);
   const [overview, ...rest] = sections;
+  // The flow figure goes after Immunohistochemistry (ahead of whatever follows it), or last if the
+  // review has no such section.
+  const ihc = rest.findIndex((s) => s.h2 === "Immunohistochemistry");
+  const flowBefore = p.flow && ihc >= 0 ? (rest[ihc + 1] ?? null) : null;
+  const flowSection = p.flow && (
+    <div className="ck-noprint">
+      <h2 id="flow-cytometry">Flow cytometry</h2>
+      <FlowFigure config={p.flow} />
+    </div>
+  );
+  const flowToc: TocItem = { id: "flow-cytometry", label: "Flow cytometry" };
 
   // Computed blocks that have nothing to show drop out, with their subsection heading.
   const empty = (b: ReviewBlock) => {
@@ -128,6 +148,7 @@ export function ReviewPage(p: ReviewPageProps) {
   // Contents: each section, its subsections, the questions and the references.
   const toc: TocItem[] = [{ id: overview.id, label: overview.h2 }];
   for (const s of rest) {
+    if (s === flowBefore) toc.push(flowToc);
     if (s.h2 === "Related pages" && p.questions.length) toc.push({ id: "test-yourself", label: "Test yourself" });
     toc.push({ id: s.id, label: s.h2 });
     const subs = [...new Set(s.blocks.map((b) => headingParts(b.heading).h3).filter(Boolean))] as string[];
@@ -137,6 +158,7 @@ export function ReviewPage(p: ReviewPageProps) {
       toc.push({ id: anchor(h3), label: h3, sub: true });
     }
   }
+  if (p.flow && !flowBefore) toc.push(flowToc);
   if (!rest.some((s) => s.h2 === "Related pages") && p.questions.length)
     toc.push({ id: "test-yourself", label: "Test yourself" });
   toc.push({ id: "references", label: "References" });
@@ -352,11 +374,13 @@ export function ReviewPage(p: ReviewPageProps) {
         <div className="ck-body">
         {rest.map((s) => (
           <Fragment key={s.id}>
+            {s === flowBefore && flowSection}
             {s.h2 === "Related pages" && <TestYourself questions={p.questions} />}
             <h2 id={s.id}>{s.h2}</h2>
             {renderBlocks(s.blocks, false)}
           </Fragment>
         ))}
+        {!flowBefore && flowSection}
         {!rest.some((s) => s.h2 === "Related pages") && <TestYourself questions={p.questions} />}
 
         </div>
