@@ -47,9 +47,13 @@ const serif = Source_Serif_4({
  * .github/workflows/purge-kb-cache.yml does that after every production deploy. */
 export const revalidate = 86400;
 export const dynamicParams = true;
-/* A render takes 2 to 3 s; the default without Fluid Compute is 10 s, which a
- * slow knowledge base read could pass. */
-export const maxDuration = 30;
+/* A render takes 2 to 3 s, so 10 s is plenty. Kept short on purpose: with Fluid Compute off,
+ * Vercel bills Function Duration (memory x wall time) for every second a render waits. When the
+ * knowledge base is overloaded (a crawler pulling hundreds of cold pages at once) its reads hit
+ * their 8 s statement timeout one after another and a render used to hang until 30 s; on Dec 8
+ * and Dec 10 2026 those hangs used most of the free 100 GB-hours. A stuck render now gives up at
+ * 10 s. tests/vercel-function-limits.test.ts keeps these three routes at 10 s or less. */
+export const maxDuration = 10;
 
 /**
  * No page is built ahead of time: pre-rendering every diagnosis would add
