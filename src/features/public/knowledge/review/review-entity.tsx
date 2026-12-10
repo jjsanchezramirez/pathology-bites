@@ -3,9 +3,6 @@
  * questions, the other WHO volumes, the header line) next to the page data already loaded, and
  * renders the client page in the review's fonts. Called by /e/[slug] when entityReview() finds one.
  */
-import { existsSync } from "node:fs";
-import path from "node:path";
-
 import { Inter, Source_Serif_4 } from "next/font/google";
 
 import { PAGE_FIGURES } from "@/features/public/flow-sim/page-figures";
@@ -18,14 +15,6 @@ import { ReviewPage } from "./review-page";
 
 const serif = Source_Serif_4({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-serif", display: "swap" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-
-/** The page's flow figure, only where its case data exists (it is not in the repository). */
-function flowFigure(slug: string) {
-  const figure = PAGE_FIGURES[slug];
-  if (!figure) return null;
-  const file = path.join(process.cwd(), "public", "data", "flow-sim", figure.caseId, "case.json");
-  return existsSync(file) ? figure : null;
-}
 
 export async function ReviewEntity({ d, review }: { d: EntityPageData; review: ReviewData }) {
   const { concept, names, parents, children } = d;
@@ -74,7 +63,7 @@ export async function ReviewEntity({ d, review }: { d: EntityPageData; review: R
         volumes={volumes}
         questions={questions}
         slideQueries={[bare, ...abbreviations.slice(0, 1)]}
-        flow={flowFigure(concept.slug)}
+        flow={PAGE_FIGURES[concept.slug] ?? null}
       />
     </div>
   );
