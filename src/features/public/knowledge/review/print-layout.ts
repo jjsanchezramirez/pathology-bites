@@ -84,6 +84,11 @@ function section(blocks: Element[]): Element[] {
  */
 export function buildPrintBody(body: HTMLElement): HTMLDivElement {
   const copy = body.cloneNode(true) as HTMLElement;
+  // A cloned canvas (the flow cytometry plots) comes out blank: paint each from its original.
+  const drawn = body.querySelectorAll("canvas");
+  copy.querySelectorAll("canvas").forEach((canvas, k) => {
+    if (drawn[k].width && drawn[k].height) canvas.getContext("2d")?.drawImage(drawn[k], 0, 0);
+  });
   copy.querySelectorAll("svg[id]").forEach((svg, k) => {
     const old = svg.id;
     svg.innerHTML = svg.innerHTML.split(old).join(`${old}-print${k}`);

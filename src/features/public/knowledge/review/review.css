@@ -188,6 +188,8 @@
   .ck .ck-fig{break-inside:avoid}
   .ck .ck-fig .mk-mermaid{display:flex;justify-content:center}
   .ck .ck-fig svg{width:auto!important;max-width:100%!important;height:auto;max-height:60mm}
+  /* flow plots: their height is set in screen pixels, so let it follow the printed width */
+  .ck .ck-fig canvas{height:auto!important}
 
   .ck .ck-refsec{margin-top:16pt}
   .ck ol.ck-refs{columns:2;column-gap:7mm;font-size:7.4pt;line-height:1.32}
