@@ -1,4 +1,4 @@
-import type { EventData, PopDef, Pt } from "./types";
+import type { EventData, Gate, PopDef, Pt } from "./types";
 
 export function inPoly(p: Pt[], x: number, y: number): boolean {
   let inside = false;
@@ -10,24 +10,93 @@ export function inPoly(p: Pt[], x: number, y: number): boolean {
   return inside;
 }
 
-/** Membership of every population (inside its parent), in definition order. */
-export function computeMasks(d: EventData, pops: PopDef[]): Record<string, Uint8Array> {
-  const P = d.channels.length;
-  const idx = (id: string) => d.channels.findIndex((c) => c.id === id);
-  const out: Record<string, Uint8Array> = {};
-  for (const pop of pops) {
-    const m = new Uint8Array(d.n);
-    const xi = idx(pop.x);
-    const yi = idx(pop.y);
-    const par = pop.parent ? out[pop.parent] : null;
-    if (xi >= 0 && yi >= 0) {
-      for (let e = 0; e < d.n; e++) {
-        if (par && !par[e]) continue;
-        if (inPoly(pop.poly, d.a[e * P + xi] / 65535, d.a[e * P + yi] / 65535)) m[e] = 1;
+export interface TreeRow {
+  pop: PopDef;
+  depth: number;
+}
+
+/** Populations in pre-order (parent before children, siblings in definition order). */
+export function treeOrder(pops: PopDef[]): TreeRow[] {
+  const ids = new Set(pops.map((p) => p.id));
+  const out: TreeRow[] = [];
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const p of pops) {
+      const par = p.parent && ids.has(p.parent) ? p.parent : undefined;
+      if (par === parent) {
+        out.push({ pop: p, depth });
+        walk(p.id, depth + 1);
       }
     }
-    out[pop.id] = m;
+  };
+  walk(undefined, 0);
+  return out;
+}
+
+/** The population and everything that depends on it: its children and any combination using it. */
+export function subtree(pops: PopDef[], id: string): Set<string> {
+  const s = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const p of pops) {
+      const refs = [p.parent, ...(p.combine?.add ?? []), ...(p.combine?.subtract ?? [])];
+      if (!s.has(p.id) && refs.some((r) => r && s.has(r))) {
+        s.add(p.id);
+        grew = true;
+      }
+    }
   }
+  return s;
+}
+
+function gateTest(d: EventData, g: Gate): ((e: number) => boolean) | null {
+  const P = d.channels.length;
+  const xi = d.channels.findIndex((c) => c.id === g.x);
+  const yi = d.channels.findIndex((c) => c.id === g.y);
+  if (xi < 0 || yi < 0 || g.poly.length < 3) return null;
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  for (const [u, v] of g.poly) {
+    x0 = Math.min(x0, u);
+    x1 = Math.max(x1, u);
+    y0 = Math.min(y0, v);
+    y1 = Math.max(y1, v);
+  }
+  const a = d.a;
+  return (e) => {
+    const u = a[e * P + xi] / 65535;
+    const v = a[e * P + yi] / 65535;
+    return u >= x0 && u <= x1 && v >= y0 && v <= y1 && inPoly(g.poly, u, v);
+  };
+}
+
+/** Membership of every population: inside its parent, its combination (if any) and all of its own gates. */
+export function computeMasks(d: EventData, pops: PopDef[]): Record<string, Uint8Array> {
+  const byId = new Map(pops.map((p) => [p.id, p]));
+  const out: Record<string, Uint8Array> = {};
+  /** Computes what a population depends on first; undefined if there is no such population. */
+  const visit = (id: string): Uint8Array | undefined => {
+    const pop = byId.get(id);
+    if (!pop) return undefined;
+    if (out[id]) return out[id];
+    const m = (out[id] = new Uint8Array(d.n)); // set before recursing, so a loop ends as empty
+    const par = pop.parent ? visit(pop.parent) : undefined;
+    const c = pop.combine;
+    const add = c?.add.map(visit) ?? [];
+    const subtract = c?.subtract.map(visit) ?? [];
+    if (c && (!add.length || [...add, ...subtract].some((x) => !x))) return m;
+    const tests = pop.gates.map((g) => gateTest(d, g));
+    // A gate on a channel this tube lacks matches nothing, rather than silently everything.
+    if (tests.some((t) => t === null)) return m;
+    for (let e = 0; e < d.n; e++) {
+      if (par && !par[e]) continue;
+      if (c && (!add.some((x) => x![e]) || subtract.some((x) => x![e]))) continue;
+      let ok = true;
+      for (const t of tests) if (!t!(e)) { ok = false; break; }
+      if (ok) m[e] = 1;
+    }
+    return m;
+  };
+  for (const p of pops) visit(p.id);
   return out;
 }
 
@@ -37,8 +106,23 @@ export function count(m: Uint8Array): number {
   return c;
 }
 
+/**
+ * For each event: 0 = no shown population, k = shown[k-1]. `shown` must be in tree order,
+ * so a child drawn later wins over its parent.
+ */
+export function ownerOf(n: number, masks: Record<string, Uint8Array>, shown: PopDef[]): Uint8Array {
+  const o = new Uint8Array(n);
+  shown.forEach((p, k) => {
+    const m = masks[p.id];
+    if (m) for (let e = 0; e < n; e++) if (m[e]) o[e] = k + 1;
+  });
+  return o;
+}
+
 export async function loadEvents(dataUrl: string): Promise<EventData> {
-  const meta = await (await fetch(`${dataUrl}/channels.json`)).json();
-  const buf = await (await fetch(`${dataUrl}/events.u16`)).arrayBuffer();
+  const [meta, buf] = await Promise.all([
+    fetch(`${dataUrl}/channels.json`).then((r) => r.json()),
+    fetch(`${dataUrl}/events.u16`).then((r) => r.arrayBuffer()),
+  ]);
   return { n: meta.events, channels: meta.channels, a: new Uint16Array(buf) };
 }
