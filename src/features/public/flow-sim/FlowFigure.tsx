@@ -1,6 +1,6 @@
 "use client";
-// The flow cytometry figure on a knowledge base page: one sentence, a grid of dot plots,
-// a legend and a switch that outlines the case's gates. Read-only; gating is done in the viewer.
+// The flow cytometry figure on a knowledge base page: a grid of dot plots, a legend and
+// a switch that outlines the case's gates. The page captions it. Read-only; gating is done in the viewer.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,7 +8,7 @@ import { createManifestResolver } from "@/shared/config/r2-manifest";
 import { R2_DATA_PUBLIC_URL } from "@/shared/config/r2-public-urls";
 import { Switch } from "@/shared/components/ui/switch";
 
-import { computeMasks, count, ownerOf, treeOrder } from "./gate-math";
+import { computeMasks, ownerOf, treeOrder } from "./gate-math";
 import type { FigureConfig, FigureView } from "./page-figures";
 import { drawPlot, M } from "./render";
 import { extent, fitScale, fitTicks, markerTicks, scaleFor, type Scale } from "./scale";
@@ -288,39 +288,45 @@ export function FlowFigure({ config }: { config: FigureConfig }) {
   const narrow = useNarrow();
   const [picked, setPicked] = useState<string | null>(null);
   const [gating, setGating] = useState(false);
+  // Resting a mouse on a key button previews its highlight; a click keeps it.
+  const [hovered, setHovered] = useState<string | null>(null);
 
   if (model === "failed") return <p>The flow cytometry plots could not be loaded.</p>;
   if (!model) return <div className="min-h-[420px] animate-pulse rounded-md bg-slate-50" aria-hidden />;
 
-  const abnormal = ((100 * count(model.masks[config.abnormal])) / model.data.n).toFixed(1);
-
   return (
-    <div>
-      <p>
-        Abnormal {config.restriction}-restricted B cells ({abnormal}% of all events) were detected by
-        flow cytometry.
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div className="not-prose">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {config.views.map((view) => (
           <Plot
             key={`${view.x}-${view.y}`}
             model={model}
             view={view}
             gates={config.gates}
-            picked={picked}
+            picked={hovered ?? picked}
             gating={gating}
             bare={narrow}
           />
         ))}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 font-sans text-xs">
+      <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 font-sans text-xs">
+        <span className="text-slate-600 print:hidden">Highlight:</span>
         {config.legend.map(({ id, label }) => (
           <button
             key={id}
             type="button"
-            onClick={() => setPicked(picked === id ? null : id)}
+            onClick={() => {
+              setPicked(picked === id ? null : id);
+              setHovered(null);
+            }}
+            onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(id)}
+            onPointerLeave={() => setHovered(null)}
             aria-pressed={picked === id}
-            className={`flex items-center gap-1.5 rounded py-0.5 text-left ${picked === id ? "bg-slate-100 font-semibold" : ""}`}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 shadow-sm transition-colors print:border-0 print:bg-transparent print:p-0 print:font-normal print:shadow-none ${
+              picked === id
+                ? "border-slate-800 bg-slate-100 font-semibold"
+                : "border-slate-300 bg-white hover:border-slate-500 hover:bg-slate-50"
+            }`}
           >
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -329,7 +335,11 @@ export function FlowFigure({ config }: { config: FigureConfig }) {
             {label}
           </button>
         ))}
-        <label className="ml-auto flex cursor-pointer items-center gap-2">
+        <span className="ml-1 flex items-center gap-1.5 text-slate-600">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-400" />
+          Other cells
+        </span>
+        <label className="ml-auto flex cursor-pointer items-center gap-2 print:hidden">
           Show gating
           <Switch checked={gating} onCheckedChange={setGating} />
         </label>

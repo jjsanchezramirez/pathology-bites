@@ -52,7 +52,7 @@ export interface ReviewPageProps {
   questions: Question[];
   /** What to search the slide index for. */
   slideQueries: string[];
-  /** A flow cytometry case to show after the immunohistochemistry. */
+  /** The flow cytometry figure a [[flow]] block draws. */
   flow?: FigureConfig | null;
 }
 
@@ -120,23 +120,12 @@ export function ReviewPage(p: ReviewPageProps) {
   const dx = useDxSlides(p.slideQueries);
   const sections = sectionsOf(review.blocks);
   const [overview, ...rest] = sections;
-  // The flow figure goes after Immunohistochemistry (ahead of whatever follows it), or last if the
-  // review has no such section.
-  const ihc = rest.findIndex((s) => s.h2 === "Immunohistochemistry");
-  const flowBefore = p.flow && ihc >= 0 ? (rest[ihc + 1] ?? null) : null;
-  const flowSection = p.flow && (
-    <div className="ck-noprint">
-      <h2 id="flow-cytometry">Flow cytometry</h2>
-      <FlowFigure config={p.flow} />
-    </div>
-  );
-  const flowToc: TocItem = { id: "flow-cytometry", label: "Flow cytometry" };
-
   // Computed blocks that have nothing to show drop out, with their subsection heading.
   const empty = (b: ReviewBlock) => {
     const c = COMPUTED.exec(b.body)?.[1];
     if (c === "slides") return dx !== null && dx.cases.length === 0;
     if (c === "images") return p.images.length === 0;
+    if (c === "flow") return !p.flow;
     if (c === "who-volumes") return p.volumes.length === 0;
     if (c === "facts") {
       const spec = parseFactsSpec(b.body);
@@ -148,7 +137,6 @@ export function ReviewPage(p: ReviewPageProps) {
   // Contents: each section, its subsections, the questions and the references.
   const toc: TocItem[] = [{ id: overview.id, label: overview.h2 }];
   for (const s of rest) {
-    if (s === flowBefore) toc.push(flowToc);
     if (s.h2 === "Related pages" && p.questions.length) toc.push({ id: "test-yourself", label: "Test yourself" });
     toc.push({ id: s.id, label: s.h2 });
     const subs = [...new Set(s.blocks.map((b) => headingParts(b.heading).h3).filter(Boolean))] as string[];
@@ -158,7 +146,6 @@ export function ReviewPage(p: ReviewPageProps) {
       toc.push({ id: anchor(h3), label: h3, sub: true });
     }
   }
-  if (p.flow && !flowBefore) toc.push(flowToc);
   if (!rest.some((s) => s.h2 === "Related pages") && p.questions.length)
     toc.push({ id: "test-yourself", label: "Test yourself" });
   toc.push({ id: "references", label: "References" });
@@ -231,6 +218,15 @@ export function ReviewPage(p: ReviewPageProps) {
               <Images images={p.images} diagnosis={p.name} />
             </div>
           );
+        } else if (computed === "flow") {
+          if (p.flow) {
+            figureN++;
+            out.push(
+              <figure key={b.position} id={`figure-${figureN}`} className="ck-fig">
+                <FlowFigure config={p.flow} />
+              </figure>
+            );
+          }
         } else if (computed === "who-volumes") {
           if (p.volumes.length)
             out.push(
@@ -374,13 +370,11 @@ export function ReviewPage(p: ReviewPageProps) {
         <div className="ck-body">
         {rest.map((s) => (
           <Fragment key={s.id}>
-            {s === flowBefore && flowSection}
             {s.h2 === "Related pages" && <TestYourself questions={p.questions} />}
             <h2 id={s.id}>{s.h2}</h2>
             {renderBlocks(s.blocks, false)}
           </Fragment>
         ))}
-        {!flowBefore && flowSection}
         {!rest.some((s) => s.h2 === "Related pages") && <TestYourself questions={p.questions} />}
 
         </div>
