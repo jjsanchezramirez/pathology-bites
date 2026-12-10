@@ -19,12 +19,15 @@ const GROUPS: { label: string; results: string[] }[] = [
 /** How many rows a group shows before "Show all". */
 const FIRST = 12;
 
-/** "92%" or "11/12 cases" or "40–67%" where a source gave numbers; else the frequency word. */
+/**
+ * "92%" or "11/12 cases" or "40–67%" where a source gave numbers; else blank, under the same
+ * "numbers only" rule as the diagnosis page (the group heading already says the result).
+ */
 export function caseFigure(f: MarkerFact): { main: string; nn: string } {
   const nn = f.pooled_total ? `${f.pooled_positive}/${f.pooled_total}` : "";
   if (f.pooled_pct != null) return { main: `${Math.round(f.pooled_pct)}%`, nn };
   const t = frequencyText(f);
-  return { main: t.figure ?? t.word, nn: t.figure?.includes("cases") ? "" : nn };
+  return { main: t.figure ?? "", nn: t.figure?.includes("cases") ? "" : nn };
 }
 
 export function groupMarkerFacts(facts: MarkerFact[]) {
