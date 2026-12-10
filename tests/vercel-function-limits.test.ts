@@ -49,4 +49,17 @@ describe("Vercel function limits", () => {
     expect(declared.length, "the scan found no maxDuration at all").toBeGreaterThan(0);
     expect(offenders, `maxDuration over ${LIMIT_SECONDS} s or not a plain number`).toEqual([]);
   });
+
+  it("keeps the knowledge pages (/e, /m, /g) at 10 s or less", () => {
+    // Without Fluid every second a page render waits is billed as Function Duration. A slow
+    // knowledge base read must fail fast instead of holding a function for 30 s.
+    const pages = ["e/[slug]", "m/[slug]", "g/[symbol]"].map((p) =>
+      path.join(ROOT, "src", "app", "(public)", p, "page.tsx")
+    );
+    for (const file of pages) {
+      const match = /export const maxDuration = (\d+);/.exec(readFileSync(file, "utf8"));
+      expect(match, `${path.relative(ROOT, file)} declares no maxDuration`).not.toBeNull();
+      expect(Number(match![1]), path.relative(ROOT, file)).toBeLessThanOrEqual(10);
+    }
+  });
 });
