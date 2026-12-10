@@ -4,13 +4,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { createManifestResolver } from "@/shared/config/r2-manifest";
+import { R2_DATA_PUBLIC_URL } from "@/shared/config/r2-public-urls";
 import { Switch } from "@/shared/components/ui/switch";
 
-import { computeMasks, count, loadEvents, ownerOf, treeOrder } from "./gate-math";
+import { computeMasks, count, ownerOf, treeOrder } from "./gate-math";
 import type { FigureConfig, FigureView } from "./page-figures";
 import { drawPlot, M } from "./render";
 import { extent, fitScale, fitTicks, markerTicks, scaleFor, type Scale } from "./scale";
-import type { CaseDef, EventData, PopDef, Pt } from "./types";
+import type { EventData, PopDef, Pt } from "./types";
 
 // Canvas room kept around the plot box for tick labels, in CSS px.
 const TICK_L = 28;
@@ -25,23 +27,38 @@ interface Model {
   colours: string[];
 }
 
-/** The first tube of a case, gated. null while loading, "failed" if it can't be read. */
+/** A case as published for its figure (dev/resources/flow-sim/publish_flow_figure.mjs). */
+async function loadFigure(caseId: string): Promise<{ pops: PopDef[]; data: EventData }> {
+  const base = `${R2_DATA_PUBLIC_URL}/data/flow-sim/${caseId}`;
+  const { urls } = await createManifestResolver(`${base}/manifest.json`, {
+    figure: `${base}/figure.json.br`,
+    events: `${base}/events.u16.br`,
+  })();
+  const get = async (url: string) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url} ${res.status}`);
+    return res;
+  };
+  const [figure, events] = await Promise.all([
+    get(urls.figure).then((r) => r.json()),
+    get(urls.events).then((r) => r.arrayBuffer()),
+  ]);
+  return {
+    pops: figure.populations,
+    data: { n: figure.n, channels: figure.channels, a: new Uint16Array(events) },
+  };
+}
+
+/** The case, gated. null while loading, "failed" if it can't be read. */
 function useModel(config: FigureConfig): Model | null | "failed" {
   const [loaded, setLoaded] = useState<{ pops: PopDef[]; data: EventData } | "failed" | null>(null);
   useEffect(() => {
     let live = true;
-    (async () => {
-      try {
-        const res = await fetch(`/data/flow-sim/${config.caseId}/case.json`, { cache: "no-cache" });
-        if (!res.ok) throw new Error(`case.json ${res.status}`);
-        const def: CaseDef = await res.json();
-        const data = await loadEvents(def.tubes[0].dataUrl);
-        if (live) setLoaded({ pops: def.tubes[0].populations, data });
-      } catch {
-        // The figure says so on the page; there is nothing to retry.
-        if (live) setLoaded("failed");
-      }
-    })();
+    loadFigure(config.caseId).then(
+      (figure) => live && setLoaded(figure),
+      // The figure says so on the page; there is nothing to retry.
+      () => live && setLoaded("failed")
+    );
     return () => {
       live = false;
     };

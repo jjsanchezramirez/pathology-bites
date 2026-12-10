@@ -1,5 +1,5 @@
 // Which knowledge base pages carry a flow figure, and what each figure shows.
-// The case data itself (gates, events) lives in public/data/flow-sim/<caseId>/.
+// The case data itself (gates, events) is on R2 under data/flow-sim/<caseId>/.
 
 export interface FigureView {
   x: string;
