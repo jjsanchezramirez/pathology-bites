@@ -25,7 +25,7 @@ describe("marker page without a drafted review", () => {
 
   it("builds an overview from the data, without the definition's citation markers", () => {
     expect(blocks[0].body).toBe("A T-cell marker.");
-    expect(blocks[1].body).toMatch(/^CD3 is an antibody with a verified result in 2 diagnoses/);
+    expect(blocks[1].body).toBe("CD3 is an antibody. Verified results are recorded for 2 diagnoses.");
     expect(blocks.every((b) => b.refs.length === 0)).toBe(true);
   });
 
@@ -47,6 +47,6 @@ describe("gene page without a drafted review", () => {
         { marker: { id: "2", slug: "b", name: "B", kind: "protein", alteration_kind: null }, role: null, n_diagnoses: 0 },
       ],
     } satisfies GenePageData;
-    expect(blocksFromMarkdown(geneMarkdown(d))[0].body).toMatch(/named by 2 tests and alterations .* 1 of them/);
+    expect(blocksFromMarkdown(geneMarkdown(d))[0].body).toBe("*X* (x gene). 2 tests and alterations of this gene are recorded, 1 with verified results by diagnosis.");
   });
 });

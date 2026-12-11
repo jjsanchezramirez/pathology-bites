@@ -50,11 +50,12 @@ export function markerMarkdown(d: MarkerPageData): string {
   const gene = d.alteration?.gene ?? d.genes[0] ?? null;
   const lines = ["## Overview"];
   if (d.concept.definition) lines.push(plain(d.concept.definition));
+  const article = /^[aeiou]/.test(what) ? "an" : "a";
   lines.push(
-    `${plain(d.concept.name)} is ${/^[aeiou]/.test(what) ? "an" : "a"} ${what}${gene ? ` of the ${plain(gene.name)} gene` : ""} with a verified result in ${n} ${n === 1 ? "diagnosis" : "diagnoses"} in the Pathology Bites knowledge base. The table counts them; each diagnosis page gives the sentences and sources behind its row.`
+    `${plain(d.concept.name)} is ${article} ${what}${gene ? ` encoded by *${plain(gene.name)}*` : ""}. Verified results are recorded for ${n} ${n === 1 ? "diagnosis" : "diagnoses"}.`
   );
-  lines.push("## Reported in", "[[x-reported-in]]");
-  if (alsoWritten(d).length) lines.push("## Names", "[[x-names]]");
+  lines.push("## Expression by diagnosis", "[[x-reported-in]]");
+  if (alsoWritten(d).length) lines.push("## Synonyms", "[[x-names]]");
   return lines.join("\n\n");
 }
 
@@ -63,8 +64,8 @@ export function geneMarkdown(d: GenePageData): string {
   const live = d.markers.filter((m) => m.n_diagnoses > 0).length;
   return [
     "## Overview",
-    `*${plain(d.gene.symbol)}*${d.full_name ? ` (${plain(d.full_name)})` : ""} is named by ${d.markers.length} ${d.markers.length === 1 ? "test or alteration" : "tests and alterations"} in the Pathology Bites knowledge base, ${live} of them with verified results. Each one's page lists the diagnoses it is reported in.`,
-    "## Markers on this site",
+    `*${plain(d.gene.symbol)}*${d.full_name ? ` (${plain(d.full_name)})` : ""}. ${d.markers.length} ${d.markers.length === 1 ? "test or alteration" : "tests and alterations"} of this gene are recorded, ${live} with verified results by diagnosis.`,
+    "## Tests and alterations",
     "[[x-markers]]",
   ].join("\n\n");
 }

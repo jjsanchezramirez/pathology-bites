@@ -52,7 +52,7 @@ describe("MarkerReview", () => {
     const html = renderToStaticMarkup(<MarkerReview d={marker("cd20", "CD20")} pilot={MARKER_PILOTS.cd20} />);
     expect(html).toContain("Draft, not yet reviewed");
     expect(html).toContain("Made by MS4A1");
-    expect(html).toContain("Where it is negative");
+    expect(html).toContain("Negative or weak staining");
     expect(html).toContain("/e/ex-lymphoma");
     expect(html).toContain("References");
   });

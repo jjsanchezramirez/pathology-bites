@@ -5,38 +5,36 @@ import { article, WHO_HAEM5, whoChapter } from "./sources";
 export const MYC: Pilot = {
   slug: "MYC",
   markdown: `## Overview
-*MYC* sits on chromosome 8q24.21 and encodes a transcription factor that drives cell growth and division. Normal cells switch it on only briefly; a tumour that keeps it on all the time grows fast. Burkitt lymphoma, the model MYC-driven tumour, has a Ki-67 index above 95%.{WHO-BL}
+*MYC* on 8q24.21 encodes a transcription factor that regulates cell growth and proliferation. Constitutive expression drives rapid proliferation; Burkitt lymphoma, the prototypic MYC-driven tumour, has a Ki-67 index above 95%.{WHO-BL}
 
-Pathologists meet it in three forms: a rearrangement that puts *MYC* next to a strong promoter (Burkitt lymphoma and other aggressive B-cell lymphomas), high-level amplification (angiosarcoma after radiation), and protein overexpression seen on immunohistochemistry.
+Three types of alteration are relevant in diagnostic pathology: rearrangement placing *MYC* under a strong enhancer (Burkitt lymphoma and other aggressive B-cell lymphomas), high-level amplification (secondary angiosarcoma) and protein overexpression detected by immunohistochemistry.
 
 ## Alterations
 ### Rearrangement
-| Setting | What is found | Why it matters |
+| Diagnosis | Finding | Significance |
 |---|---|---|
-| Burkitt lymphoma | *IGH* partner, t(8;14), in about 80%; *IGL* t(8;22) or *IGK* t(2;8) in the rest{WHO-BL} | Present in nearly every case, but not enough on its own for the diagnosis |
-| DLBCL / high-grade B-cell lymphoma with *MYC* and *BCL2* rearrangements | *IG* or non-*IG* partner, together with a *BCL2* rearrangement{WHO-DH} | A separate WHO entity with an aggressive course |
-| Large B-cell lymphoma with *MYC* and *BCL6* only | Rearrangements of both genes | WHO 5th edition files these by morphology, as DLBCL or high-grade B-cell lymphoma, NOS{35732829} |
-| DLBCL, NOS | A *MYC* translocation in about 1 in 10{22851565} | Worse outcome, mainly when *BCL2* is also involved |
+| Burkitt lymphoma | *IGH* partner, t(8;14), in about 80%; *IGL* t(8;22) or *IGK* t(2;8) in the remainder{WHO-BL} | Present in nearly all cases; not diagnostic on its own |
+| DLBCL / high-grade B-cell lymphoma with *MYC* and *BCL2* rearrangements | *IG* or non-*IG* partner, with a *BCL2* rearrangement{WHO-DH} | Separate WHO entity with an aggressive course |
+| Large B-cell lymphoma with *MYC* and *BCL6* rearrangements only | Rearrangement of both genes | Classified by morphology in the WHO 5th edition, as DLBCL or high-grade B-cell lymphoma, NOS{35732829} |
+| DLBCL, NOS | *MYC* translocation in about 10%{22851565} | Worse outcome, mainly with concurrent *BCL2* involvement |
 
 ### Amplification
-High-level *MYC* amplification marks angiosarcoma that follows radiation or chronic lymphoedema; it is not found in primary angiosarcoma.{20008140} Atypical vascular lesions after breast radiotherapy lack it, so *MYC* FISH, or MYC immunohistochemistry as a stand-in, helps separate the two.{21909081}
+High-level *MYC* amplification is characteristic of angiosarcoma after radiation or chronic lymphoedema and is absent in primary angiosarcoma.{20008140} Atypical vascular lesions after breast radiotherapy lack it; *MYC* FISH, or MYC immunohistochemistry as a surrogate, separates the two.{21909081}
 
 ### Protein overexpression
-MYC immunohistochemistry stains nuclei. In Burkitt lymphoma more than 80% of the tumour cells are usually positive.{WHO-BL} In DLBCL, MYC protein is far more common than a *MYC* translocation (29% against 11% in one cohort), and it predicted a worse outcome with R-CHOP only when BCL2 protein was also present.{22851565} Tumours with both proteins are called double expressors; this is a prognostic note, not a WHO entity.
+MYC immunohistochemistry shows nuclear staining. In Burkitt lymphoma more than 80% of tumour cells are usually positive.{WHO-BL} In DLBCL, MYC protein expression is more frequent than *MYC* translocation (29% versus 11% in one cohort) and predicted worse outcome with R-CHOP only with concurrent BCL2 protein expression.{22851565} Co-expression of MYC and BCL2 ("double expressor") is a prognostic finding, not a WHO entity.
 
 ## Testing
-- WHO advises testing every aggressive B-cell lymphoma for *MYC* and *BCL2* (and *BCL6*) rearrangements, because morphology cannot predict which ones have them.{WHO-DH}
-- A break-apart probe finds a rearrangement whatever the partner, but it can miss small insertions next to *MYC* and breakpoints far from the gene. An *IGH*::*MYC* dual-fusion probe catches some of these, so many laboratories run both.{31160360}
-- In *IGK* and *IGL* translocations the 8q24 breakpoint is usually downstream of *MYC*, sometimes up to 2 Mb away, and some *IG*::*MYC* translocations escape routine methods.{WHO-BL}
+- WHO recommends testing all aggressive B-cell lymphomas for *MYC* and *BCL2* (and *BCL6*) rearrangements, since morphology does not predict them.{WHO-DH}
+- Break-apart probes detect rearrangement regardless of partner but can miss small insertions and distant breakpoints. An *IGH*::*MYC* dual-fusion probe detects some of these, and many laboratories use both.{31160360}
+- In *IGK* and *IGL* translocations the 8q24 breakpoint is usually downstream of *MYC*, up to 2 Mb away, and some *IG*::*MYC* translocations are missed by routine methods.{WHO-BL}
 
 ## Pitfalls
-- A *MYC* rearrangement does not make a lymphoma Burkitt. The diagnosis also needs the morphology and the phenotype: CD10 positive, BCL2 absent or weak, Ki-67 above 95%, and no *BCL2* or *BCL6* rearrangement in an adult.{WHO-BL}
-- MYC protein on immunohistochemistry does not replace FISH: most MYC-positive DLBCLs have no rearrangement.{22851565}
-- *MYCN* and *MYCL* are related but separate genes. *MYCN* amplification in neuroblastoma is not a *MYC* result.
+- A *MYC* rearrangement alone does not establish Burkitt lymphoma. The diagnosis also requires compatible morphology and phenotype: CD10 positive, BCL2 negative or weak, Ki-67 above 95%, and in adults no *BCL2* or *BCL6* rearrangement.{WHO-BL}
+- MYC protein expression does not replace FISH; most MYC-positive DLBCLs lack a rearrangement.{22851565}
+- *MYCN* and *MYCL* are separate genes. *MYCN* amplification in neuroblastoma is not a *MYC* alteration.
 
-## Markers on this site
-Every test and alteration in the knowledge base that names *MYC*, with the number of diagnoses each one has a verified result for.
-
+## Tests and alterations
 [[x-markers]]
 `,
   sources: {

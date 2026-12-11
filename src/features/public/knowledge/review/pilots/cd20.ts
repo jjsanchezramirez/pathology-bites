@@ -6,49 +6,45 @@ export const CD20: Pilot = {
   slug: "cd20",
   gene: "MS4A1",
   markdown: `## Overview
-CD20 is a membrane protein of B cells, made by the *MS4A1* gene on chromosome 11q12. B cells gain it partway through maturation, after CD19 and CD79a, keep it as mature B cells and lose it as they turn into plasma cells.{34384709}
-
-It is the first B-cell stain most pathologists order, and it is also the target of rituximab and the other anti-CD20 antibodies. So a CD20 result answers two questions: is this a B-cell process, and can the patient get anti-CD20 therapy?
+CD20 is a transmembrane protein of B cells encoded by *MS4A1* on 11q12. It is acquired after CD19 and CD79a during B-cell maturation, retained by mature B cells and lost with plasma cell differentiation.{34384709} It is the standard first-line B-cell marker and the target of rituximab and other anti-CD20 antibodies.
 
 ## Normal tissue
-Strong, even membrane staining of B cells: the mantle zone and germinal centre of follicles, the marginal zone, scattered interfollicular B cells and the small B-cell population of the thymic medulla.{1384372} Plasma cells, T cells, histiocytes and nearly all non-lymphoid cells are negative.
+Membranous staining of B cells in the follicle mantle and germinal centre, the marginal zone, scattered interfollicular B cells and thymic medullary B cells.{1384372} Plasma cells, T cells, histiocytes and non-lymphoid cells are negative.
 
-> Reactive B cells are a built-in positive control. In a T-cell lymphoma or in classic Hodgkin lymphoma they sit in the background and should not be read as tumour.
+> Reactive B cells serve as an internal positive control. In T-cell lymphoma and classic Hodgkin lymphoma they are part of the background, not the tumour.
 
-## Uses
-### Confirming B-cell lineage
-- In a large-cell lymphoma, diffuse strong CD20 with the other B-cell markers settles the lineage; the table below gives the counts by diagnosis.
-- Pair it with PAX5 and CD79a, because several B-cell lymphomas are CD20 negative or weak (see the table under Where it is negative).
-- Clonality still needs light chains or a gene rearrangement study: CD20 marks benign and malignant B cells alike.
+## Diagnostic use
+### B-cell lineage
+- Diffuse strong staining in a large-cell lymphoma, together with PAX5 and CD79a, supports B-cell lineage.
+- Add PAX5 or CD79a, since several B-cell neoplasms are CD20 negative or weak (see below).
+- CD20 does not distinguish reactive from neoplastic B cells. Clonality requires light chain restriction or IG gene rearrangement studies.
 
-### Before anti-CD20 therapy
-A lymphoma that was CD20 positive at diagnosis can lose CD20 after rituximab-containing treatment. In one series of rebiopsied relapses, 5 of 19 had become CD20 negative, and all five patients died within a year.{19246561} State the CD20 result plainly on a relapse biopsy, and confirm the B-cell lineage with PAX5 or CD79a when CD20 is gone.
+### After anti-CD20 therapy
+CD20 may be lost after rituximab-containing therapy. In one series, 5 of 19 rebiopsied relapses were CD20 negative, and all 5 patients died within a year.{19246561} Report CD20 status on relapse biopsies and confirm B-cell lineage with PAX5 or CD79a.
 
-### Hodgkin lymphoma and its mimics
-Hodgkin and Reed-Sternberg cells are CD20 positive in about one in five cases of classic Hodgkin lymphoma, usually weakly and in a minority of the cells; it does not change the diagnosis or the outcome.{11870170} Strong, uniform CD20 in the large cells points instead to nodular lymphocyte predominant Hodgkin lymphoma or a large B-cell lymphoma.
+### Classic Hodgkin lymphoma
+Hodgkin and Reed-Sternberg cells are CD20 positive in about 20% of cases, usually weak and in a subset of cells, with no effect on diagnosis or outcome.{11870170} Strong, uniform CD20 in the large cells favours nodular lymphocyte predominant Hodgkin lymphoma or a large B-cell lymphoma.
 
-## Where it is negative
-| Setting | CD20 | Confirm lineage with |
+## Negative or weak staining
+| Diagnosis | CD20 | Other markers |
 |---|---|---|
 | **Mature B-cell neoplasms** | | |
 | Chronic lymphocytic leukaemia / small lymphocytic lymphoma | Dim | Flow cytometry; CD5, CD23, LEF1 |
 | Relapse after anti-CD20 therapy | May be lost{19246561} | PAX5, CD79a |
 | **Plasmablastic and plasma cell neoplasms** | | |
 | Plasmablastic lymphoma, primary effusion lymphoma, ALK-positive large B-cell lymphoma | Usually negative | CD138, MUM1, light chains |
-| Plasma cell myeloma | Usually negative; a subset is positive, often with t(11;14){16447802} | CD138, CD38, light chains |
-| **Precursor B cells** | | |
+| Plasma cell myeloma | Usually negative; positive in a subset, often with t(11;14){16447802} | CD138, CD38, light chains |
+| **Precursor B-cell neoplasms** | | |
 | B-lymphoblastic leukaemia / lymphoma | Variable, often negative | CD19, PAX5, TdT, CD34 |
 
-## Reported in
-Counted from the knowledge base: each row is one diagnosis with a verified CD20 result. Open the diagnosis page for the sentences and sources behind it.
-
+## Expression by diagnosis
 [[x-reported-in]]
 
 ## Pitfalls
-- Spindle epithelial cells in a subset of thymomas, mostly those with spindle-cell areas, stain with CD20. Keratin shows they are epithelial, not a lymphoma.{1384372}
-- Rare T-cell lymphomas express CD20 aberrantly. A T-cell phenotype otherwise, absent PAX5 and a clonal T-cell receptor rearrangement settle it.
+- Spindle epithelial cells in some thymomas, mainly those with spindle-cell areas, are CD20 positive. Keratin confirms they are epithelial.{1384372}
+- Rare T-cell lymphomas express CD20 aberrantly. Other T-cell markers, absent PAX5 and a clonal TR rearrangement confirm T lineage.
 
-## Names and antibodies
+## Synonyms
 [[x-names]]
 `,
   sources: {

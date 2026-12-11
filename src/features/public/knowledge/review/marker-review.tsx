@@ -73,7 +73,7 @@ export function MarkerReview({ d, pilot }: { d: MarkerPageData; pilot: Pilot | n
           "x-reported-in": d.facts.length ? <MarkerFactsTable facts={d.facts} markerId={concept.id} /> : null,
           "x-names": names.length ? (
             <p>
-              Also written as {names.join(", ")}.
+              {names.join(", ")}
             </p>
           ) : null,
         }}
