@@ -58,6 +58,9 @@ export function FactsTable({
   const hasCol = shown.some((g) => g.rows.some((r) => r.col));
   const span = hasCol ? 3 : 2;
   const italic = spec.kind === "carries";
+  // No row with a number: the column holds results, not case counts (frequency words only beside
+  // a number, owner 2026-12-05).
+  const counted = shown.some((g) => g.rows.some((r) => r.f.pooled_total || r.f.pooled_pct != null));
 
   return (
     <div className="ck-table-wrap">
@@ -65,7 +68,7 @@ export function FactsTable({
         <thead>
           <tr>
             <th>{spec.kind === "carries" ? "Alteration" : "Marker"}</th>
-            <th className="n">Cases</th>
+            <th className="n">{counted ? "Cases" : "Result"}</th>
             {hasCol && <th className="n">LymphGen</th>}
           </tr>
         </thead>
