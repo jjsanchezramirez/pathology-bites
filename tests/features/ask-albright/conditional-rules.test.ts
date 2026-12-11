@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANSWER_RULES,
   ONE_DIAGNOSIS_RULE,
+  OWN_STAIN_NUMBERS_RULE,
   PATIENT_RULE,
   isPersonalQuestion,
 } from "@/features/user/ask-albright/lib/router";
@@ -39,6 +40,11 @@ describe("conditional answer rules", () => {
     expect(ANSWER_RULES).not.toMatch(/individual case|real patients/i);
     expect(answerSystem("paragraph")).not.toContain(PATIENT_RULE);
     expect(answerSystem("paragraph", [PATIENT_RULE, ONE_DIAGNOSIS_RULE])).toContain(PATIENT_RULE);
+  });
+
+  it("keeps the own-stain-numbers rule out of the standing rules", () => {
+    expect(ANSWER_RULES).not.toContain(OWN_STAIN_NUMBERS_RULE);
+    expect(answerSystem("sentence", [OWN_STAIN_NUMBERS_RULE])).toContain("BAP1 or MTAP");
   });
 
   it("does not count the patient disclaimer itself as a leak", () => {
