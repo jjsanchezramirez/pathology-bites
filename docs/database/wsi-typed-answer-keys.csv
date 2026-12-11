@@ -1,0 +1,527 @@
+set_key,status,organ,slide_label,concept_slug,concept_id,display,also_accept,slides,flags
+f0626b393367,ready,Breast,Adenoid Cystic Carcinoma,adenoid-cystic-carcinoma,e773a57b-1668-5021-98a4-9682bc46173e,Adenoid cystic carcinoma,,1,
+cfaca17417d1,ready,Breast,Adenomyoepithelioma,adenomyoepithelioma,391d7ae4-b44b-531a-b02c-086a78abb27d,Adenomyoepithelioma,,1,
+81b73cebbfcb,ready,Breast,Angiosarcoma,angiosarcoma,6bef310e-fbb1-5707-809d-305e8c5e4fa1,Angiosarcoma,,1,
+dc56f4829554,ready,Breast,Atypical lobular hyperplasia (ALH),atypical-lobular-hyperplasia,a809f47a-3021-533b-a318-ddb0148c331e,Atypical lobular hyperplasia,,1,label trimmed to match (no-parens)
+c04fcb7ffaa8,ready,Breast,Atypical vascular lesion,atypical-vascular-lesions,a93c2f13-c04e-5514-b917-db27ad0c5685,Atypical vascular lesions,,1,
+c23335fa0766,ready,Breast,Breast implant-associated anaplastic large cell lymphoma,breast-implant-associated-anaplastic-large-cell-lymphoma,9697c063-bf6d-5239-aa98-b061ebb671b8,Breast implant–associated anaplastic large cell lymphoma,,1,
+0cedeb5efbcb,ready,Breast,Columnar cell change,columnar-cell-lesions-including-flat-epithelial-atypia,86f757fc-2bdf-5676-b06c-2de908d350af,"Columnar cell lesions, including flat epithelial atypia",,1,
+4de80e3b5385,ready,Breast,Cribriform Carcinoma,cribriform-carcinoma,9571d7bc-0928-5257-b6f0-6e2743d678d1,Cribriform carcinoma,,1,
+7c0dcd1e4bb1,ready,Breast,Fibroadenoma,fibroadenoma,7f7ead12-c8e9-50c2-b068-c66c7fff567f,Fibroadenoma,,1,
+677022323841,ready,Breast,Gynecomastia,gynaecomastia,4cd68a13-b3f3-58a0-be9b-a2b3245e3c6f,Gynaecomastia,,1,
+d5338a812b78,ready,Breast,Invasive Lobular Carcinoma,invasive-lobular-carcinoma,6123f111-cb01-5d88-a30d-c7094b89a8df,Invasive lobular carcinoma,,1,
+37e5e0a4f1f0,ready,Breast,Invasive Micropapillary Carcinoma,invasive-micropapillary-carcinoma,01639c3f-53dd-585c-97ad-083459268572,Invasive micropapillary carcinoma,,1,
+375debdaaa44,ready,Breast,Invasive papillary carcinoma,invasive-papillary-carcinoma,85cbc0e7-5c87-5266-9207-d61ef9586127,Invasive papillary carcinoma,,1,
+67037e2bd865,ready,Breast,Lobular Carcinoma In Situ,lobular-carcinoma-in-situ,767b1da1-a6c5-536a-b52d-8e8f4280b58c,Lobular carcinoma in situ,,1,
+b73cbeebc823,ready,Breast,Mammary Paget's disease,mammary-paget-disease,3056ffa3-e69b-5929-b5a3-865657eef032,Mammary Paget disease,,1,
+014d95e3c698,ready,Breast,Microglandular adenosis,microglandular-adenosis,f25fc60f-f4e0-5c9e-b857-097e57de86eb,Microglandular adenosis,,1,
+4390f8d263d6,ready,Breast,Microinvasive Carcinoma,microinvasive-carcinoma,4f1e9169-26fd-59f3-9f8b-7637b770c24d,Microinvasive carcinoma,,1,hard: <25% correct on multiple choice
+543007688cbf,ready,Breast,Mucinous Carcinoma,mucinous-carcinoma,62c94717-bba9-5640-86a0-8ec33df31e42,Mucinous carcinoma,,1,
+eb67b475a63f,ready,Breast,Myofibroblastoma,myofibroblastoma,1e32d21d-5ef6-5d73-a192-2e5f360968ec,Myofibroblastoma,,1,
+51a6f7c466bf,ready,Breast,Nipple adenoma,nipple-adenoma,2caf8176-d4c8-5d6a-8cd9-ca6bec0635bc,Nipple adenoma,,1,
+b3545180e291,ready,Breast,Phyllodes tumor,phyllodes-tumour,ff372c92-a1d3-5af4-a537-a54bef9bdb74,Phyllodes tumour,,1,
+40a82b2d8bbc,ready,Breast,Pseudoangiomatous stromal hyperplasia (PASH),pseudoangiomatous-stromal-hyperplasia,10345be7-4141-55b5-8239-4a58968f9855,Pseudoangiomatous stromal hyperplasia,,1,label trimmed to match (no-parens)
+8cd1e8014ba2,ready,Breast,Radial Sclerosing lesion (Radial Scar),radial-scar-complex-sclerosing-lesion,93069c14-3de9-54a6-a595-a09613977c72,Radial scar / complex sclerosing lesion,,1,label trimmed to match (no-parens)
+8e24a61d2844,ready,Breast,Sclerosing adenosis,sclerosing-adenosis,a944df0f-6e23-54d6-9808-c320df743116,Sclerosing adenosis,,1,
+9e2736b8fe5b,ready,Breast,Secretory Carcinoma,secretory-carcinoma,4ff4fc29-49c4-57d0-ac2d-7a9f3330f3e3,Secretory carcinoma,,1,
+0a005b55c511,ready,Breast,Syringomatous Tumor,syringomatous-tumour,655bba8c-1076-5e39-ab80-d0eaecd0990e,Syringomatous tumour,,1,
+943dd5bcc8a0,ready,Breast,Tubular adenoma,tubular-adenoma,b3fe2592-37f1-5482-9e4b-20b7115e3149,Tubular adenoma,,1,
+610a7d463ae2,ready,Breast,Tubular Carcinoma,tubular-carcinoma,18f67d9e-4fe4-5bcc-80e0-5f61d0d7b0a0,Tubular carcinoma,,1,
+f25717ef6132,check,Breast,Duct carcinoma in situ,ductal-carcinoma-in-situ,b8b852ff-65b1-5e43-84c6-51f72c50b23b,Ductal carcinoma in situ,,1,label typo? matched by spelling
+6546baaa35ac,check,Breast,Usual duct hyperplasia,usual-ductal-hyperplasia,9aea820c-c74d-5009-8492-b86c65b8ddd4,Usual ductal hyperplasia,,1,label typo? matched by spelling
+c77dbecce21b,ready,Heart,Cardiac angiosarcoma,cardiac-angiosarcoma,b59af43a-75a9-5d12-9b59-85b5dbf509fc,Cardiac angiosarcoma,,1,
+d4ca4b2cae36,ready,Heart,Cardiac fibroma,cardiac-fibroma,1c13caba-229d-56f4-8853-30cd6048fe11,Cardiac fibroma,,1,
+db8566ac4b1a,ready,Heart,Cardiac myxoma,cardiac-myxoma,30c44fed-dc29-5d3e-981d-f7a4e0c87989,Cardiac myxoma,,1,
+c11140a0609d,ready,Heart,Cardiac rhabdomyoma,cardiac-rhabdomyoma,b3945403-4afd-5e20-a68d-ccbc41ae0457,Cardiac rhabdomyoma,,1,hard: <25% correct on multiple choice
+c192bb8f474f,ready,Blood vessel,Intimal Sarcoma,intimal-sarcoma,67898aae-7b6c-5dad-9d6f-c84a5572a516,Intimal sarcoma,,1,
+d1bd18f98c8f,ready,Heart,Intimal sarcoma,intimal-sarcoma,67898aae-7b6c-5dad-9d6f-c84a5572a516,Intimal sarcoma,,1,hard: <25% correct on multiple choice
+dca5803f9315,ready,Adrenal,Adrenocortical adenoma,adrenal-cortical-adenoma,f0ec2186-30eb-50a4-8619-95e4247b17ae,Adrenal cortical adenoma,,1,
+ea9716b03fec,ready,Adrenal,Adrenocortical carcinoma,adrenal-cortical-carcinoma,1cb9d09f-9540-56c9-8fcd-27b7f07f61ad,Adrenal cortical carcinoma,,1,hard: <25% correct on multiple choice
+728ca7754524,ready,Thyroid,Anaplastic thyroid carcinoma,anaplastic-thyroid-carcinoma,77e8f5cf-76b2-5433-9b02-bf161a603b31,Anaplastic thyroid carcinoma,,1,
+089271029335,ready,Thyroid,Follicular carcinoma,follicular-thyroid-carcinoma,33d40b17-450b-5ce6-b932-c53b89a779d8,Follicular thyroid carcinoma,,1,
+e2a445d2cc7f,ready,Thyroid,Hyalinizing Trabecular Tumor,hyalinizing-trabecular-tumour,c654276b-6d41-5dfc-aff7-a669a35f123c,Hyalinizing trabecular tumour,,1,
+d72b9853cfd7,ready,Thyroid,Medullary thyroid carcinoma,medullary-thyroid-carcinoma,ac8fa21a-37a9-5d40-ba60-f7e915a8ff34,Medullary thyroid carcinoma,,1,
+f0434d744a9f,ready,Adrenal,Neuroblastoma,neuroblastoma,37f08331-366e-5b25-a167-d9d200f8b32e,Neuroblastoma,,1,
+405c24f79b8b,ready,Thyroid,Papillary thyroid carcinoma,papillary-thyroid-carcinoma,2c9e3da2-4b40-5c31-991c-a10e7c248b22,Papillary thyroid carcinoma,,1,
+27d7657b3ac4,ready,Thyroid,"Papillary thyroid carcinoma, microcarcinoma",papillary-thyroid-carcinoma,2c9e3da2-4b40-5c31-991c-a10e7c248b22,Papillary thyroid carcinoma,,1,label trimmed to match (before-comma)
+620b8b9f3c58,ready,Parathyroid,Parathyroid Adenoma,parathyroid-adenoma,a92d150c-1be1-5b87-bcba-46c21e6c1762,Parathyroid adenoma,,1,
+0696179a1aac,ready,Parathyroid,Parathyroid Carcinoma,parathyroid-carcinoma,a21cef17-5ea5-5de4-8e4e-dec34c4e09cf,Parathyroid carcinoma,,1,
+48b11d65713f,check,Thyroid,Follicular adenoma,follicular-adenoma-with-papillary-hyperplasia,21580a50-d0e6-5519-a202-df4f21d19f72,Follicular adenoma with papillary hyperplasia,,1,
+98d8914867ba,check,Adrenal,Pheochromocytoma,phaeochromocytoma,ec426c40-0f3b-51cf-b043-55d0d23db9d7,Phaeochromocytoma,,1,label typo? matched by spelling
+5f1744e23409,check,Thyroid,Poorly differentiated thyroid carcinoma,poorly-differentiated-thyroid-carcinoma-pdtc,fd0afc2a-1d29-5ff0-8f62-39378eddb01f,Poorly differentiated thyroid carcinoma (PDTC),,1,label too specific for H&E (subtype/grade/marker) | hard: <25% correct on multiple choice
+c987ae5c66ab,ready,Ear,Ceruminous Adenocarcinoma,ceruminous-adenocarcinoma,ed902c12-fb15-522c-b26d-758b53ac06e4,Ceruminous adenocarcinoma,,1,
+1f5f07f3c4d7,ready,Ear,Cholesteatoma,cholesteatoma,77573984-7b61-5e04-a71a-c3ca259590d8,Cholesteatoma,,1,
+3088f915e468,ready,Eye,Retinoblastoma,retinoblastoma,b5043faa-4321-5f05-bbc9-686f6b7dc1de,Retinoblastoma,,2,
+c15b4134dd8b,ready,Anus,Basaloid squamous cell carcinoma,basaloid-squamous-cell-carcinoma,6c183f90-3f5e-5efa-8f1e-dcd2ad99d909,Basaloid squamous cell carcinoma,,1,
+6f2d7fe6a278,ready,Small bowel,Enteropathy-Associated T-Cell Lymphoma,enteropathy-associated-t-cell-lymphoma,8f8bccd1-edc6-5044-a4ff-86558173cffa,Enteropathy-associated T-cell lymphoma,,1,
+4e083735256f,ready,Stomach,Fundic gland polyp,fundic-gland-polyps,e1a00372-8170-52ed-8c8a-bc17429680a0,Fundic gland polyps,,1,
+82cb28d9fecc,ready,Colon,Ganglioneuroma,ganglioneuroma,20cc43d0-871f-5d46-8f09-1cb2c89318bc,Ganglioneuroma,,1,
+e8ff5b7a48b8,ready,Stomach,Gastric adenocarcinoma,gastric-adenocarcinoma,5089030c-7b8d-556d-b659-9195b91ba74d,Gastric adenocarcinoma,,1,
+31cc68f0ef1f,ready,Stomach,Gastric hyperplastic polyp,gastric-hyperplastic-polyps,ab92e16e-f720-539b-bdc8-329a0b1aa05e,Gastric hyperplastic polyps,,1,
+34e1d7befeb4,ready,Stomach,Gastrointestinal stromal tumor,gastrointestinal-stromal-tumour,8d7bad12-491a-5711-a349-ac897b395de0,Gastrointestinal stromal tumour,,1,
+70d912463a73,ready,Anus,Hidradenoma papilliferum,hidradenoma-papilliferum,1b1f4341-4af2-57ab-bd99-9c99b08d0ab4,Hidradenoma papilliferum,,1,
+c8e3a595ad24,ready,Colon,Hyperplastic polyp,hyperplastic-polyp,1f69a27a-c83f-55fb-ad04-76fe5521ec98,Hyperplastic polyp,,1,
+7020000dcebe,ready,Anus,Inflammatory cloacogenic polyp,inflammatory-cloacogenic-polyp,25fd93a7-20b3-5335-930c-d2e034a707b3,Inflammatory cloacogenic polyp,,1,
+af31d5b08283,ready,Stomach,Inflammatory fibroid polyp,inflammatory-fibroid-polyp,9ab4a1e4-7396-56ae-ae4a-c0d581baca4c,Inflammatory fibroid polyp,,1,
+832a126499d9,ready,Colon,Leiomyoma,leiomyoma,4e31a348-9a72-587c-be13-a725e343fcfe,Leiomyoma,,1,
+4df39add98f2,ready,Appendix,Low-grade Appendiceal Mucinous Neoplasm (LAMN),low-grade-appendiceal-mucinous-neoplasm,7790808c-be4d-58eb-b85b-57507916a6a3,Low-grade appendiceal mucinous neoplasm,,1,label trimmed to match (no-parens)
+479e52c7efcc,ready,Anus,Paget's disease (extramammary),extramammary-paget-disease,2a0c05ad-15ac-5ed6-9b09-1bff0feb76ef,Extramammary Paget disease,,1,label trimmed to match (no-parens)
+8b9b5687a4d9,ready,Colon,Perineurioma,perineurioma,881d9541-df1e-5ecf-97ea-3c69d468faa3,Perineurioma,,1,
+40640bd6eff2,ready,Anus,Small cell neuroendocrine carcinoma,small-cell-neuroendocrine-carcinoma,2c1c1c74-def8-5223-ac57-a861d1f9cafe,Small cell neuroendocrine carcinoma,,1,
+83852e680207,ready,Esophagus,Squamous cell carcinoma of esophagus,squamous-cell-carcinoma,998a3cb1-e926-593e-8dc6-a5d6b7b95db5,Squamous cell carcinoma,,1,label trimmed to match (no-site)
+6e8b80fda41c,ready,Esophagus,Squamous papilloma,squamous-papilloma,a540a6a1-2f35-50f3-a7ff-4023ff1bd542,Squamous papilloma,,1,
+95492c96d92a,ready,Colon,Traditional serrated adenoma,traditional-serrated-adenoma,3e9cdb4d-d399-5a1c-b98a-be421183735f,traditional serrated adenoma,,1,
+80cae7628489,check,Appendix,Endometriosis,endometriosis-and-derived-tumours,9ff8ddfc-7ae0-5066-a400-b0127a248025,Endometriosis and derived tumours,,1,
+891f0f6dcd6c,check,Small bowel,Lymphangioma,lymphatic-malformation,5ca6ace6-c53e-5381-839e-ceb669b5b524,Lymphatic malformation,,1,name shared by several KB entities
+9ea21819c140,check,Rectum,Mucosal prolapse,mucosal-prolapse-polyp,70030017-0e37-5560-81a3-e801b7c0f69b,mucosal prolapse polyp,,1,
+c32a7c938713,check,Stomach,Pyloric gland adenoma,mass-forming-intracholecystic-neoplasm,db9d9111-0cdf-53d0-810f-2399d2b996f9,Mass-forming intracholecystic neoplasm,,1,hard: <25% correct on multiple choice | matched only through a not-recommended/obsolete name
+f30ff999ae29,check,Colon,Sessile serrated lesion/polyp,sessile-serrated-lesion,07821dde-0e4d-588a-a03a-0d1155f74965,sessile serrated lesion,,1,label trimmed to match (slash-part) | label ambiguous or compound
+7f7d9c5d0da3,ready,Kidney,Acquired cystic disease-associated renal cell carcinoma,acquired-cystic-disease-associated-renal-cell-carcinoma,6afa235d-17df-5b7a-89ad-b3880bfb5e7d,Acquired cystic disease-associated renal cell carcinoma,,1,
+789925cc1e45,ready,Kidney,Chromophobe renal cell carcinoma,chromophobe-renal-cell-carcinoma,3ff08cff-5087-58d9-9d8e-c23afae5c35e,Chromophobe renal cell carcinoma,,1,
+0723b73758b1,ready,Kidney,Collecting duct carcinoma,collecting-duct-carcinoma,9586b799-2707-55bd-9f39-2d90826d497f,Collecting duct carcinoma,,1,
+1f32a2acffe4,ready,Testis,Embryonal carcinoma,embryonal-carcinoma,0e03773f-645f-58f5-a35f-c58658594226,Embryonal carcinoma,,1,
+3d942e7e46be,ready,Kidney,Eosinophilic solid and cystic renal cell carcinoma,eosinophilic-solid-and-cystic-renal-cell-carcinoma,c6546338-988c-5878-81d5-67523afd4507,Eosinophilic solid and cystic renal cell carcinoma,,1,hard: <25% correct on multiple choice
+a9140fbc3eb3,ready,Testis,Germ Cell Neoplasia In situ (“GCNIS”),germ-cell-neoplasia-in-situ,58acfd66-57c8-569d-918c-bba3ee2f89c7,Germ cell neoplasia in situ,,1,label trimmed to match (no-parens)
+3c33a380a98a,ready,Bladder,Invasive urothelial carcinoma,invasive-urothelial-carcinoma,279e71f4-788e-5c4d-adb8-bf16f5bcc93f,Invasive urothelial carcinoma,,1,
+05429ed9211f,ready,Bladder,Inverted urothelial papilloma,inverted-urothelial-papilloma,1eaf0af4-b6b1-5c4a-9618-cf6a53486e27,Inverted urothelial papilloma,,1,
+055ae54eef0b,ready,Bladder,Leiomyosarcoma of bladder,leiomyosarcoma,47a0f25b-77a6-56a2-8280-a05310b53a61,Leiomyosarcoma,,1,label trimmed to match (no-site)
+f9ea37426f97,ready,Kidney,Mesoblastic Nephroma,mesoblastic-nephroma,e7258ce1-6195-5035-8b9d-2f43673e7041,Mesoblastic nephroma,,1,
+135b367285f9,ready,Kidney,Metanephric adenoma,metanephric-adenoma,56830034-235f-5fc6-adc5-35f4067a3297,Metanephric adenoma,,1,
+9abb2a25efb6,ready,Kidney,Multilocular cystic renal neoplasm of low malignant potential,multilocular-cystic-renal-neoplasm-of-low-malignant-potential,2b3335e7-4b6b-5b2e-a0db-e2d02c86fd8a,Multilocular cystic renal neoplasm of low malignant potential,,1,
+3d861adf24e3,ready,Bladder,"Non-invasive papillary urothelial carcinoma, high-grade",non-invasive-papillary-urothelial-carcinoma-high-grade,0690cd67-63e2-5e97-9c5b-d03748911271,"Non-invasive papillary urothelial carcinoma, high-grade",,1,
+c7edbf8bc99e,ready,Bladder,"Non-invasive papillary urothelial carcinoma, low-grade",non-invasive-papillary-urothelial-carcinoma-low-grade,75e8e7ad-4adf-589e-8c43-ecd8a4b908d6,"Non-invasive papillary urothelial carcinoma, low-grade",,1,
+1a9d930d24f1,ready,Bladder,Papillary urothelial neoplasm of low malignant potential,papillary-urothelial-neoplasm-of-low-malignant-potential,c388ce90-de02-521c-86d0-533145008fdf,Papillary urothelial neoplasm of low malignant potential,,1,
+0f3e7b0430c4,ready,Bladder,Paraganglioma of bladder,paraganglioma,9dd732f9-8553-5fe1-8e8e-5d75e7feb05f,Paraganglioma,,1,label trimmed to match (no-site)
+184e96c3dbb3,ready,Testis,Seminoma,seminoma,21ee5b03-7539-5c0d-b56a-bf775a2699cc,Seminoma,,1,
+a41b094edec0,ready,Bladder,Small cell neuroendocrine carcinoma of bladder,small-cell-neuroendocrine-carcinoma,2c1c1c74-def8-5223-ac57-a861d1f9cafe,Small cell neuroendocrine carcinoma,,1,label trimmed to match (no-site)
+60be12be9284,ready,Kidney,Tubulocystic renal cell carcinoma,tubulocystic-renal-cell-carcinoma,33726190-77fb-5a33-9dc4-3b0bca3669bb,Tubulocystic renal cell carcinoma,,1,
+5b51aa5249d9,ready,Bladder,Urothelial carcinoma in-situ,urothelial-carcinoma-in-situ,1a637fc7-d456-5f4d-a477-962c296730b2,Urothelial carcinoma in situ,,1,
+aaef8f940d36,ready,Bladder,Urothelial papilloma,urothelial-papilloma,8d35bc6d-8d24-5d42-9266-f91df1dd21b3,Urothelial papilloma,,1,
+0a4d9bbdb647,ready,Kidney,Wilms Tumor,nephroblastoma,c179e9f3-936a-5a0f-9f8f-95de0fccb28f,Nephroblastoma,,1,
+c5ef13605277,check,Kidney,Papillary adenoma,papillary-adenoma-of-the-lung,495fb078-3395-5c8a-b735-867b830d1821,Papillary adenoma of the lung,,1,hard: <25% correct on multiple choice
+fa80cf279dc0,check,Kidney,SMARCB1-deficient renal medullary carcinoma,smarcb1-deficient-renal-medullary-carcinoma,e1f3511a-0b99-55dd-9c84-0b584293b306,SMARCB1-deficient renal medullary carcinoma,,1,label too specific for H&E (subtype/grade/marker)
+4c7f3ff1def8,ready,Uterus,Adenosarcoma,adenosarcoma,243b83e7-096c-5591-8db9-760821958505,Adenosarcoma,,1,
+ce099b38afc4,ready,Ovary,Adult granulosa cell tumor,adult-granulosa-cell-tumour,90ed3a54-863f-53b5-8159-ed7086ad6d19,Adult granulosa cell tumour,,1,
+a56d622992a9,ready,Uterus,Atypical polypoid adenomyoma,atypical-polypoid-adenomyoma,222bd207-b3f5-585b-bc34-21f0bb927532,Atypical polypoid adenomyoma,,1,
+f43a4f595265,ready,Vagina,Bartholin duct cyst,bartholin-gland-cyst,03e3d8ef-826f-5d7b-b494-2548d33eba76,Bartholin gland cyst,,1,
+ddb1d51cb39d,ready,Ovary,Benign Brenner tumor,female-genital-benign-brenner-tumours-4efd65,4efd65c3-b8e8-5134-8c95-6c130e3f3f02,Benign Brenner tumours,,1,
+06444bae1359,ready,Uterus,Carcinosarcoma,carcinosarcoma,d17aaa96-75f9-5688-a609-869a36f310cb,Carcinosarcoma,,1,
+5dd2bfeb11fc,ready,Vulva,Cellular angiofibroma,cellular-angiofibroma,cc12257e-b7d1-5a86-b682-e1299adc3a36,Cellular angiofibroma,,1,
+9c331e680656,ready,Placenta,Chorangioma,haemangioma-of-placenta,bdba37d5-53a1-5468-a04a-5277730088a5,Haemangioma of placenta,,1,
+114181e7e566,ready,Ovary,Clear cell carcinoma,clear-cell-carcinoma,6b033ad5-802a-5190-82b9-cabbb12bb9e7,Clear cell carcinoma,,1,
+ce11bb12c4da,ready,Uterus,Clear cell carcinoma,clear-cell-carcinoma,6b033ad5-802a-5190-82b9-cabbb12bb9e7,Clear cell carcinoma,,1,
+8ab9b9777b74,ready,Placenta,Complete mole,complete-hydatidiform-mole,4a8daa6e-09ca-5506-9bea-8406163a4073,Complete hydatidiform mole,,1,
+0b5b73a0fa93,ready,Vagina,Embryonal rhabdomyosarcoma,embryonal-rhabdomyosarcoma,bec0bde0-772d-5208-9db4-b6fd2666756d,Embryonal rhabdomyosarcoma,,1,
+b7ec11abca35,ready,Cervix,Endocervical polyp,endocervical-polyp,e52e053f-7e13-5d6e-87c9-112de99db9b0,Endocervical polyp,,2,
+b10cdcfffa96,ready,Uterus,Endometrioid carcinoma,endometrioid-carcinoma,4334cdc9-7b4e-5575-a8bd-44c7ea6ca1f4,Endometrioid carcinoma,,1,
+1b5f8d2bef3a,ready,Vulva,Extramammary pagets disease,extramammary-paget-disease,2a0c05ad-15ac-5ed6-9b09-1bff0feb76ef,Extramammary Paget disease,,1,
+53ed0ec8cf8f,ready,Vulva,Fibroepithelial stromal polyp,fibroepithelial-stromal-polyp,a38456a3-6f72-51e3-8ad7-7194f32d2a0f,Fibroepithelial stromal polyp,,1,
+51bf0f405e74,ready,Ovary,Gonadoblastoma,gonadoblastoma,b030bb23-9f4c-5059-b9b3-31168b95f8a7,Gonadoblastoma,,1,
+09f3ce983820,ready,Vulva,Hidradenoma papilliferum,hidradenoma-papilliferum,1b1f4341-4af2-57ab-bd99-9c99b08d0ab4,Hidradenoma papilliferum,,1,
+17e936e5e790,ready,Uterus,Inflammatory myofibroblastic tumor,inflammatory-myofibroblastic-tumour,ce6b383e-c506-554f-b628-135ffc4464c3,Inflammatory myofibroblastic tumour,,1,
+f8cc57d93b92,ready,Uterus,Leiomyoma,leiomyoma,4e31a348-9a72-587c-be13-a725e343fcfe,Leiomyoma,,1,
+98ddb5c57f0b,ready,Ovary,Mature teratoma,mature-teratoma-including-somatic-neoplasms-arising-from-teratoma,e17c78bb-de7a-5799-bede-8d6eee88fd16,Mature teratoma,,1,
+2a2a545bc85f,ready,Uterus,PEComa,pecoma,71a33707-01f0-50d9-be1f-bdbea8606756,PEComa,,1,
+65a89e7b96a0,ready,Ovary,Serous borderline tumor,serous-borderline-tumour,af2261dc-99b8-5096-90c2-805d1d843a07,Serous borderline tumour,,1,
+8dc6124c7195,ready,Uterus,Serous carcinoma,serous-carcinoma,3a0957d0-adba-54d8-8dca-39dcdcba8acb,Serous carcinoma,,1,
+f6191760f20f,ready,Ovary,Sex cord tumor with annular tubules,sex-cord-tumour-with-annular-tubules,a92e9719-955b-57cb-9cac-98fcdc1a7e24,Sex cord tumour with annular tubules,,1,
+efa69f636167,ready,Uterus,Smooth muscle tumors of uncertain malignant potential (STUMP),smooth-muscle-tumour-of-uncertain-malignant-potential,7d0eb545-9f3c-5073-8cc7-78f8fdbb442c,Smooth muscle tumour of uncertain malignant potential,,1,label trimmed to match (no-parens)
+fba18a48fc3f,ready,Uterus,Uterine tumor resembling ovarian sex-cord tumor (UTROSCT),uterine-tumour-resembling-ovarian-sex-cord-tumour,4f1127e8-1426-57c9-a240-db65861d1526,Uterine tumour resembling ovarian sex cord tumour,,1,label trimmed to match (no-parens)
+fe1dea918966,ready,Vulva,Verrucous carcinoma,verrucous-carcinoma,b24680cd-6a64-5ca0-95ab-f2f7520c41ea,verrucous carcinoma,,1,
+0f075cc114b9,check,Ovary,High grade serous carcinoma,serous-carcinoma,3a0957d0-adba-54d8-8dca-39dcdcba8acb,Serous carcinoma,High-grade serous carcinoma,1,label too specific for H&E (subtype/grade/marker) | broadened from the specific label
+80272fd33d8f,check,Placenta,Placental site nodule,placental-site-nodule-and-plaque,876c54e5-8e2d-5c8e-a4a5-82efda9c3253,Placental site nodule and plaque,,1,
+59471cfe73de,ready,Salivary gland,Acinic cell carcinoma,acinic-cell-carcinoma,cda33d32-2db5-5743-a426-632275c1c2be,Acinic cell carcinoma,,1,
+378dfd2707e0,ready,Salivary gland,Adenoid cystic carcinoma,adenoid-cystic-carcinoma,e773a57b-1668-5021-98a4-9682bc46173e,Adenoid cystic carcinoma,,1,
+7c4ce20d2a90,ready,Mandible and maxilla,Ameloblastic carcinoma,ameloblastic-carcinoma,1ae13d06-8b9d-5659-84d7-41970616bc30,Ameloblastic carcinoma,,1,
+458ad0fe5fba,ready,Mandible and maxilla,Ameloblastic fibroma,ameloblastic-fibroma,10b30dc0-befb-50bb-ab14-847b4c52e381,Ameloblastic fibroma,,1,
+3a35c6aeb6e6,ready,Mandible and maxilla,Aneurysmal Bone Cyst,aneurysmal-bone-cyst,f38e2dce-6dbd-5853-ac30-21857b0e1b5a,Aneurysmal bone cyst,,1,
+f084458791a4,ready,Mandible and maxilla,Aneurysmal bone cyst,aneurysmal-bone-cyst,f38e2dce-6dbd-5853-ac30-21857b0e1b5a,Aneurysmal bone cyst,,1,hard: <25% correct on multiple choice
+6fdf809ddf76,ready,Salivary gland,Basal cell adenoma,basal-cell-adenoma,970507fc-32be-533c-9984-e1f3b5a1dbf5,Basal cell adenoma,,1,
+a5f76a8b4da5,ready,Oral cavity,Basaloid Squamous Cell Carcinoma,basaloid-squamous-cell-carcinoma,6c183f90-3f5e-5efa-8f1e-dcd2ad99d909,Basaloid squamous cell carcinoma,,1,
+7e4a4b6cb2b1,ready,Neck,Branchial Cleft Cyst,branchial-cleft-cyst,aea3c89e-dded-52fa-868a-8d78d60b4c07,Branchial cleft cyst,,1,
+40be641dae91,ready,Mandible and maxilla,Calcifying Odontogenic cyst,calcifying-odontogenic-cyst,ae17c559-9a62-5de4-9612-42ed985b4380,Calcifying odontogenic cyst,,1,
+b0b3a739987d,ready,Salivary gland,Carcinoma ex pleomorphic adenoma,carcinoma-ex-pleomorphic-adenoma,d562fe86-cd07-5de6-a352-22582da04c21,Carcinoma ex pleomorphic adenoma,,1,
+309a05bc2114,ready,Mandible and maxilla,Cherubism,cherubism,16016f23-6a58-5fff-8ca6-474318eecde8,Cherubism,,1,
+2d93a10e43d8,ready,Larynx,Chondrosarcoma of Larynx,chondrosarcoma,e55b93a1-ff7e-57dc-b823-f6efd8f53295,Chondrosarcoma,,1,label trimmed to match (no-site)
+5b354d6c4bae,ready,Mandible and maxilla,Clear Cell Odontogenic Carcinoma,clear-cell-odontogenic-carcinoma,4a4e1f02-d59a-5f87-80a5-e41cfbe5b0b3,Clear cell odontogenic carcinoma,,1,
+405931e655d0,ready,Neck,Dermoid Cyst,dermoid-cyst-nos,73ee533d-469b-5694-99f4-a6331839fc7b,dermoid cyst NOS,,1,
+64780fcb9f03,ready,Salivary gland,Epithelial myoepithelial carcinoma,epithelial-myoepithelial-carcinoma,2057aa61-7031-5121-b11b-0379fc81e9ce,Epithelial-myoepithelial carcinoma,,1,
+64c3ebf21b8b,ready,Sinonasal cavity,"Extranodal NK/T-cell Lymphoma, Nasal Type",extranodal-nk-t-cell-lymphoma,23cb4bb7-258f-527a-827e-ad8829eff02d,Extranodal NK/T-cell lymphoma,,1,
+86697927c6f6,ready,Mandible and maxilla,Gingival cyst,gingival-cysts,561ff8a2-5f08-5033-8cfb-3cf3cdeef1df,Gingival cysts,,1,
+0dfb7112c990,ready,Mandible and maxilla,Glandular odontogenic cyst,glandular-odontogenic-cyst,28f07314-544c-5111-bd58-1f3c1a78d59d,Glandular odontogenic cyst,,1,hard: <25% correct on multiple choice
+ab05a0da6d28,ready,Oral cavity,Granular cell tumor,granular-cell-tumour,802e4b47-0f8b-5101-9ef5-63071246e3ba,Granular cell tumour,,1,
+ea188c5ccccd,ready,Salivary gland,Lymphoepithelial carcinoma,lymphoepithelial-carcinoma,c230b1fc-ea56-5780-977a-16e183346c17,Lymphoepithelial carcinoma,,1,
+cb5a442ffc0e,ready,Salivary gland,Mammary analogue secretory carcinoma,secretory-carcinoma,4ff4fc29-49c4-57d0-ac2d-7a9f3330f3e3,Secretory carcinoma,,1,
+9edbbb9934f9,ready,Oral cavity,Mild squamous dysplasia,mild-squamous-dysplasia,d12a5a87-17fc-583c-9c5a-ba9e87acaa12,Mild squamous dysplasia,,1,
+c86bff78d78f,ready,Salivary gland,Mucoepidermoid carcinoma,mucoepidermoid-carcinoma,47cd2d06-e2f0-52c3-a602-3afa75019975,Mucoepidermoid carcinoma,,1,
+9c6685b7ee68,ready,Sinonasal cavity,Mucosal Melanoma,mucosal-melanoma,a83541eb-5d15-5649-9a9d-aa247b927be3,Mucosal melanoma,,1,
+5bf7a5bfd6a2,ready,Oral cavity,Multifocal Epithelial Hyperplasia (Heck's Disease),multifocal-epithelial-hyperplasia,a761a24f-2431-5e49-9542-8257daf11b5c,Multifocal epithelial hyperplasia,,1,label trimmed to match (no-parens)
+3f020e9c4e59,ready,Salivary gland,Myoepithelial carcinoma,myoepithelial-carcinoma,6aa53327-f9c1-5288-8e1e-ed8f5c40a80e,Myoepithelial carcinoma,,1,
+513a3609ad62,ready,Salivary gland,Myoepithelioma,myoepithelioma,4ab78702-bc7e-523f-8190-f1d0b5b4bec2,Myoepithelioma,,1,
+c61d0aad4150,ready,Sinonasal cavity,Nasopalatine Duct cyst,nasopalatine-duct-cyst,2eae529c-e049-56f8-8c9e-c1981466975c,Nasopalatine duct cyst,,1,
+ce4f64a3c7fd,ready,Nasopharynx,Nasopharyngeal Carcinoma,nasopharyngeal-carcinoma,2bb24f18-c5d6-571b-a381-2bf5429d4366,Nasopharyngeal carcinoma,,1,
+d626921b7069,ready,Oral cavity,Necrotizing Sialometaplasia,necrotizing-sialometaplasia,6c74f0a1-5ff6-5d70-b6b4-df7d34c09425,Necrotizing sialometaplasia,,1,
+411c46b3b8f5,ready,Mandible and maxilla,Odontogenic fibroma,odontogenic-fibroma,f301a37b-e538-52d0-9759-f4f125f908dd,Odontogenic fibroma,,1,
+1b450196fabf,ready,Mandible and maxilla,Odontogenic Keratocyst,odontogenic-keratocyst,faa7218f-04f0-5c55-a5b2-79aad7f1c50d,Odontogenic keratocyst,,1,
+364bd3111cdb,ready,Mandible and maxilla,Odontogenic Myxoma,odontogenic-myxoma,1b457166-c6d0-599c-8200-64d453a24c21,Odontogenic myxoma,,1,
+b222446db87a,ready,Mandible and maxilla,Odontoma,odontoma,b06f9593-3d89-529e-86fa-1e005ecc392f,Odontoma,,1,
+d6b5cd014692,ready,Sinonasal cavity,Olfactory Neuroblastoma,olfactory-neuroblastoma,d706dd32-80f7-5f37-8f27-1e7f4fa5b3f5,Olfactory neuroblastoma,,1,
+b533a93ee5e8,ready,Salivary gland,Oncocytoma,oncocytoma,fb839d4f-fcaf-558f-adfa-a6927d6bba3b,Oncocytoma,,1,
+f219c0a8b477,ready,Oral cavity,Papillary squamous cell carcinoma,papillary-squamous-cell-carcinoma,ad3c107b-6fd7-5f5d-ac0f-71ada985da94,Papillary squamous cell carcinoma,,1,
+8b8f224fb1b4,ready,Mandible and maxilla,Peripheral Giant Cell Granuloma,peripheral-giant-cell-granuloma,b1fd430b-0dab-58f7-a68a-3098ce5872fc,Peripheral giant cell granuloma,,1,
+1f50d178cf07,ready,Oral Cavity,Plasmacytoma,plasmacytoma,a8fc1502-955d-5f25-9dc0-9185665039d7,Plasmacytoma,,1,
+279951f993f1,ready,Salivary gland,Pleomorphic adenoma,pleomorphic-adenoma,4b23ac8d-bc6f-515f-8a7c-9d7a4810d878,Pleomorphic adenoma,,1,
+a484bdc1a70e,ready,Mandible and maxilla,Radicular cyst (Periapical cyst),radicular-cyst,83cab471-7e6f-5bc5-aa90-294c55c223dc,Radicular cyst,,1,label trimmed to match (no-parens)
+432265e47518,ready,Neck,Rhabdomyoma,rhabdomyoma,6d358ef0-b973-55f4-9ab4-79f2b8257b2c,Rhabdomyoma,,1,
+a5473810e967,ready,Salivary gland,Salivary duct carcinoma,salivary-duct-carcinoma,04569921-fc6a-5c49-8151-6e4952396d44,Salivary duct carcinoma,,1,
+b2782a601f92,ready,Salivary gland,Sebaceous adenoma,sebaceous-adenoma,56086e25-d085-5323-b4f7-bba1f894af64,Sebaceous adenoma,,1,hard: <25% correct on multiple choice
+2dd048582cec,ready,Mandible and maxilla,Simple bone cyst (Unicameral bone cyst),simple-bone-cyst,ac98a54d-618f-5306-8d51-34665438055f,Simple bone cyst,,1,label trimmed to match (no-parens)
+c422c57dfe97,ready,Sinonasal cavity,Sinonasal Undifferentiated Carcinoma (SNUC),sinonasal-undifferentiated-carcinoma,6fe8402f-54db-54ce-87b6-1dc20a976ba8,Sinonasal undifferentiated carcinoma,,1,label trimmed to match (no-parens)
+0e65783de302,ready,Oral cavity,"Squamous cell carcinoma, conventional type",squamous-cell-carcinoma,998a3cb1-e926-593e-8dc6-a5d6b7b95db5,Squamous cell carcinoma,,1,label trimmed to match (before-comma)
+d37142fa3fa5,ready,Oral cavity,"Squamous cell carcinoma, Spindle cell type",squamous-cell-carcinoma,998a3cb1-e926-593e-8dc6-a5d6b7b95db5,Squamous cell carcinoma,,1,label trimmed to match (before-comma)
+b2e6ada56bc8,ready,Oral cavity,"Squamous cell carcinoma, verrucous type",squamous-cell-carcinoma,998a3cb1-e926-593e-8dc6-a5d6b7b95db5,Squamous cell carcinoma,,1,label trimmed to match (before-comma)
+d8e6a2e1c483,ready,Oral cavity,Squamous papilloma,squamous-papilloma,a540a6a1-2f35-50f3-a7ff-4023ff1bd542,Squamous papilloma,,1,
+4d8844ce70a6,ready,Neck,Thyroglossal duct cyst,thyroglossal-duct-cyst,ff3b1074-9cc7-5ece-be98-05b1f646a5ed,Thyroglossal duct cyst,,1,
+6bd06afbe99b,ready,Oral cavity,Verruca vulgaris,verruca-vulgaris,4db7664b-9b70-5609-8be7-a030ce36ce16,Verruca vulgaris,,1,
+5ed2dc866b3f,ready,Salivary gland,Warthin Tumor (Papillary Cystadenoma Lymphomatosum),warthin-tumour,ffa93a89-007f-5343-aea4-dc2de6671bb7,Warthin tumour,,1,label trimmed to match (no-parens) | hard: <25% correct on multiple choice
+eeedfd7fefdc,check,Larynx,EBV-associated smooth muscle tumor,ebv-associated-smooth-muscle-tumour,4afee9a7-2365-50fe-91aa-89c4e05fa1a8,EBV-associated smooth muscle tumour,,1,label too specific for H&E (subtype/grade/marker)
+c79e3193b997,check,Sinonasal cavity,Glomangiopericytoma,solitary-fibrous-tumour,beb1528b-a40e-5004-8e2f-ef70ea0cbb05,Solitary fibrous tumour,,1,matched only through a not-recommended/obsolete name
+48049ad072b9,check,Oral cavity,Lichen Planus,lichen-planus-like-keratosis,f4cdcd4a-4baa-529c-9cbe-90338c995b05,Lichen planus-like keratosis,,1,
+6a833d66034f,check,Neck,Lymphangioma,lymphatic-malformation,5ca6ace6-c53e-5381-839e-ceb669b5b524,Lymphatic malformation,,1,name shared by several KB entities
+b034345b14d0,check,Nasopharynx,Nuclear Protein in Testis (NUT) Carcinoma,nut-carcinoma,dcf26d37-7558-5ba4-a637-516ae4dbcc69,NUT carcinoma,,1,label trimmed to match (no-parens) | label too specific for H&E (subtype/grade/marker) | hard: <25% correct on multiple choice | matched only through a not-recommended/obsolete name
+7b9cbc4eee1c,check,Salivary gland,Polymorphous adenocarcinoa,polymorphous-adenocarcinoma,a63fbdc4-92a1-5332-81f4-7bafed168684,Polymorphous adenocarcinoma,,1,label typo? matched by spelling
+cc4a00a4cf4e,check,Oral cavity,Pyogenic granuloma,lobular-capillary-haemangioma-pyogenic-granuloma,c7ba6b3c-1f58-5c8b-8c8c-9f95f9603eb5,Lobular capillary haemangioma (pyogenic granuloma),,1,name shared by several KB entities
+b97e9c966d95,check,Sinonasal cavity,Respiratory Epithelioid Adenomatoid Hamartoma,respiratory-epithelial-adenomatoid-hamartoma,18fa49f0-068c-57ff-8603-e765cff5eaab,Respiratory epithelial adenomatoid hamartoma,,1,label typo? matched by spelling
+3301758f0eae,ready,Bone Marrow,Acute megakaryoblastic leukaemia,acute-megakaryoblastic-leukaemia,8864410c-bf74-5e49-aeed-993e831f6005,Acute megakaryoblastic leukaemia,,2,non-H&E stain (Giemsa)
+a44218786557,ready,Blood,Acute monocytic leukaemia,acute-monocytic-leukaemia,e6f58660-117d-53af-a33d-e57f80482524,Acute monocytic leukaemia,,1,
+e4249d176b47,ready,Bone Marrow,Acute myeloid leukaemia without maturation,acute-myeloid-leukaemia-without-maturation,6bdd8f4e-ecd8-5287-92b4-f3a0799d1945,Acute myeloid leukaemia without maturation,,2,non-H&E stain (Giemsa) | hard: <25% correct on multiple choice
+39ee3f7f61a8,ready,Bone Marrow,"Acute myeloid leukaemia, myelodysplasia-related",acute-myeloid-leukaemia-myelodysplasia-related,284436d9-460d-5a7f-ad28-5cad0b858961,"Acute myeloid leukaemia, myelodysplasia-related",,1,
+2a5d7ab0448b,ready,Bone Marrow,Acute myelomonocytic leukaemia,acute-myelomonocytic-leukaemia,0391ebc9-745a-515d-a05e-d06d1df45ea2,Acute myelomonocytic leukaemia,,3,non-H&E stain (Giemsa)
+ea11583fe9f4,ready,Haematolymphoid,Autoimmune lymphoproliferative syndrome,autoimmune-lymphoproliferative-syndrome-fas,97e057bd-9cd0-5f80-880a-23fe8e693bbd,Autoimmune lymphoproliferative syndrome (FAS),,1,hard: <25% correct on multiple choice
+8fccb4c1adf3,ready,Blood,B-lymphoblastic leukaemia/lymphoma,b-lymphoblastic-leukaemia-lymphoma-nos,a791bd91-a814-564c-a645-2d2e1f31c6ef,B-lymphoblastic leukaemia/lymphoma NOS,,1,
+da1a656df4ce,ready,Bone Marrow,B-lymphoblastic leukaemia/lymphoma,b-lymphoblastic-leukaemia-lymphoma-nos,a791bd91-a814-564c-a645-2d2e1f31c6ef,B-lymphoblastic leukaemia/lymphoma NOS,,2,non-H&E stain (May-Grunwald Giemsa)
+efee9e535d84,ready,Bone Marrow,Blastic plasmacytoid dendritic cell neoplasm,blastic-plasmacytoid-dendritic-cell-neoplasm,cf0a0654-d0ca-57e7-b3ac-2cb4189cfc51,Blastic plasmacytoid dendritic cell neoplasm,,1,
+ef40a6148cc7,ready,Lymph Node,Burkitt lymphoma,burkitt-lymphoma,e2cfddbb-d0d4-590d-99b8-01fa3aa13e66,Burkitt lymphoma,,1,non-H&E stain (Giemsa)
+16cfebc32b91,ready,Blood,Chronic eosinophilic leukaemia,chronic-eosinophilic-leukaemia,891994b7-4a46-546c-8cc8-b37e92bd8672,Chronic eosinophilic leukaemia,,1,
+c7e7e10660bd,ready,Bone Marrow,Chronic myeloid leukaemia,chronic-myeloid-leukaemia,5e8fd63b-9082-51ac-b806-87e23f650b7e,Chronic myeloid leukaemia,,3,non-H&E stain (Giemsa)
+e264a2bc3c62,ready,Blood,Chronic myelomonocytic leukaemia,chronic-myelomonocytic-leukaemia,ab7c0737-39c1-5793-bcb2-5e3b61eb9b19,Chronic myelomonocytic leukaemia,,1,
+85bd03f33cdb,ready,Bone Marrow,Chronic myelomonocytic leukaemia,chronic-myelomonocytic-leukaemia,ab7c0737-39c1-5793-bcb2-5e3b61eb9b19,Chronic myelomonocytic leukaemia,,1,non-H&E stain (May-Grunwald Giemsa)
+2967015e0b82,ready,Blood,Chronic neutrophilic leukaemia,chronic-neutrophilic-leukaemia,14ba7cdd-34f6-5269-b51a-9c46a585aa17,Chronic neutrophilic leukaemia,,1,
+d74670f3abbc,ready,Haematolymphoid,Classic Hodgkin lymphoma,classic-hodgkin-lymphoma,1db8d39c-b1cc-582c-afdc-5b2b9a63b756,Classic Hodgkin lymphoma,,2,
+ab29fd7479b3,ready,Lymph Node,Diffuse large B-cell lymphoma NOS,diffuse-large-b-cell-lymphoma-nos,6ddd3744-ebdf-59bf-be3e-11efb1287afe,Diffuse large B-cell lymphoma NOS,,1,hard: <25% correct on multiple choice
+0858c66a0b12,ready,Bone Marrow,Duodenal-type follicular lymphoma,duodenal-type-follicular-lymphoma,737734c5-5e84-5661-a767-1b5ed20fe675,Duodenal-type follicular lymphoma,,2,
+fd0498f3d3e3,ready,Bone Marrow,Early T-precursor lymphoblastic leukaemia/lymphoma,early-t-precursor-lymphoblastic-leukaemia-lymphoma,df74173f-0493-5af9-9850-11bdf675e992,Early T-precursor lymphoblastic leukaemia/lymphoma,,1,non-H&E stain (Giemsa)
+ce5b10db2c77,ready,Haematolymphoid,Enteropathy-associated T-cell lymphoma,enteropathy-associated-t-cell-lymphoma,8f8bccd1-edc6-5044-a4ff-86558173cffa,Enteropathy-associated T-cell lymphoma,,2,
+e3f622c9ae2f,ready,Bone Marrow,Erdheim-Chester disease,erdheim-chester-disease,7d7ad27b-20b4-5983-9cba-3b5ba83cd1f8,Erdheim–Chester disease,,1,
+b8027d3ece87,ready,Bone Marrow,Essential thrombocythaemia,essential-thrombocythaemia,2bebfba0-be63-56a4-94f4-bf990dc5dafd,Essential thrombocythaemia,,3,
+aa20e0cfd4da,ready,Bone Marrow,Extranodal NK/T-cell lymphoma,extranodal-nk-t-cell-lymphoma,23cb4bb7-258f-527a-827e-ad8829eff02d,Extranodal NK/T-cell lymphoma,,1,
+2d1896b7503e,ready,Haematolymphoid,Extranodal NK/T-cell lymphoma,extranodal-nk-t-cell-lymphoma,23cb4bb7-258f-527a-827e-ad8829eff02d,Extranodal NK/T-cell lymphoma,,1,
+46e94a89bab5,ready,Haematolymphoid,Follicular dendritic cell sarcoma,follicular-dendritic-cell-sarcoma,79758bdb-22d0-5530-a336-3504f22c96dc,Follicular dendritic cell sarcoma,,1,
+dc217822a609,ready,Lymph Node,Follicular lymphoma,follicular-lymphoma,ccd4ffce-d8c0-5f27-83fc-a514664853ec,Follicular lymphoma,,1,
+9aa620c1dd12,ready,Bone Marrow,Hairy cell leukaemia,hairy-cell-leukaemia,ecaf5531-ca49-50bb-9ab8-9d76c1047cea,Hairy cell leukaemia,,3,non-H&E stain (Giemsa)
+b39619617731,ready,Bone Marrow,Hepatosplenic T-cell lymphoma,hepatosplenic-t-cell-lymphoma,d7a6f7d3-cbd0-52ec-9b37-a17aa3434f56,Hepatosplenic T-cell lymphoma,,1,
+1e46cc774d92,ready,Haematolymphoid,Hepatosplenic T-cell lymphoma,hepatosplenic-t-cell-lymphoma,d7a6f7d3-cbd0-52ec-9b37-a17aa3434f56,Hepatosplenic T-cell lymphoma,,1,
+5482c3c0f788,ready,Haematolymphoid,High-grade B-cell lymphoma NOS,high-grade-b-cell-lymphoma-nos,26d3bf54-0a86-57dd-baea-088bf4f4de92,High-grade B-cell lymphoma NOS,,1,
+7d0f9e9a3580,ready,Bone Marrow,High-grade B-cell lymphoma with 11q aberration,high-grade-b-cell-lymphoma-with-11q-aberration,facad7d1-249a-579f-920d-77f2bb46b065,High-grade B-cell lymphoma with 11q aberration,,1,
+ef6bc90cd5d7,ready,Lymph Node,Histiocytic sarcoma,histiocytic-sarcoma,09fc8300-66de-5039-a365-e110fe7b09f2,Histiocytic sarcoma,,1,hard: <25% correct on multiple choice
+d1fc3f1723a1,ready,Bone Marrow,IgM monoclonal gammopathy of undetermined significance,igm-monoclonal-gammopathy-of-undetermined-significance,94014eee-6df7-5c73-bb1c-8724c257bc63,IgM monoclonal gammopathy of undetermined significance,,2,
+e0f19baaa0d2,ready,Haematolymphoid,Indolent T-cell lymphoma of the gastrointestinal tract,indolent-t-cell-lymphoma-of-the-gastrointestinal-tract,abdc31b0-febf-5305-83fe-fe19e88fb8bd,Indolent T-cell lymphoma of the gastrointestinal tract,,1,
+501353b9ebaf,ready,Haematolymphoid,Interdigitating dendritic cell sarcoma,interdigitating-dendritic-cell-sarcoma,454a2612-f434-5b11-bd96-f110c2d22761,Interdigitating dendritic cell sarcoma,,1,hard: <25% correct on multiple choice
+03c3c19f5747,ready,Lymph Node,Intranodal palisaded myofibroblastoma,intranodal-palisaded-myofibroblastoma,d8ddaf4b-2500-5355-a1b7-665d67d800b8,Intranodal palisaded myofibroblastoma,,1,
+3c5461314718,ready,Bone Marrow,Intravascular large B-cell lymphoma,intravascular-large-b-cell-lymphoma,c94aae51-d025-59d1-b9f0-ec85f90deaef,Intravascular large B-cell lymphoma,,1,hard: <25% correct on multiple choice
+1266f0aa0405,ready,Lymph Node,Kikuchi-Fujimoto disease,kikuchi-fujimoto-disease,16395c2b-8cdc-51f4-b5ae-37a6a9f4454a,Kikuchi-Fujimoto disease,,1,
+6eedb271727f,ready,Bone Marrow,Langerhans cell sarcoma,langerhans-cell-sarcoma,54bde0b7-3b79-5a83-93c5-5b5476ba2be8,Langerhans cell sarcoma,,2,hard: <25% correct on multiple choice
+2d1e78d3b09a,ready,Bone Marrow,Large B-cell lymphoma with IRF4 rearrangement,large-b-cell-lymphoma-with-irf4-rearrangement,e4ed9422-786a-5f09-8688-76dc97b80721,Large B-cell lymphoma with IRF4 rearrangement,,1,
+3a2a82ea6853,ready,Blood,Leukaemic non-nodal mantle cell lymphoma,leukaemic-non-nodal-mantle-cell-lymphoma,6fe1b7bf-33cd-54b2-acef-2946c5b7dc68,Leukaemic non-nodal mantle cell lymphoma,,1,
+86d444ecee7c,ready,Haematolymphoid,Littoral cell angioma,littoral-cell-angioma,17dd88f2-9aa0-5ba8-9531-f98de8421c3f,Littoral cell angioma,,1,
+8b25045b50fb,ready,Spleen,Littoral cell angioma,littoral-cell-angioma,17dd88f2-9aa0-5ba8-9531-f98de8421c3f,Littoral cell angioma,,1,
+7029de9c413d,ready,Bone Marrow,Lymphomatoid granulomatosis,lymphomatoid-granulomatosis,b2b8eaf0-1216-5c19-8503-0569388389e8,Lymphomatoid granulomatosis,,1,
+fa24f02e8918,ready,Bone Marrow,Lymphoplasmacytic lymphoma,lymphoplasmacytic-lymphoma,4ca7a224-74e1-5fde-90d7-49c918169509,Lymphoplasmacytic lymphoma,,1,
+82263a7d7b10,ready,Lymph Node,Lymphoplasmacytic lymphoma,lymphoplasmacytic-lymphoma,4ca7a224-74e1-5fde-90d7-49c918169509,Lymphoplasmacytic lymphoma,,1,
+934a7554e3d4,ready,Bone Marrow,Mantle cell lymphoma,mantle-cell-lymphoma,b9b6aeee-567f-548f-8967-37c719851e60,Mantle cell lymphoma,,1,
+92a93a999ab1,ready,Bone Marrow,Monomorphic epitheliotropic intestinal T-cell lymphoma,monomorphic-epitheliotropic-intestinal-t-cell-lymphoma,4343c7f2-f107-58c6-8c45-88f797ee0da3,Monomorphic epitheliotropic intestinal T-cell lymphoma,,1,
+9aa7c43a3bcd,ready,Haematolymphoid,Monomorphic epitheliotropic intestinal T-cell lymphoma,monomorphic-epitheliotropic-intestinal-t-cell-lymphoma,4343c7f2-f107-58c6-8c45-88f797ee0da3,Monomorphic epitheliotropic intestinal T-cell lymphoma,,1,
+2208f40ada71,ready,Bone Marrow,Myeloid sarcoma,myeloid-sarcoma,0748961f-617c-5188-9cc2-48a6e78fa077,Myeloid sarcoma,,1,
+c9b07349c97d,ready,Lymph Node,Myeloid sarcoma,myeloid-sarcoma,0748961f-617c-5188-9cc2-48a6e78fa077,Myeloid sarcoma,,1,hard: <25% correct on multiple choice
+c843eb854cc8,ready,Bone Marrow,Myeloproliferative neoplasm NOS (unclassifiable),myeloproliferative-neoplasm-nos-unclassifiable,374f1399-f365-59a8-8ea5-9743a7fc33cf,Myeloproliferative neoplasm NOS (unclassifiable),,1,
+0f9a5d726192,ready,Lymph Node,Nodal marginal zone lymphoma,nodal-marginal-zone-lymphoma,49fa52bb-88eb-5185-bb0a-51270a4b7ae1,Nodal marginal zone lymphoma,,3,hard: <25% correct on multiple choice
+3173c94b0fff,ready,Bone Marrow,"Nodal T follicular helper cell lymphoma, angioimmunoblastic type",nodal-t-follicular-helper-cell-lymphoma-angioimmunoblastic-type,7c36b6c3-a7cf-5039-841b-af98ebd2f6c9,"Nodal T follicular helper cell lymphoma, angioimmunoblastic type",,1,
+8603856799cc,ready,Lymph Node,"Nodal T follicular helper cell lymphoma, angioimmunoblastic type",nodal-t-follicular-helper-cell-lymphoma-angioimmunoblastic-type,7c36b6c3-a7cf-5039-841b-af98ebd2f6c9,"Nodal T follicular helper cell lymphoma, angioimmunoblastic type",,1,
+483941ed64e7,ready,Lymph Node,Nodular lymphocyte-predominant Hodgkin lymphoma,nodular-lymphocyte-predominant-hodgkin-lymphoma,3609c099-2c41-5303-a92d-87f0b838dc30,Nodular lymphocyte-predominant Hodgkin lymphoma,,1,
+6698f8d7d0ae,ready,Lymph Node,Paediatric-type follicular lymphoma,paediatric-type-follicular-lymphoma,181b3490-10d8-529e-955a-3ce67adf8f70,Paediatric-type follicular lymphoma,,2,hard: <25% correct on multiple choice
+f7a33985ceb9,ready,Lymph Node,Peripheral T-cell lymphoma NOS,peripheral-t-cell-lymphoma-nos,2738fa01-64eb-516d-92a6-237aab43567b,Peripheral T-cell lymphoma NOS,,1,
+e973a21e5d08,ready,Bone Marrow,Plasma cell myeloma / multiple myeloma,plasma-cell-myeloma-multiple-myeloma,bbc8f98d-8e4e-5338-bf34-368fa65effd3,Plasma cell myeloma / multiple myeloma,,1,non-H&E stain (Giemsa)
+0a0b2781f7cb,ready,Lymph Node,Plasma cell myeloma / multiple myeloma,plasma-cell-myeloma-multiple-myeloma,bbc8f98d-8e4e-5338-bf34-368fa65effd3,Plasma cell myeloma / multiple myeloma,,1,
+f68437f5b243,ready,Blood,Polycythaemia vera,polycythaemia-vera,7a5bfef3-9fa9-5fd6-8585-3dbb46b4a469,Polycythaemia vera,,1,
+1f1b214e7ca5,ready,Haematolymphoid,Polycythaemia vera,polycythaemia-vera,7a5bfef3-9fa9-5fd6-8585-3dbb46b4a469,Polycythaemia vera,,1,non-H&E stain (Giemsa)
+5ddf2c9083d4,ready,Bone Marrow,"Primary cutaneous diffuse large B-cell lymphoma, leg type",primary-cutaneous-diffuse-large-b-cell-lymphoma-leg-type,e5c64452-c727-52c7-ab02-416aabe81712,"Primary cutaneous diffuse large B-cell lymphoma, leg type",,2,
+0ef98237a9b5,ready,Haematolymphoid,"Primary cutaneous diffuse large B-cell lymphoma, leg type",primary-cutaneous-diffuse-large-b-cell-lymphoma-leg-type,e5c64452-c727-52c7-ab02-416aabe81712,"Primary cutaneous diffuse large B-cell lymphoma, leg type",,1,
+9774ebb78551,ready,Bone Marrow,Primary cutaneous follicle centre lymphoma,primary-cutaneous-follicle-centre-lymphoma,2884f86f-63f7-5eee-a692-fb2b25621c8e,Primary cutaneous follicle centre lymphoma,,1,
+9913bfa13e4b,ready,Bone Marrow,Primary cutaneous gamma-delta T-cell lymphoma,primary-cutaneous-gamma-delta-t-cell-lymphoma,026ff24e-dfa5-51b7-b204-5080999791a8,Primary cutaneous gamma-delta T-cell lymphoma,,1,
+41ed90df14f7,ready,Haematolymphoid,Primary effusion lymphoma,primary-effusion-lymphoma,ebb6716d-99fd-5a75-9bca-a48ad0907dda,Primary effusion lymphoma,,1,hard: <25% correct on multiple choice
+b82273f071a3,ready,Bone Marrow,Primary large B-cell lymphoma of immune-privileged sites,primary-large-b-cell-lymphoma-of-immune-privileged-sites,3ffd1e18-9723-501a-abcf-d1bcc6905b85,Primary large B-cell lymphoma of immune-privileged sites,,1,
+39b96ba7d0ad,ready,Haematolymphoid,Primary large B-cell lymphoma of immune-privileged sites,primary-large-b-cell-lymphoma-of-immune-privileged-sites,3ffd1e18-9723-501a-abcf-d1bcc6905b85,Primary large B-cell lymphoma of immune-privileged sites,,1,
+89361cf1d0ef,ready,Lymph Node,Primary large B-cell lymphoma of immune-privileged sites,primary-large-b-cell-lymphoma-of-immune-privileged-sites,3ffd1e18-9723-501a-abcf-d1bcc6905b85,Primary large B-cell lymphoma of immune-privileged sites,,1,
+6404070eb699,ready,Bone Marrow,Primary mediastinal large B-cell lymphoma,primary-mediastinal-large-b-cell-lymphoma,e384ead6-4df8-5717-a754-2187f8ff8cd8,Primary mediastinal large B-cell lymphoma,,1,
+aa08b207324d,ready,Blood,Primary myelofibrosis,primary-myelofibrosis,7c0edcc9-7e67-53de-a117-fcf7092f9ccd,Primary myelofibrosis,,1,
+12df0526e8f6,ready,Bone Marrow,Primary myelofibrosis,primary-myelofibrosis,7c0edcc9-7e67-53de-a117-fcf7092f9ccd,Primary myelofibrosis,,2,
+78907fc1ec47,ready,Lymph Node,Rosai-Dorfman disease,rosai-dorfman-disease,64856121-33c2-54f7-82ac-cfbb3e2051c1,Rosai–Dorfman disease,,2,
+348dff862536,ready,Lymph Node,Sclerosing angiomatoid nodular transformation of spleen,sclerosing-angiomatoid-nodular-transformation-of-spleen,a8b872c8-bfe3-55e3-8ed1-2bf092c92898,Sclerosing angiomatoid nodular transformation of spleen,,1,
+d6166c0df840,ready,Bone Marrow,Sezary syndrome,sezary-syndrome,424a83e2-972b-5140-ac78-829a78266e55,Sezary syndrome,,1,hard: <25% correct on multiple choice
+6264ad000aa0,ready,Haematolymphoid,Splenic diffuse red pulp small B-cell lymphoma,splenic-diffuse-red-pulp-small-b-cell-lymphoma,368de34a-b623-5e38-a036-5ac2275a1a9b,Splenic diffuse red pulp small B-cell lymphoma,,1,hard: <25% correct on multiple choice
+f722e6d4ab39,ready,Spleen,Splenic hamartoma,splenic-hamartoma,ca0f687f-faca-5fd3-a1ae-61a8a0d3c24c,Splenic hamartoma,,2,
+dfa1e4540b0e,ready,Spleen,Splenic marginal zone lymphoma,splenic-marginal-zone-lymphoma,a67a576c-9fc9-5126-9bbb-0eac68c3ff77,Splenic marginal zone lymphoma,,2,
+f63387729099,ready,Bone Marrow,Subcutaneous panniculitis-like T-cell lymphoma,subcutaneous-panniculitis-like-t-cell-lymphoma,495b5030-a3bb-50be-a4c0-d0fd1d1c52ba,Subcutaneous panniculitis-like T-cell lymphoma,,1,
+8891d48677a3,ready,Haematolymphoid,Systemic mastocytosis,systemic-mastocytosis,64853dc2-27d9-56e6-b77e-cbce0ed57ada,Systemic mastocytosis,,1,hard: <25% correct on multiple choice
+e30daa1a2e2d,ready,Lymph Node,T-cell/histiocyte-rich large B-cell lymphoma,t-cell-histiocyte-rich-large-b-cell-lymphoma,1a954306-92d2-5c58-bde9-ff05af1fb0a7,T-cell/histiocyte-rich large B-cell lymphoma,,2,
+aa6c21193ed0,ready,Blood,T-large granular lymphocytic leukaemia,t-large-granular-lymphocytic-leukaemia,a1cbb35b-f44c-5307-96bd-fedd54107a68,T-large granular lymphocytic leukaemia,,1,
+591a60283fc7,ready,Blood,T-lymphoblastic leukaemia/lymphoma NOS,t-lymphoblastic-leukaemia-lymphoma-nos,e477153c-e606-5af3-b06d-c829930faac8,T-lymphoblastic leukaemia/lymphoma NOS,,1,
+43b838b2b7a8,ready,Lymph Node,Unicentric Castleman disease,unicentric-castleman-disease,f5866497-e107-5901-9f56-eb3a55447e52,Unicentric Castleman disease,,1,
+51fb931878e8,check,Bone Marrow,Acute myeloid leukaemia with CBFB::MYH11 fusion,haematolymphoid-acute-myeloid-leukaemia,a0bd097d-99f4-5aab-889f-dbb84d08d3d1,Acute myeloid leukaemia,Acute myeloid leukaemia with CBFB::MYH11 fusion,3,label too specific for H&E (subtype/grade/marker) | broadened from the specific label
+60d32baa6322,check,Bone Marrow,Acute myeloid leukaemia with maturation,haematolymphoid-acute-myeloid-leukaemia,a0bd097d-99f4-5aab-889f-dbb84d08d3d1,Acute myeloid leukaemia,Acute myeloid leukaemia with maturation,3,non-H&E stain (Giemsa) | broadened from the specific label
+dff0717b14e5,check,Bone Marrow,Acute myeloid leukaemia with RUNX1::RUNX1T1 fusion,haematolymphoid-acute-myeloid-leukaemia,a0bd097d-99f4-5aab-889f-dbb84d08d3d1,Acute myeloid leukaemia,Acute myeloid leukaemia with RUNX1::RUNX1T1 fusion,1,label too specific for H&E (subtype/grade/marker) | broadened from the specific label
+96fbd67de168,check,Blood,Acute promyelocytic leukaemia with PML::RARA fusion,acute-promyelocytic-leukaemia-with-pml-rara-fusion,fc9103d5-7e99-53d3-b7bc-418415fb0611,Acute promyelocytic leukaemia with PML::RARA fusion,,1,label too specific for H&E (subtype/grade/marker)
+97f228923046,check,Bone Marrow,Acute promyelocytic leukaemia with PML::RARA fusion,acute-promyelocytic-leukaemia-with-pml-rara-fusion,fc9103d5-7e99-53d3-b7bc-418415fb0611,Acute promyelocytic leukaemia with PML::RARA fusion,,2,label too specific for H&E (subtype/grade/marker) | non-H&E stain (Giemsa)
+5cbece9ecfbf,check,Bone Marrow,ALK-negative anaplastic large cell lymphoma,anaplastic-large-cell-lymphoma,3bc5a180-790a-57d0-b409-dd4636d743e2,Anaplastic large cell lymphoma,ALK-negative anaplastic large cell lymphoma,1,label too specific for H&E (subtype/grade/marker) | broadened from the specific label
+93dc25bb17fd,check,Lymph Node,ALK-negative anaplastic large cell lymphoma,anaplastic-large-cell-lymphoma,3bc5a180-790a-57d0-b409-dd4636d743e2,Anaplastic large cell lymphoma,ALK-negative anaplastic large cell lymphoma,2,label too specific for H&E (subtype/grade/marker) | broadened from the specific label
+da1792e49ee8,check,Bone Marrow,ALK-positive anaplastic large cell lymphoma,anaplastic-large-cell-lymphoma,3bc5a180-790a-57d0-b409-dd4636d743e2,Anaplastic large cell lymphoma,ALK-positive anaplastic large cell lymphoma,1,label too specific for H&E (subtype/grade/marker) | broadened from the specific label
+14fbffe9331d,check,Bone Marrow,ALK-positive large B-cell lymphoma,alk-positive-large-b-cell-lymphoma,ebae4a25-315a-574d-ac8b-d2cd851a50cc,ALK-positive large B-cell lymphoma,,2,label too specific for H&E (subtype/grade/marker)
+ecfe3e06984f,check,Bone Marrow,Diffuse large B-cell lymphoma / high-grade B-cell lymphoma with MYC and BCL2 rearrangements,diffuse-large-b-cell-lymphoma-high-grade-b-cell-lymphoma-with-myc-and-bcl2-rearrangements,7818eb4c-5854-5dde-b64e-506a5e667a9b,Diffuse large B-cell lymphoma / high-grade B-cell lymphoma with MYC and BCL2 rearrangements,,3,label too specific for H&E (subtype/grade/marker)
+d1ed22172b4a,check,Bone Marrow,EBV-positive diffuse large B-cell lymphoma,ebv-positive-diffuse-large-b-cell-lymphoma,9db9a199-89f9-5c12-91aa-056a463d9577,EBV-positive diffuse large B-cell lymphoma,,1,label too specific for H&E (subtype/grade/marker)
+fa1b142aecf6,check,Bone Marrow,EBV-positive mucocutaneous ulcer,ebv-positive-mucocutaneous-ulcer,dbbaaf4d-c696-5502-8889-b84425f66bc7,EBV-positive mucocutaneous ulcer,,1,label too specific for H&E (subtype/grade/marker)
+e927dbfb3df6,ready,Pancreas,Acinar cell carcinoma,acinic-cell-carcinoma,cda33d32-2db5-5743-a426-632275c1c2be,Acinic cell carcinoma,,1,
+cd766c21935c,ready,Liver,Angiosarcoma,angiosarcoma,6bef310e-fbb1-5707-809d-305e8c5e4fa1,Angiosarcoma,,1,
+cece43f86d8b,ready,Liver,Bile duct adenoma,bile-duct-adenoma,d546be59-15de-50c0-9726-4ab61de76a5a,Bile duct adenoma,,1,
+097e9dd2e822,ready,Liver,Cavernous hemangioma,cavernous-haemangioma,8486b279-95bb-5896-94cb-843176a12d75,cavernous haemangioma,,1,
+5472b5b00fa4,ready,Liver,Epithelioid hemangioendothelioma,epithelioid-haemangioendothelioma,52be01f8-c66b-5fbe-a347-803ae4d8cdd8,Epithelioid haemangioendothelioma,,2,
+567c65fbf82d,ready,Liver,Fibrolamellar carcinoma,fibrolamellar-variant-of-hepatocellular-carcinoma,c2e7a73e-725a-55ad-bdaa-9412f782588a,Fibrolamellar variant of hepatocellular carcinoma,,1,
+113a1f88b641,ready,Liver,Hepatoblastoma,hepatoblastoma,7ec351a8-1d03-5c4f-b30f-c4703cb03918,Hepatoblastoma,,2,
+5ba836b37e36,ready,Liver,Hepatocellular adenoma,hepatocellular-adenoma,da10f575-bf7c-52de-b079-6068a06a0728,Hepatocellular adenoma,,1,
+95d1125a4ee5,ready,Liver,Hepatocellular carcinoma,hepatocellular-carcinoma,1af65f91-600e-56e5-bab3-a134bb7b1998,Hepatocellular carcinoma,,1,
+6ddfff5fc559,ready,Pancreas,Intraductal papillary neoplasm of bile duct,intraductal-papillary-neoplasm-of-the-bile-ducts,61b8f1cd-1f92-57e9-90b9-f85ceb7ad853,Intraductal papillary neoplasm of the bile ducts,,1,
+076a0ebfdefa,ready,Liver,Intrahepatic cholangiocarcinoma,intrahepatic-cholangiocarcinoma,5dcc9356-7e99-51e5-ab10-81fa93df4d9a,Intrahepatic cholangiocarcinoma,,1,
+208ea92eb433,ready,Pancreas,Mucinous Cystic Neoplasm,mucinous-cystic-neoplasm,fafd96eb-46c2-5433-92df-3a01cffcf9a9,Mucinous cystic neoplasm,,1,
+760c4f3509e0,ready,Pancreas,Pancreatic ductal adenocarcinoma,pancreatic-ductal-adenocarcinoma,134cb2fb-c92f-5cbb-8eea-8385aeec7ed8,Pancreatic ductal adenocarcinoma,,1,
+5273e28bb364,ready,Pancreas,Pancreatic intraepithelial neoplasia (PanIN),pancreatic-intraepithelial-neoplasia,f0db5113-8b79-5f09-bf91-be5d999f9ce1,Pancreatic intraepithelial neoplasia,,1,label trimmed to match (no-parens)
+7d983ddd3c9b,ready,Pancreas,Serous cystadenoma,serous-cystadenoma,e9c1974b-2d7d-5a04-8508-36880d326819,Serous cystadenoma,,1,
+5dd3a6f917f9,ready,Pancreas,Solid pseudopapillary neoplasm,solid-pseudopapillary-neoplasm,8dc56eb0-d81f-5425-850e-60a71aee2612,Solid pseudopapillary neoplasm,,1,
+46b418df0352,check,Liver,Angiomyolipoma/PEComa,angiomyolipoma,e8b067d9-2cb8-552f-b3f8-f0bb0ee64e5f,angiomyolipoma,,1,label trimmed to match (slash-part) | label ambiguous or compound
+0bdfd8b561b3,check,Pancreas,Pancreatic intraepithelial neoplasm,pancreatic-intraepithelial-neoplasia,f0db5113-8b79-5f09-bf91-be5d999f9ce1,Pancreatic intraepithelial neoplasia,,1,label typo? matched by spelling | hard: <25% correct on multiple choice
+11e879f61ea2,ready,Brain,Arteriovenous malformation,arteriovenous-malformation,f836ca3c-7421-589d-b30f-4a600301d3ec,Arteriovenous malformation,,1,
+e16cbfd5d8e8,ready,Brain,Atypical Teratoid/Rhabdoid Tumor,atypical-teratoid-rhabdoid-tumour,2bac2c5d-8310-58b9-802c-a4cd622b46f3,Atypical teratoid/rhabdoid tumour,,1,
+17d0a6bba177,ready,Brain,Central Neurocytoma,central-neurocytoma,cafe5842-1ac3-5d18-ae73-5245d6f86df5,Central neurocytoma,,1,hard: <25% correct on multiple choice
+d448db306ddc,ready,Brain,Chordoma,chordoma,48a7ea72-79e3-59ac-9967-b62f40605a1d,Chordoma,,1,
+532ca171b8ad,ready,Brain,Choroid plexus papilloma,choroid-plexus-papilloma,815778c6-97f9-530c-ac8b-ab2884ab47bf,Choroid plexus papilloma,,1,
+fac963caa103,ready,Brain,Dysembryoplastic Neuroepithelial Tumor (“DNET”),dysembryoplastic-neuroepithelial-tumour,5553a510-adde-583b-8752-14564c75d8c6,Dysembryoplastic neuroepithelial tumour,,1,label trimmed to match (no-parens)
+8a3661065f0f,ready,Brain,Embryonal tumor with multilayered rosettes (ETMR),embryonal-tumour-with-multilayered-rosettes,25f708c5-8cc3-51d0-ba34-30748814d6a0,Embryonal tumour with multilayered rosettes,,1,label trimmed to match (no-parens)
+91451c16725f,ready,Brain,Ependymoma,ependymoma,aba6a706-9119-599a-90ff-32ab5cdfdae2,Ependymoma,,1,
+3c2603e6de11,ready,Brain,Gangliocytoma,gangliocytoma,3f3f6e71-a6c8-5849-ab75-7007cb342d67,Gangliocytoma,,1,
+69a138360b94,ready,Brain,Ganglioglioma,ganglioglioma,82d0960f-a24b-59af-a8c8-fec3eebc73cd,Ganglioglioma,,1,
+1dd25abea47c,ready,Brain,Hemangioblastoma,haemangioblastoma,b6f861b7-1ea7-5ee6-86da-f6f8d05bb265,Haemangioblastoma,,1,
+f1e37390b912,ready,Brain,Medulloblastoma,cns-medulloblastoma,f2716e2c-0e64-5db3-91af-de4a58b442d2,Medulloblastoma,,1,
+41d14969a0d2,ready,Brain,Myxopapillary ependymoma,myxopapillary-ependymoma,fd8d9e6f-00fd-5d51-9ebd-94525d3d8f97,Myxopapillary ependymoma,,1,
+55cc83896a34,ready,Brain,Neurofibroma,neurofibroma,9d0b9507-66f8-572f-99f3-6d6a307ae189,Neurofibroma,,1,
+be935bdcf7f6,ready,Brain,Papillary Craniopharyngioma,papillary-craniopharyngioma,d0c658b7-4790-519e-af6f-63522528bc7e,Papillary craniopharyngioma,,1,
+85ceded2ce0a,ready,Brain,Paraganglioma,paraganglioma,9dd732f9-8553-5fe1-8e8e-5d75e7feb05f,Paraganglioma,,1,
+60f04f5bac73,ready,Brain,Pilocytic Astrocytoma,pilocytic-astrocytoma,a72bcdff-7173-554d-a36b-96f03f7246b6,Pilocytic astrocytoma,,1,
+ed3e467a7d8c,ready,Brain,Pilomyxoid astrocytoma,pilomyxoid-astrocytoma,268055cc-a064-5aff-bdc2-0895e265493a,Pilomyxoid astrocytoma,,1,
+535603696ebd,ready,Brain,Pituitary Adenoma,pituitary-adenoma-pituitary-neuroendocrine-tumour,0bd20a3d-6e42-5023-8eac-2b6fcfa0da72,Pituitary adenoma / pituitary neuroendocrine tumour,,1,
+33967a6ff158,ready,Pituitary,Pituitary Adenoma,pituitary-adenoma-pituitary-neuroendocrine-tumour,0bd20a3d-6e42-5023-8eac-2b6fcfa0da72,Pituitary adenoma / pituitary neuroendocrine tumour,,1,
+8a2cb37142cc,ready,Brain,Pleomorphic Xanthoastrocytoma,pleomorphic-xanthoastrocytoma,5cb61c39-b507-5f93-8043-7c65836a4311,Pleomorphic xanthoastrocytoma,,1,
+e8ca1ce1b85b,ready,Brain,Schwannoma,schwannoma,67017484-eadf-5324-939d-d08d6ef90e6e,Schwannoma,,1,
+b72b7c79a2cd,ready,Brain,Solitary fibrous tumor,solitary-fibrous-tumour,beb1528b-a40e-5004-8e2f-ef70ea0cbb05,Solitary fibrous tumour,,1,hard: <25% correct on multiple choice
+b3f728551e10,ready,Brain,Subependymal giant cell astrocytoma,subependymal-giant-cell-astrocytoma,c62a1b65-4cc9-5470-88b7-b8b053952bff,Subependymal giant cell astrocytoma,,1,
+805948b1a038,ready,Brain,Subependymoma,subependymoma,aba31650-2cad-5aef-888f-3c779e3a73a4,Subependymoma,,1,
+6bd8b118bb80,check,Brain,Adamantinomatous cranipharyngioma,adamantinomatous-craniopharyngioma,34c34da5-7c39-54cd-9932-7af7e1f98e29,Adamantinomatous craniopharyngioma,,1,label typo? matched by spelling
+d0cced3216a6,check,Brain,Astroblastoma,astroblastoma-mn1-altered,31398160-e572-5f29-bcee-1a7b96823092,"Astroblastoma, MN1-altered",,1,
+6cf31af8d74b,check,Brain,Granular cell tumor of the sellar region,granular-cell-tumour-of-the-sellar-region-granular-cell-pituicytoma,0a8724a9-d1b7-55eb-9368-726f655879bb,Granular cell tumour of the sellar region / granular cell pituicytoma,,1,
+d9082460b0e1,check,Brain,"Oligodendroglioma, Grade 2",diffuse-low-grade-glioma-mapk-pathway-altered,84e261ea-683f-560a-8bb1-67052bb8b55b,"Diffuse low-grade glioma, MAPK pathway-altered",,1,label trimmed to match (no-grade) | label too specific for H&E (subtype/grade/marker) | matched only through a not-recommended/obsolete name
+46b80b9fc5b8,check,Brain,"Oligodendroglioma, Grade 3",diffuse-low-grade-glioma-mapk-pathway-altered,84e261ea-683f-560a-8bb1-67052bb8b55b,"Diffuse low-grade glioma, MAPK pathway-altered",,1,label trimmed to match (no-grade) | label too specific for H&E (subtype/grade/marker) | matched only through a not-recommended/obsolete name
+ff0e585df71b,ready,Skin,Actinic keratosis,actinic-keratosis,7a76ebd8-a797-5d15-8afd-c177b619235c,Actinic keratosis,,1,
+0c7cfc5ef5b9,ready,Skin,Angiosarcoma,angiosarcoma,6bef310e-fbb1-5707-809d-305e8c5e4fa1,Angiosarcoma,,1,hard: <25% correct on multiple choice
+6172e0baf5d7,ready,Skin,Atypical fibroxanthoma,atypical-fibroxanthoma,aaaf7eeb-eb62-5621-9ea3-e06bb9697bf7,Atypical fibroxanthoma,,1,
+f49b8060c1aa,ready,Skin,Basal cell carcinoma,basal-cell-carcinoma,b40fb67e-cd6f-5072-8951-5a566fc8da28,Basal cell carcinoma,,1,
+6f33b11c6d73,ready,Skin,Blue nevus,blue-naevus,7d395feb-e546-5e61-b927-879916a2fda0,Blue naevus,,1,
+7d6e8fcb4c25,ready,Skin,Chondroid syringoma,mixed-tumour,d4ca031c-5906-5de8-ad8e-2923e5d0552e,Mixed tumour,,1,
+e1a4c1392ad4,ready,Skin,Cutaneous mastocytosis,cutaneous-mastocytosis,6187df16-fa3f-5290-a744-aead0fc5cf36,Cutaneous mastocytosis,,3,
+70f4e1da4696,ready,Skin,Cylindroma,cylindroma,176939d3-39ba-59af-b06d-5b75c38d2473,Cylindroma,,1,
+801287a7aaf5,ready,Skin,Dermatofibroma,fibrous-histiocytoma,9bed1605-2cf0-5cae-b815-35e161706f04,Fibrous histiocytoma,,1,
+ea077a985dcc,ready,Skin,Dermatofibrosarcoma protuberans,dermatofibrosarcoma-protuberans,b8523c8d-0aa6-5845-8bd7-dba4a84038ab,Dermatofibrosarcoma protuberans,,1,
+6b982c3defcb,ready,Skin,Dermoid cyst,dermoid-cyst-nos,73ee533d-469b-5694-99f4-a6331839fc7b,dermoid cyst NOS,,1,
+4c1c1cdab751,ready,Skin,Epidermal inclusion cyst,epidermal-inclusion-cyst,a982d6a7-2c8a-5550-8cc3-c82aa3fdacf1,Epidermal inclusion cyst,,1,
+e6ef0897a593,ready,Skin,Extramammary Paget disease,extramammary-paget-disease,2a0c05ad-15ac-5ed6-9b09-1bff0feb76ef,Extramammary Paget disease,,1,
+55a34fe7c07d,ready,Skin,Fibrous hamartoma of infancy,fibrous-hamartoma-of-infancy,ab2c17a4-971b-520a-9024-ca1e2e041b54,Fibrous hamartoma of infancy,,1,
+f01e7eef1d4e,ready,Skin,Glomus tumor,glomus-tumour,4e56978d-ef6b-5e34-b44b-477c3f0312fe,Glomus tumour,,1,
+04e5aa594e7e,ready,Skin,Granular cell tumor,granular-cell-tumour,802e4b47-0f8b-5101-9ef5-63071246e3ba,Granular cell tumour,,1,
+19c4c42c0406,ready,Skin,Hidradenoma papilliferum,hidradenoma-papilliferum,1b1f4341-4af2-57ab-bd99-9c99b08d0ab4,Hidradenoma papilliferum,,1,
+2dbb8682a1c9,ready,Skin,Infantile Hemangioma,infantile-haemangioma,fa49c255-1c54-5287-ade1-b88963b2bdd1,Infantile haemangioma,,1,
+8ac36a417717,ready,Skin,Juvenile Xanthogranuloma,juvenile-xanthogranuloma,084ecd7b-1fe6-5406-a5bd-6f1aa9055e65,Juvenile xanthogranuloma,,1,
+b60a9307f925,ready,Skin,Juvenile xanthogranuloma,juvenile-xanthogranuloma,084ecd7b-1fe6-5406-a5bd-6f1aa9055e65,Juvenile xanthogranuloma,,1,
+330487ae7e83,ready,Skin,Kaposi sarcoma,kaposi-sarcoma,7010e625-e5f1-597c-94d2-eeff7ada3b35,Kaposi sarcoma,,1,
+aa08810c1b83,ready,Skin,Leiomyoma,leiomyoma,4e31a348-9a72-587c-be13-a725e343fcfe,Leiomyoma,,1,
+6cb01cab2398,ready,Skin,Melanoma,melanoma,8491b78d-4643-5368-a711-bc25c14d6f71,Melanoma,,1,
+6d5f1edc02b8,ready,Skin,Merkel cell carcinoma,merkel-cell-carcinoma,432cd26f-53c6-5de7-ac5f-ad9f46d51200,Merkel cell carcinoma,,1,
+3a7c4453ab52,ready,Skin,Microcystic adnexal carcinoma,microcystic-adnexal-carcinoma,deb38548-ab47-51d3-8c7e-e1142a4928bf,Microcystic adnexal carcinoma,,1,
+45511f83e063,ready,Skin,Molluscum Contagiosum,molluscum-contagiosum,41a3e262-3286-5d4c-94eb-caf907209ca9,Molluscum contagiosum,,1,
+409ebdeccf50,ready,Skin,Mycosis fungoides,mycosis-fungoides,78150acf-8358-50f8-af63-eb1700001c51,Mycosis fungoides,,2,
+170b6e6f0e11,ready,Skin,Neurofibroma,neurofibroma,9d0b9507-66f8-572f-99f3-6d6a307ae189,Neurofibroma,,1,
+44afd6476ce6,ready,Skin,Neurothekeoma,cellular-neurothekeoma,48e280f9-20e8-5816-b283-1398f62cd172,Cellular neurothekeoma,,1,
+42624312a55a,ready,Skin,Papillary endothelial hyperplasia (Masson's tumor),papillary-endothelial-hyperplasia,639229be-42e1-5f6b-b596-7e813a511563,papillary endothelial hyperplasia,,1,label trimmed to match (no-parens)
+70825cb72c89,ready,Skin,Peripheral T-cell lymphoma NOS,peripheral-t-cell-lymphoma-nos,2738fa01-64eb-516d-92a6-237aab43567b,Peripheral T-cell lymphoma NOS,,1,
+0caa97db98a1,ready,Skin,Pilomatricoma,pilomatricoma,92d5b78a-81ad-5b03-976b-8ba8556baba7,Pilomatricoma,,1,
+63fc37256698,ready,Skin,Pilomatrixoma,pilomatricoma,92d5b78a-81ad-5b03-976b-8ba8556baba7,Pilomatricoma,,1,
+68efa726a4d8,ready,Skin,Primary cutaneous follicle centre lymphoma,primary-cutaneous-follicle-centre-lymphoma,2884f86f-63f7-5eee-a692-fb2b25621c8e,Primary cutaneous follicle centre lymphoma,,1,
+38f88530d4a0,ready,Skin,Primary cutaneous gamma-delta T-cell lymphoma,primary-cutaneous-gamma-delta-t-cell-lymphoma,026ff24e-dfa5-51b7-b204-5080999791a8,Primary cutaneous gamma-delta T-cell lymphoma,,1,
+5e35669ec8b5,ready,Skin,Primary cutaneous marginal zone lymphoma,primary-cutaneous-marginal-zone-lymphoma,b11eedad-25da-51cf-86cb-70f03c23ee71,Primary cutaneous marginal zone lymphoma,,1,hard: <25% correct on multiple choice
+202959afacf6,ready,Skin,Sclerotic fibroma,sclerotic-fibroma,95288c91-c32a-5131-9d34-c61905fcbdae,Sclerotic fibroma,,1,
+4def64f52b8e,ready,Skin,Sebaceous adenoma,sebaceous-adenoma,56086e25-d085-5323-b4f7-bba1f894af64,Sebaceous adenoma,,1,
+c57895be4b58,ready,Skin,Sebaceous carcinoma,sebaceous-carcinoma,4566c055-88db-503e-baff-e1cefb1b289e,Sebaceous carcinoma,,1,
+8831b8b90165,ready,Skin,Sezary syndrome,sezary-syndrome,424a83e2-972b-5140-ac78-829a78266e55,Sezary syndrome,,2,
+808420714576,ready,Skin,Spiradenoma,spiradenoma,1858b1a6-7d91-5a1f-81db-112dab3539b8,Spiradenoma,,1,
+b0198c16ce5b,ready,Skin,Spitz nevus,spitz-naevus,73bbddac-0cdb-56cb-a220-de54faea9e9b,Spitz naevus,,1,
+b7ee7522f67c,ready,Skin,Squamous cell carcinoma,squamous-cell-carcinoma,998a3cb1-e926-593e-8dc6-a5d6b7b95db5,Squamous cell carcinoma,,1,
+c095802ebda3,ready,Skin,Syringocystadenoma papilliferum,syringocystadenoma-papilliferum,2ecbd606-803c-58f7-a5b6-7b6da4c2ff70,Syringocystadenoma papilliferum,,1,
+736c0d4ad4da,ready,Skin,Syringoma,syringoma,c61c7a39-47ad-562a-9648-87c0cf3ff8fe,Syringoma,,1,
+4edd65cf12c3,ready,Skin,Trichilemmoma,trichilemmoma,48f65032-20ae-5a0c-b66c-e9e631814b66,Trichilemmoma,,1,
+3f3b1fab64d2,ready,Skin,Trichoepithelioma,trichoblastoma,edf1b017-bf04-5bb8-83e4-d460fd673bc2,Trichoblastoma,,1,
+73370bdb834a,ready,Skin,Trichofolliculoma,trichofolliculoma,dcbd26b1-d6b1-59fd-a548-27a6bbb96c81,Trichofolliculoma,,1,
+383a04927f11,ready,Skin,Tumor of follicular infundibulum,tumour-of-the-follicular-infundibulum,78bb7ca7-990e-59bb-aa97-3a9e36d22f30,Tumour of the follicular infundibulum,,1,
+f62144d9175a,ready,Skin,Verruca Vulgaris,verruca-vulgaris,4db7664b-9b70-5609-8be7-a030ce36ce16,Verruca vulgaris,,1,
+3d9e018ff8ae,ready,Skin,Verruca vulgaris,verruca-vulgaris,4db7664b-9b70-5609-8be7-a030ce36ce16,Verruca vulgaris,,1,
+fe5d139347d1,check,Skin,Fibroepithelial polyp (acrochordon),fibroepithelial-stromal-polyp,a38456a3-6f72-51e3-8ad7-7194f32d2a0f,Fibroepithelial stromal polyp,,1,label trimmed to match (no-parens) | matched only through a not-recommended/obsolete name
+840c198ae065,check,Skin,Infantile Hemanogioma,infantile-haemangioma,fa49c255-1c54-5287-ade1-b88963b2bdd1,Infantile haemangioma,,1,label typo? matched by spelling
+5490649d4119,check,Skin,Lichen Planus,lichen-planus-like-keratosis,f4cdcd4a-4baa-529c-9cbe-90338c995b05,Lichen planus-like keratosis,,1,
+0cc96196b4aa,check,Skin,Nevus sebaceus of Jadassohn,epidermal-naevi,83b4b010-2f8a-5278-a65a-c6a8ba0933b5,Epidermal naevi,,1,matched only through a not-recommended/obsolete name
+045b63e55a51,check,Skin,Primary cutaneous CD30-positive T-cell lymphoproliferative disorder: Lymphomatoid papulosis,primary-cutaneous-cd30-positive-t-cell-lymphoproliferative-disorder-lymphomatoid-papulosis,f051b501-0d89-5c59-8671-c042daf86528,Primary cutaneous CD30-positive T-cell lymphoproliferative disorder: Lymphomatoid papulosis,,1,label too specific for H&E (subtype/grade/marker)
+0b56a083e58e,check,Skin,Primary cutaneous CD30-positive T-cell lymphoproliferative disorder: Primary cutaneous anaplastic large cell lymphoma,primary-cutaneous-cd30-positive-t-cell-lymphoproliferative-disorder-primary-cutaneous-anaplastic-lar,a9832657-e09f-5a95-af52-bb91decf2472,Primary cutaneous CD30-positive T-cell lymphoproliferative disorder: Primary cutaneous anaplastic large cell lymphoma,,1,label too specific for H&E (subtype/grade/marker)
+2b1f74b14b2e,check,Skin,Primary cutaneous CD8-positive aggressive epidermotropic cytotoxic T-cell lymphoma,primary-cutaneous-cd8-positive-aggressive-epidermotropic-cytotoxic-t-cell-lymphoma,d04106fc-efc1-5a67-ade4-b0747f30c3d2,Primary cutaneous CD8-positive aggressive epidermotropic cytotoxic T-cell lymphoma,,1,label too specific for H&E (subtype/grade/marker) | hard: <25% correct on multiple choice
+eda13e696059,check,Skin,Pyogenic Granuloma,lobular-capillary-haemangioma-pyogenic-granuloma,c7ba6b3c-1f58-5c8b-8c8c-9f95f9603eb5,Lobular capillary haemangioma (pyogenic granuloma),,2,name shared by several KB entities
+b60ad2c389a3,check,Skin,Sebaceous hyperplasia,sebaceous-hyperplasia-sebaceous-adenoma-and-sebaceoma,563928e5-6e48-5764-b856-93b66f56bdb2,"Sebaceous hyperplasia, sebaceous adenoma, and sebaceoma",,1,
+2006744fa4d7,check,Skin,Seborrheic Keratosis,seborrhoeic-keratosis,edf877d2-ae07-562b-9cf1-3686e8ff2739,Seborrhoeic keratosis,,1,label typo? matched by spelling
+4748020ee08c,check,Skin,Squamous cell carcinoma in-situ,anal-squamous-intraepithelial-neoplasia,4351aa81-8751-5538-b42c-23665a3844c3,Anal squamous intraepithelial neoplasia,,1,name shared by several KB entities
+62bb4bcd3cf2,ready,Soft tissue,Aggressive angiomyxoma,deep-aggressive-angiomyxoma,3bdb0c52-3db2-5094-8949-b4bf8980b3b8,Deep (aggressive) angiomyxoma,,1,
+4ff3d58c9ae4,ready,Soft tissue,Alveolar Rhabdomyosarcoma,alveolar-rhabdomyosarcoma,fcb19256-0d4b-5951-b69b-2d4f7b3738be,Alveolar rhabdomyosarcoma,,1,
+0a7ebd6a78b0,ready,Soft tissue,Alveolar Soft Part Sarcoma,alveolar-soft-part-sarcoma,c22a1038-7b8a-5ed1-a1c2-3ecd5c3eb7d9,Alveolar soft part sarcoma,,1,
+8c3f1d5cabe2,ready,Soft tissue,Alveolar soft part sarcoma,alveolar-soft-part-sarcoma,c22a1038-7b8a-5ed1-a1c2-3ecd5c3eb7d9,Alveolar soft part sarcoma,,1,
+4a9ff0066f53,ready,Bone,Aneurysmal bone cyst,aneurysmal-bone-cyst,f38e2dce-6dbd-5853-ac30-21857b0e1b5a,Aneurysmal bone cyst,,2,hard: <25% correct on multiple choice
+1fd6e0c23d8b,ready,Soft tissue,Angiolipoma,angiolipoma,cd982b27-dc11-52c9-bace-d0265e0a0311,Angiolipoma,,1,
+8100c9683b2e,ready,Soft tissue,Angiomatoid Fibrous Histiocytoma,angiomatoid-fibrous-histiocytoma,068a7d69-9347-5fc2-8759-e6311b1f3805,Angiomatoid fibrous histiocytoma,,1,
+cb3cac1721c4,ready,Soft tissue,Angiomyofibroblastoma,angiomyofibroblastoma,c24250d7-3dac-5fd1-b173-9c829381caee,Angiomyofibroblastoma,,1,
+ced550eeec82,ready,Soft tissue,Angiosarcoma,angiosarcoma,6bef310e-fbb1-5707-809d-305e8c5e4fa1,Angiosarcoma,,2,hard: <25% correct on multiple choice
+b289f50f9579,ready,Soft tissue,Arteriovenous malformation,arteriovenous-malformation,f836ca3c-7421-589d-b30f-4a600301d3ec,Arteriovenous malformation,,1,
+3ec6b50492a6,ready,Soft tissue,Atypical Vascular Lesion,atypical-vascular-lesions,a93c2f13-c04e-5514-b917-db27ad0c5685,Atypical vascular lesions,,1,
+a17bf302000e,ready,Bone,Brown Tumor of Hyperparathyroidism,brown-tumour-of-hyperparathyroidism,0434239e-04bb-5138-b2e1-6d63ee39af55,Brown tumour of hyperparathyroidism,,1,
+5bc99f2da6d3,ready,Soft tissue,Calcifying aponeurotic fibroma,calcifying-aponeurotic-fibroma,15a623f8-af71-5b63-81c8-e09f23e4f5cc,Calcifying aponeurotic fibroma,,1,
+d4f19a2b90cd,ready,Bone,Cemento-osseous dysplasia,cemento-osseous-dysplasia,0c8d25dc-0533-555c-bfea-6f9b5f6f818e,Cemento-osseous dysplasia,,1,
+03216fea5b24,ready,Bone,Chondroblastoma,chondroblastoma,0a998df4-cdf5-516b-b869-207d4099ec52,Chondroblastoma,,1,hard: <25% correct on multiple choice
+081318f48dfd,ready,Bone,Chondromyxoid fibroma,chondromyxoid-fibroma,c2dd5a72-fad0-5f8e-a330-a8e6d1e5acc5,Chondromyxoid fibroma,,1,
+3b8d44855d60,ready,Bone,Chordoma,chordoma,48a7ea72-79e3-59ac-9967-b62f40605a1d,Chordoma,,1,
+68d694c3aee3,ready,Soft Tissue,Chronic myelomonocytic leukaemia,chronic-myelomonocytic-leukaemia,ab7c0737-39c1-5793-bcb2-5e3b61eb9b19,Chronic myelomonocytic leukaemia,,1,
+9ba399dd7a5c,ready,Bone,Clear cell chondrosarcoma,clear-cell-chondrosarcoma,c965afb7-f48b-57ad-8908-765fd8f3609f,Clear cell chondrosarcoma,,1,
+be64546f20a1,ready,Soft tissue,Clear cell sarcoma of soft tissue,clear-cell-sarcoma-of-soft-tissue,f665e8e9-5ad9-5440-a61b-5d8dd6310990,Clear cell sarcoma of soft tissue,,1,
+c2f2ab750239,ready,Bone,Conventional osteosarcoma,conventional-osteosarcoma,27c1f8bc-0280-5c70-9fc0-b309ddeb20d3,Conventional osteosarcoma,,1,
+9f62df21ac0f,ready,Soft tissue,Dedifferentiated chondrosarcoma,dedifferentiated-chondrosarcoma,27abb680-b17f-512e-9b06-908a4ce6d74e,Dedifferentiated chondrosarcoma,,1,
+1e7399d74eda,ready,Soft tissue,Dedifferentiated liposarcoma,dedifferentiated-liposarcoma,b52a8b21-b22c-5629-b6e3-c9ede268c311,Dedifferentiated liposarcoma,,1,
+aa39a5f9c9f5,ready,Soft tissue,Deep aggressive angiomyxoma,deep-aggressive-angiomyxoma,3bdb0c52-3db2-5094-8949-b4bf8980b3b8,Deep (aggressive) angiomyxoma,,1,
+1eeba4dd1c23,ready,Soft tissue,Desmoplastic Small Round Cell Tumor,desmoplastic-small-round-cell-tumour,d86ffd76-04a5-54ee-8434-0aa7230f3096,Desmoplastic small round cell tumour,,1,
+a629a6f95470,ready,Soft tissue,Elastofibroma,elastofibroma,e949b227-c1c8-578b-8722-06a67b80418b,Elastofibroma,,1,
+a085df8dffc7,ready,Soft tissue,Enchondroma,enchondroma,ba7a26a5-f41d-54d0-b4ab-bc4ed7b4db30,Enchondroma,,1,
+72dc93888363,ready,Soft tissue,Epithelioid hemangioma,epithelioid-haemangioma,4f32fc98-65a6-519e-a8df-98d24350c0aa,Epithelioid haemangioma,,1,
+eac8e004c707,ready,Soft tissue,Epithelioid sarcoma,epithelioid-sarcoma,1ed911d9-4f40-5906-ad2c-ffd0e1b1592c,Epithelioid sarcoma,,1,
+b596e97af68f,ready,Bone,Ewing Sarcoma,ewing-sarcoma,6f3715bb-b3dd-5021-b454-018f56ad9997,Ewing sarcoma,,1,
+291e7f91e27a,ready,Soft tissue,Ewing sarcoma,ewing-sarcoma,6f3715bb-b3dd-5021-b454-018f56ad9997,Ewing sarcoma,,1,
+10471e139e35,ready,Soft tissue,Extrarenal rhabdoid tumor,extrarenal-rhabdoid-tumour,47ddc18d-78b8-519a-ac5b-14f3a09620c4,Extrarenal rhabdoid tumour,,1,
+c2ccf526a086,ready,Soft tissue,Extraskeletal myxoid chondrosarcoma,extraskeletal-myxoid-chondrosarcoma,40dda988-45d3-5989-b287-f41f0662fa68,Extraskeletal myxoid chondrosarcoma,,1,
+b43070ec9a43,ready,Soft tissue,Fibroma of tendon sheath,fibroma-of-tendon-sheath,ae3aa3f3-e28a-525d-a5d9-35eea7e2efed,Fibroma of tendon sheath,,1,
+22cc9c58a70a,ready,Bone,Fibrous dysplasia,fibrous-dysplasia,9378df08-a798-5837-a53b-0ed79c92d4e1,Fibrous dysplasia,,2,
+810becc74331,ready,Soft tissue,Fibrous Hamartoma Of Infancy,fibrous-hamartoma-of-infancy,ab2c17a4-971b-520a-9024-ca1e2e041b54,Fibrous hamartoma of infancy,,1,
+3bb4a0b488b0,ready,Soft tissue,Fibrous histiocytoma (Dermatofibroma),fibrous-histiocytoma,9bed1605-2cf0-5cae-b815-35e161706f04,Fibrous histiocytoma,,1,label trimmed to match (no-parens)
+e473376053ef,ready,Soft tissue,Ganglioneuroma,ganglioneuroma,20cc43d0-871f-5d46-8f09-1cb2c89318bc,Ganglioneuroma,,1,
+9ca9480c0b86,ready,Bone,Giant Cell Tumor of Bone,giant-cell-tumour-of-bone,d157de46-5edf-51da-b619-40a61a2a992b,Giant cell tumour of bone,,1,
+84f729f35f05,ready,Bone,Giant cell tumor of bone,giant-cell-tumour-of-bone,d157de46-5edf-51da-b619-40a61a2a992b,Giant cell tumour of bone,,1,
+61c2e9b58d64,ready,Soft tissue,Glomus tumor,glomus-tumour,4e56978d-ef6b-5e34-b44b-477c3f0312fe,Glomus tumour,,1,
+d9e96921d9a1,ready,Soft tissue,Hemangioma,haemangioma,58f2975c-702d-515b-810d-2ab37c5f15cc,Haemangioma,,1,
+28cd58cbb2f3,ready,Soft tissue,Hibernoma,hibernoma,9f0746eb-ceb7-5170-96ab-0be9a32afb1f,Hibernoma,,1,
+4c1d82aade54,ready,Soft tissue,Inclusion Body Fibromatosis,inclusion-body-fibromatosis,94599bd6-9fe5-5981-81d7-8ef1aa2a73f8,Inclusion body fibromatosis,,1,
+2df9fb6c9c90,ready,Soft tissue,Infantile Fibrosarcoma,infantile-fibrosarcoma,3d765835-6cbb-59e8-814f-8d753dc07f8d,Infantile fibrosarcoma,,1,
+1de686147bdf,ready,Soft tissue,Infantile fibrosarcoma,infantile-fibrosarcoma,3d765835-6cbb-59e8-814f-8d753dc07f8d,Infantile fibrosarcoma,,1,
+146d698a1f37,ready,Soft tissue,Inflammatory myofibroblastic tumor,inflammatory-myofibroblastic-tumour,ce6b383e-c506-554f-b628-135ffc4464c3,Inflammatory myofibroblastic tumour,,1,
+3a0f86f43f30,ready,Soft Tissue,Interdigitating dendritic cell sarcoma,interdigitating-dendritic-cell-sarcoma,454a2612-f434-5b11-bd96-f110c2d22761,Interdigitating dendritic cell sarcoma,,1,
+d3753e50103f,ready,Soft tissue,Ischemic Fasciitis,ischaemic-fasciitis,d435b778-17e6-52ce-a3e5-cc9e81e2a8ae,Ischaemic fasciitis,,1,
+d1bfc92d8c99,ready,Soft tissue,Kaposi sarcoma,kaposi-sarcoma,7010e625-e5f1-597c-94d2-eeff7ada3b35,Kaposi sarcoma,,1,
+e4086917e555,ready,Bone,Leiomyosarcoma,leiomyosarcoma,47a0f25b-77a6-56a2-8280-a05310b53a61,Leiomyosarcoma,,1,
+3e57b13c2cbc,ready,Soft tissue,Lipoma,lipoma,78b11c10-dfa1-5058-9882-230e2927240a,Lipoma,,1,
+4317851838fa,ready,Soft tissue,Low-grade fibromyxoid sarcoma,low-grade-fibromyxoid-sarcoma,24ed8be3-319c-542f-aedc-94be6c656af0,Low-grade fibromyxoid sarcoma,,1,
+b15db4fdeca1,ready,Soft Tissue,Lymphoplasmacytic lymphoma,lymphoplasmacytic-lymphoma,4ca7a224-74e1-5fde-90d7-49c918169509,Lymphoplasmacytic lymphoma,,1,
+73ed295bebb5,ready,Soft tissue,Malignant peripheral nerve sheath tumor,malignant-peripheral-nerve-sheath-tumour,84969071-128a-5717-abc6-c4ef10cab4a6,Malignant peripheral nerve sheath tumour,,1,
+213b091f91cd,ready,Bone,Mesenchymal Chondrosarcoma,mesenchymal-chondrosarcoma,eedd2eb5-2656-5470-82e2-e69113dac417,Mesenchymal chondrosarcoma,,1,
+aa71f701b0e6,ready,Bone,Mesenchymal chondrosarcoma,mesenchymal-chondrosarcoma,eedd2eb5-2656-5470-82e2-e69113dac417,Mesenchymal chondrosarcoma,,1,
+484056790635,ready,Soft tissue,Myopericytoma,myopericytoma,183f1bfd-fa49-513f-a74b-f76a362967f4,Myopericytoma,,1,
+a0bbf20ca33d,ready,Soft tissue,Myxofibrosarcoma,myxofibrosarcoma,e43a35d9-781f-5cff-b2eb-815607acf5f7,Myxofibrosarcoma,,1,hard: <25% correct on multiple choice
+717fd1578678,ready,Soft tissue,Myxoid liposarcoma,myxoid-liposarcoma,0098d422-9b7f-55b4-a805-2a5d622bbacf,Myxoid liposarcoma,,1,
+49a14820475f,ready,Soft tissue,Myxoma,myxoma,7ded2d24-604f-5077-a7c1-8328cbd0efab,Myxoma,,1,
+9002d0eeef79,ready,Soft tissue,Neuroblastoma,neuroblastoma,37f08331-366e-5b25-a167-d9d200f8b32e,Neuroblastoma,,1,
+d57bb7d45918,ready,Soft tissue,Neurofibroma,neurofibroma,9d0b9507-66f8-572f-99f3-6d6a307ae189,Neurofibroma,,1,
+91dd19a2a4c1,ready,Soft tissue,Nodular Fasciitis,nodular-fasciitis,5a1711ab-b6f1-5474-a27b-1893adfd2f1b,Nodular fasciitis,,1,
+6e4107a63945,ready,Bone,Non-ossifying fibroma,non-ossifying-fibroma,ee59caa6-a981-5f10-b457-c3a43bcffd7c,Non-ossifying fibroma,,1,hard: <25% correct on multiple choice
+6411739b801b,ready,Soft tissue,Nuchal-type fibroma,nuchal-type-fibroma,e65a6954-7ae2-57ee-9cf3-398035710bdb,Nuchal-type fibroma,,1,
+cb689fe8c486,ready,Bone,Ossifying Fibroma,ossifying-fibroma,e2f0e19c-b127-550c-894a-698fa0ddd24a,Ossifying fibroma,,1,
+1535c7f3d758,ready,Soft tissue,Ossifying fibromyxoid tumor,ossifying-fibromyxoid-tumour,8f0e7aba-253c-52f4-846a-f5fb3455e885,Ossifying fibromyxoid tumour,,1,
+7d79d747f737,ready,Bone,Osteochondroma,osteochondroma,6e203c40-8dd4-5484-a165-cf4e7c864087,Osteochondroma,,1,
+8795d7f81f07,ready,Bone,Osteoma,osteoma,483a5ebe-bafe-5383-b4df-74ff404061df,Osteoma,,1,
+d947e26c529a,ready,Soft tissue,PEComa,pecoma,71a33707-01f0-50d9-be1f-bdbea8606756,PEComa,,1,
+8cb6379ed325,ready,Soft tissue,Perineurioma,perineurioma,881d9541-df1e-5ecf-97ea-3c69d468faa3,Perineurioma,,1,hard: <25% correct on multiple choice
+6a84ebc8a660,ready,Bone,Plasma cell myeloma / multiple myeloma,plasma-cell-myeloma-multiple-myeloma,bbc8f98d-8e4e-5338-bf34-368fa65effd3,Plasma cell myeloma / multiple myeloma,,1,
+3045996ba5d6,ready,Soft tissue,Pleomorphic liposarcoma,pleomorphic-liposarcoma,fbc97ee2-c368-590a-bedb-aad8b513bdec,Pleomorphic liposarcoma,,1,
+311aa3419ce4,ready,Soft tissue,Pleomorphic rhabdomyosarcoma,pleomorphic-rhabdomyosarcoma,81d02d36-f2f3-571e-9366-5c58b421acf2,Pleomorphic rhabdomyosarcoma,,1,
+1eb8681bd966,ready,Soft tissue,Proliferative fasciitis/Myositis,proliferative-fasciitis-myositis,5afc0558-910c-5b5d-81f9-1bbe7f66ad50,Proliferative fasciitis/myositis,,1,
+0bbcf2c6f305,ready,Soft tissue,Pseudomyogenic hemangioendothelioma,pseudomyogenic-haemangioendothelioma,dfbd7d07-6f3d-55f9-8b9f-f052c961fe54,Pseudomyogenic haemangioendothelioma,,1,
+08e34036f8ee,ready,Soft tissue,Rhabdomyosarcoma,rhabdomyosarcoma,4aeb5449-a439-5b78-b0a5-14c9141ffe47,Rhabdomyosarcoma,,1,
+3ab0979498a6,ready,Soft tissue,Schwannoma,schwannoma,67017484-eadf-5324-939d-d08d6ef90e6e,Schwannoma,,1,hard: <25% correct on multiple choice
+bf6284e611ca,ready,Soft tissue,Sclerosing epithelioid fibrosarcoma,sclerosing-epithelioid-fibrosarcoma,c24eec14-8e0e-5e1e-b0f6-d1e017b389d2,Sclerosing epithelioid fibrosarcoma,,1,
+c8119fcb9ee6,ready,Soft tissue,Sclerosing rhabdomyosarcoma,rhabdomyosarcoma,4aeb5449-a439-5b78-b0a5-14c9141ffe47,Rhabdomyosarcoma,,1,hard: <25% correct on multiple choice
+1a544228b8c8,ready,Bone,Simple bone cyst,simple-bone-cyst,ac98a54d-618f-5306-8d51-34665438055f,Simple bone cyst,,1,hard: <25% correct on multiple choice
+cf8551f74c54,ready,Soft tissue,Solitary circumscribed neuroma,solitary-circumscribed-neuroma,5cbb6148-e7e8-5c1d-8096-df95cfff0cbf,Solitary circumscribed neuroma,,1,
+14d30c704007,ready,Soft tissue,Solitary fibrous tumor,solitary-fibrous-tumour,beb1528b-a40e-5004-8e2f-ef70ea0cbb05,Solitary fibrous tumour,,1,
+bdaf8dc7d29f,ready,Soft tissue,Spindle cell & Pleomorphic lipoma,spindle-cell-lipoma-and-pleomorphic-lipoma,d69e3e81-43cc-5956-8c8c-699ded36395b,Spindle cell lipoma and pleomorphic lipoma,,1,
+4cdf868af53c,ready,Soft tissue,Superficial angiomyxoma,superficial-angiomyxoma,eb9e58a2-da4b-573a-8c44-8b87601862cf,Superficial angiomyxoma,,1,hard: <25% correct on multiple choice
+55a53dca4fc2,ready,Soft tissue,Synovial chondromatosis,synovial-chondromatosis,de0cbf96-4f29-56e3-93d2-62caa8edc87a,Synovial chondromatosis,,1,
+b7979a83baa1,ready,Soft tissue,Synovial sarcoma,synovial-sarcoma,b1d6d33f-72dd-548e-a2f4-c3e00a1499d7,Synovial sarcoma,,1,
+e014040b528a,ready,Soft tissue,Tenosynovial giant cell tumor (Diffuse type),tenosynovial-giant-cell-tumour,24f1102d-46ee-59e0-b8af-124e5b912d77,Tenosynovial giant cell tumour,,1,label trimmed to match (no-parens) | hard: <25% correct on multiple choice
+30b621129d27,ready,Soft tissue,Teratoma,teratoma,defb7516-54ca-5359-8334-547431f11d39,Teratoma,,1,
+8a7c9bacc1ce,check,Bone,Desmoplastic fibroma,desmoplastic-fibroma-of-bone,48fab1ef-daf8-5988-8935-0d6ed39d192a,Desmoplastic fibroma of bone,,1,
+778254641ef5,check,Bone,Langerhan Cell Histocytosis,langerhans-cell-histiocytosis,95bed198-7b9a-5e23-a71d-4064c6f9a5a7,Langerhans cell histiocytosis,,1,label typo? matched by spelling
+e355668c0320,check,Soft tissue,Lymphangioma,lymphatic-malformation,5ca6ace6-c53e-5381-839e-ceb669b5b524,Lymphatic malformation,,1,name shared by several KB entities
+acdc33c6427d,check,Bone,Paraosteal osteosarcoma,parosteal-osteosarcoma,7b9587c7-82ec-558a-867e-7c22f7716e74,Parosteal osteosarcoma,,1,label typo? matched by spelling | hard: <25% correct on multiple choice
+aac945c3c9e1,check,Soft tissue,Well-differentiated Liposarcoma/Atypical lipomatous tumor,liposarcoma,8cfdb64c-6564-5bcb-93b9-b885c09e843f,Liposarcoma,,1,label trimmed to match (slash-part) | label ambiguous or compound | name shared by several KB entities
+e6fe2c3ba36c,ready,Pleura,Adenomatoid Tumor,adenomatoid-tumour,9fbf90c7-fea8-5912-a012-82d16b7f8470,Adenomatoid tumour,,1,
+fede454ed9cf,ready,Lung,Angiosarcoma,angiosarcoma,6bef310e-fbb1-5707-809d-305e8c5e4fa1,Angiosarcoma,,1,
+199a84ffc4dd,ready,Lung,Atypical Carcinoid,atypical-carcinoid,bd9b0045-02f0-5f2f-8599-68fd763ff201,atypical carcinoid,,1,hard: <25% correct on multiple choice
+756ccbdc8f67,ready,Lung,Basaloid Squamous Cell Carcinoma,basaloid-squamous-cell-carcinoma,6c183f90-3f5e-5efa-8f1e-dcd2ad99d909,Basaloid squamous cell carcinoma,,1,
+f0a5b3c1e407,ready,Lung,Calcifying Fibrous Tumor,calcifying-fibrous-tumour,fc5b09d2-424c-5155-9752-61dea0c626bd,Calcifying fibrous tumour,,1,
+579c08411e1f,ready,Mediastinum,Classic Hodgkin Lymphoma,classic-hodgkin-lymphoma,1db8d39c-b1cc-582c-afdc-5b2b9a63b756,Classic Hodgkin lymphoma,,1,
+bd5821d8cc0b,ready,Lung,Desmoplastic Small Round Cell Tumor,desmoplastic-small-round-cell-tumour,d86ffd76-04a5-54ee-8434-0aa7230f3096,Desmoplastic small round cell tumour,,1,
+403a4c0af84f,ready,Lung,Ganglioneuroma,ganglioneuroma,20cc43d0-871f-5d46-8f09-1cb2c89318bc,Ganglioneuroma,,1,
+85ff5be81527,ready,Mediastinum,Ganglioneuroma,ganglioneuroma,20cc43d0-871f-5d46-8f09-1cb2c89318bc,Ganglioneuroma,,2,
+a5b732ab54ac,ready,Lung,Inflammatory myofibroblastic tumor,inflammatory-myofibroblastic-tumour,ce6b383e-c506-554f-b628-135ffc4464c3,Inflammatory myofibroblastic tumour,,1,
+db3fd51ceda5,ready,Lung,Langerhans cell histiocytosis,langerhans-cell-histiocytosis,95bed198-7b9a-5e23-a71d-4064c6f9a5a7,Langerhans cell histiocytosis,,1,
+b767fb002dba,ready,Lung,Liposarcoma,liposarcoma,8cfdb64c-6564-5bcb-93b9-b885c09e843f,Liposarcoma,,1,hard: <25% correct on multiple choice
+0aa400b62986,ready,Lung,Lymphangioleiomyomatosis,pecoma,71a33707-01f0-50d9-be1f-bdbea8606756,PEComa,,1,
+f9a3d1d25df8,ready,Lung,Lymphomatoid granulomatosis,lymphomatoid-granulomatosis,b2b8eaf0-1216-5c19-8503-0569388389e8,Lymphomatoid granulomatosis,,1,hard: <25% correct on multiple choice
+309e191901a3,ready,Lung,Malignant Peripheral Nerve Sheath Tumor,malignant-peripheral-nerve-sheath-tumour,84969071-128a-5717-abc6-c4ef10cab4a6,Malignant peripheral nerve sheath tumour,,1,
+29a8ad4253bc,ready,Lung,Mucinous Adenocarcinoma,mucinous-carcinoma,62c94717-bba9-5640-86a0-8ec33df31e42,Mucinous carcinoma,,1,
+332968b3a637,ready,Lung,Neuroblastoma,neuroblastoma,37f08331-366e-5b25-a167-d9d200f8b32e,Neuroblastoma,,1,
+48dc817f0bee,ready,Lung,Plasmacytoma,plasmacytoma,a8fc1502-955d-5f25-9dc0-9185665039d7,Plasmacytoma,,2,
+3ced32aa35ff,ready,Mediastinum,Primary Mediastinal Large B-cell Lymphoma,primary-mediastinal-large-b-cell-lymphoma,e384ead6-4df8-5717-a754-2187f8ff8cd8,Primary mediastinal large B-cell lymphoma,,1,
+54f980888021,ready,Mediastinum,Primary mediastinal large B-cell lymphoma,primary-mediastinal-large-b-cell-lymphoma,e384ead6-4df8-5717-a754-2187f8ff8cd8,Primary mediastinal large B-cell lymphoma,,1,
+09bb0600c532,ready,Lung,Schwannoma,schwannoma,67017484-eadf-5324-939d-d08d6ef90e6e,Schwannoma,,1,
+658cc7601294,ready,Lung,Squamous cell carcinoma,squamous-cell-carcinoma,998a3cb1-e926-593e-8dc6-a5d6b7b95db5,Squamous cell carcinoma,,1,
+4b2dba6ad960,ready,Lung,Squamous papilloma,squamous-papilloma,a540a6a1-2f35-50f3-a7ff-4023ff1bd542,Squamous papilloma,,1,
+7f7df241d772,ready,Lung,Synovial sarcoma,synovial-sarcoma,b1d6d33f-72dd-548e-a2f4-c3e00a1499d7,Synovial sarcoma,,1,
+df8e39324451,ready,Mediastinum,T lymphoblastic leukemia/lymphoma,t-lymphoblastic-leukaemia-lymphoma-nos,e477153c-e606-5af3-b06d-c829930faac8,T-lymphoblastic leukaemia/lymphoma NOS,,1,
+da45dec3f2c1,ready,Thymus,Thymolipoma,thymolipoma,9d05ae53-fab4-5d9d-b073-7d023d38d0b5,Thymolipoma,,1,
+09edb2eaaa2c,ready,Thymus,Type B1 Thymoma,type-b1-thymoma,c765fb03-d953-5d5f-9a71-3b32e930071a,Type B1 thymoma,,1,
+d7aac6f38822,ready,Lung,Typical carcinoid,typical-carcinoid,5458e105-2040-5d8e-aca5-9c3ecf26e0e4,Typical carcinoid,,1,
+4d40939ee1f1,check,Lung,Colloid adenocarcinoma,colloid-adenocarcinoma-of-the-lung,0903b521-18b9-5c3b-8a58-85af481a3ac6,Colloid adenocarcinoma of the lung,,1,
+2db3e50a510f,check,Thymus,Ectopic hamartomatous thymoma,branchioma,fe910d12-be66-53a6-93b3-32aa58a563cb,Branchioma,,1,matched only through a not-recommended/obsolete name
+fe711fd869d4,check,Lung,Lymphoepithelioma-like carcinoma,lymphoepithelial-carcinoma,c230b1fc-ea56-5780-977a-16e183346c17,Lymphoepithelial carcinoma,,1,name shared by several KB entities
