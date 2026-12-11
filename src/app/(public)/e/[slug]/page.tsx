@@ -40,13 +40,15 @@ const serif = Source_Serif_4({
   display: "swap",
 });
 
-/* Rendered on the first request and then served from Vercel's cache for a day
- * (ISR), like /m and /g. The knowledge base changes only when it is re-shipped, and a
- * deploy starts a fresh cache. Cloudflare also holds the HTML of /e, /m and /g for a day
- * (zone cache rule), so a re-shipped KB shows after a Cloudflare purge of those prefixes;
- * .github/workflows/purge-kb-cache.yml does that after every production deploy. */
-export const revalidate = 86400;
-export const dynamicParams = true;
+/* Rendered on request, never stored in Vercel's ISR cache. ISR wrote every page a crawler fetched
+ * (HTML and RSC payload) and the free plan allows 200,000 ISR writes a month: crawlers walking
+ * thousands of knowledge pages used 75% of that by Dec 10 2026. Repeat visits are served by Vercel's
+ * CDN instead (Vercel-CDN-Cache-Control for /e, /m and /g in next.config.ts, which costs no ISR
+ * writes) and by Cloudflare, which holds the HTML for a day (zone cache rule). Both caches are
+ * emptied on every production deploy: Vercel's by the deploy, Cloudflare's by
+ * .github/workflows/purge-kb-cache.yml. The page reads no cookies or request headers, so one
+ * cached copy is right for every visitor. */
+export const dynamic = "force-dynamic";
 /* A render takes 2 to 3 s, so 10 s is plenty. Kept short on purpose: with Fluid Compute off,
  * Vercel bills Function Duration (memory x wall time) for every second a render waits. When the
  * knowledge base is overloaded (a crawler pulling hundreds of cold pages at once) its reads hit
@@ -54,18 +56,6 @@ export const dynamicParams = true;
  * and Dec 10 2026 those hangs used most of the free 100 GB-hours. A stuck render now gives up at
  * 10 s. tests/vercel-function-limits.test.ts keeps these three routes at 10 s or less. */
 export const maxDuration = 10;
-
-/**
- * No page is built ahead of time: pre-rendering every diagnosis would add
- * thousands of queries to every deploy for pages most of which nobody asks for
- * that day. Returning an empty list still matters. Without generateStaticParams
- * Next treats a dynamic route as fully dynamic and renders it on every request,
- * which `revalidate` alone does not change (the build listed /e, /m and /g as
- * "ƒ Dynamic"); with it, each page is rendered once and then cached.
- */
-export function generateStaticParams(): { slug: string }[] {
-  return [];
-}
 
 type Params = { params: Promise<{ slug: string }> };
 
