@@ -323,7 +323,7 @@ export const SITE_GUIDE: GuideEntry[] = [
       "slide library",
     ],
     answer:
-      "- Type a diagnosis in **Search virtual slides…** at the top of any dashboard page; click a match to open it.\n- Press Enter (or **See all in Virtual Slide Search**) for the full [Virtual Slide Search Engine](/tools/virtual-slides): filter by repository, category and organ system, then **View Slide** or **Open in our viewer**.\n- Its **Study** mode deals out a random set of slides to test yourself.\n- No sign-in needed for the search engine.",
+      "- Type a diagnosis, IHC marker or gene in the search bar at the top of any dashboard page; click a match to open it.\n- Press Enter (or **See all in Virtual Slide Search**) for the full [Virtual Slide Search Engine](/tools/virtual-slides): filter by repository, category and organ system, then **View Slide** or **Open in our viewer**.\n- Its **Study** mode deals out a random set of slides to test yourself.\n- No sign-in needed for the search engine.",
     related: ["slide-viewer", "wsi-questions"],
   },
   {

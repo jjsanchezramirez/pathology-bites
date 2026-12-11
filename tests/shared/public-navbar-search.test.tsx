@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import type { KnowledgeIndex } from "@/features/public/knowledge/lib/search";
-import { resetKnowledgeIndexCache } from "@/features/public/knowledge/lib/use-knowledge-index";
+import {
+  KNOWLEDGE_INDEX_FALLBACK_URL,
+  KNOWLEDGE_INDEX_MANIFEST_URL,
+  resetKnowledgeIndexCache,
+} from "@/features/public/knowledge/lib/use-knowledge-index";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -73,7 +77,7 @@ describe("Navbar search", () => {
     const link = await screen.findByRole("link", { name: /Follicular lymphoma/ });
     expect(link.getAttribute("href")).toBe("/e/follicular-lymphoma");
     expect(screen.getByText("Knowledge base")).toBeTruthy();
-    expect(fetched).toEqual(["/api/public/knowledge-index"]);
+    expect(fetched).toEqual([KNOWLEDGE_INDEX_MANIFEST_URL, KNOWLEDGE_INDEX_FALLBACK_URL]);
   });
 
   it("opens an exact knowledge match on Enter, otherwise the full slide search", async () => {

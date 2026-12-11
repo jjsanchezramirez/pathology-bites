@@ -1051,7 +1051,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
 
       {/* Minimize: a small arrow on the pill's edge corner, pointing at the
           edge; on hover or focus it opens out to say "Hide". Shown while
-          the pointer is over him (always faintly on touch). */}
+          the pointer is over him. On touch there is no hover, so it is
+          always there and always says "Hide". */}
       {!open && !mini && (
         <button
           type="button"
@@ -1059,11 +1060,11 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
           aria-label="Hide Dr. Albright"
           className={cn(
             "group/min absolute bottom-[42px] z-20 flex h-6 items-center rounded-full border bg-background px-[5px] text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            "opacity-0 group-hover/albright:opacity-100 [@media(pointer:coarse)]:opacity-70",
+            "opacity-0 group-hover/albright:opacity-100 [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:opacity-100",
             left ? "-left-2 flex-row-reverse" : "-right-2"
           )}
         >
-          <span className="max-w-0 overflow-hidden whitespace-nowrap text-[11px] font-medium transition-[max-width,padding] duration-200 ease-out group-hover/min:max-w-[40px] group-hover/min:px-1 group-focus-visible/min:max-w-[40px] group-focus-visible/min:px-1 motion-reduce:transition-none">
+          <span className="max-w-0 overflow-hidden whitespace-nowrap text-[11px] font-medium transition-[max-width,padding] duration-200 ease-out group-hover/min:max-w-[40px] group-hover/min:px-1 group-focus-visible/min:max-w-[40px] group-focus-visible/min:px-1 motion-reduce:transition-none [@media(pointer:coarse)]:max-w-[40px] [@media(pointer:coarse)]:px-1 [@media(pointer:coarse)]:text-xs">
             Hide
           </span>
           {left ? (
