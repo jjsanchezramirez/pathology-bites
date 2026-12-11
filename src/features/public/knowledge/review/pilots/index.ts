@@ -150,6 +150,18 @@ import { MLH1 } from "./mlh1";
 import { PMS2 } from "./pms2";
 import { MSH2 } from "./msh2";
 import { MSH6 } from "./msh6";
+import { KAPPA } from "./kappa-light-chain";
+import { LAMBDA } from "./lambda-light-chain";
+import { IRF4 } from "./irf4";
+import { LEF1 } from "./lef1";
+import { CD200 } from "./cd200";
+import { CD71 } from "./cd71";
+import { CD61 } from "./cd61";
+import { CD42b } from "./cd42b";
+import { CD235A } from "./cd235a";
+import { GATA1 } from "./gata1";
+import { SOX9 } from "./sox9";
+import { ATRX } from "./atrx";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -308,6 +320,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   PMS2,
   MSH2,
   MSH6,
+  KAPPA,
+  LAMBDA,
+  IRF4,
+  LEF1,
+  CD200,
+  CD71,
+  CD61,
+  CD42b,
+  CD235A,
+  GATA1,
+  SOX9,
+  ATRX,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
