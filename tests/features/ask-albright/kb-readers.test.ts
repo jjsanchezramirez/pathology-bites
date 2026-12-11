@@ -18,6 +18,12 @@ vi.mock("@/features/user/ask-albright/lib/kb-scope", () => ({
   },
 }));
 
+/** The published snapshot (kb-snapshot.ts): none unless a test sets one, so readers use the tables. */
+const snap = vi.hoisted(() => ({ file: null as unknown }));
+vi.mock("@/features/user/ask-albright/lib/kb-snapshot", () => ({
+  loadKbSnapshot: () => Promise.resolve(snap.file),
+}));
+
 /** kb_pages_gene answers, by symbol. */
 const genes: Record<string, unknown> = {};
 
@@ -114,6 +120,7 @@ const fact = (
 
 beforeEach(() => {
   scope.reviewedOnly = false;
+  snap.file = null;
   resetEntityIndexForTests();
   resetFactPoolForTests();
   Object.assign(tables, {
@@ -445,5 +452,54 @@ describe("geneProfile", () => {
 
   it("stays out of questions that are not about genetics", async () => {
     expect(await geneProfile("Histology of SS18 tumors")).toBeNull();
+  });
+});
+
+describe("from the snapshot, without a database read", () => {
+  beforeEach(() => {
+    scope.reviewedOnly = true;
+    snap.file = {
+      concepts: [
+        { id: "x-ab", slug: "cd117", name: "CD117", kind: "antibody" },
+        { id: "x-kit", slug: "protein-kit", name: "KIT proto-oncogene", kind: "protein" },
+      ],
+      names: [
+        { concept_id: "x-ab", name: "CD117", name_type: "preferred" },
+        { concept_id: "x-kit", name: "KIT proto-oncogene", name_type: "preferred" },
+        { concept_id: "x-kit", name: "KIT", name_type: "abbreviation" },
+        { concept_id: "x-kit", name: "CD117", name_type: "common" },
+      ],
+      factObjects: [],
+      reviewed: [
+        {
+          sourceId: "x-rev",
+          concept: { id: "x-dx", slug: "made-up-tumor", name: "Made-up tumor" },
+          names: [{ name: "Made-up tumor", name_type: "preferred" }],
+          blocks: [
+            { position: 1, kind: "paragraph", topic: "ihc", heading: "IHC", body: "CD117+.{WHO}" },
+            {
+              position: 2,
+              kind: "paragraph",
+              topic: "clinical",
+              heading: "Clinical",
+              body: "Rare.",
+            },
+          ],
+        },
+      ],
+    };
+    for (const t of Object.keys(tables)) tables[t] = [];
+  });
+
+  it("finds a marker by either of its names", async () => {
+    const [group] = await lookupMarkerAliases("Which tumors express KIT?");
+    expect(group.slug).toBe("cd117");
+    expect(group.aliases).toEqual(expect.arrayContaining(["CD117", "KIT"]));
+  });
+
+  it("matches a revised diagnosis and quotes the sections asked about", async () => {
+    expect(await whoChapterPassages("IHC of made-up tumor")).toEqual([
+      { title: "Made-up tumor", href: "/e/made-up-tumor", body: "IHC: CD117+." },
+    ]);
   });
 });
