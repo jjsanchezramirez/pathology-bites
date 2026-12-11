@@ -54,6 +54,18 @@ import { THYROGLOBULIN } from "./thyroglobulin";
 import { ECADHERIN } from "./e-cadherin";
 import { DOG1 } from "./dog1";
 import { GPC3 } from "./glypican-3";
+import { HHV8 } from "./hhv8";
+import { EBV } from "./ebv";
+import { CD138 } from "./cd138";
+import { CD13 } from "./cd13";
+import { NAPSINA } from "./napsin-a";
+import { HEPPAR1 } from "./heppar-1";
+import { PSA } from "./psa";
+import { GCDFP15 } from "./gcdfp-15";
+import { HMWCK } from "./hmwck";
+import { CK14 } from "./ck14";
+import { BEREP4 } from "./berep4";
+import { MSA } from "./msa";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -116,6 +128,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   ECADHERIN,
   DOG1,
   GPC3,
+  HHV8,
+  EBV,
+  CD138,
+  CD13,
+  NAPSINA,
+  HEPPAR1,
+  PSA,
+  GCDFP15,
+  HMWCK,
+  CK14,
+  BEREP4,
+  MSA,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
