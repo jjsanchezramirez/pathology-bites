@@ -133,8 +133,11 @@ export async function POST(request: NextRequest) {
     const answerModel = request.headers.get("x-ask-albright-model") || undefined;
     // --stall on the eval: every answer is written by the fallback answer model.
     const stall = request.headers.get("x-ask-albright-stall") === "1";
+    // --fast on|off on the eval: with or without the fast path.
+    const fast = request.headers.get("x-ask-albright-fast");
     const opts = {
       noCache: true,
+      ...(fast ? { fastPath: fast === "1" } : {}),
       ...(answerModel ? { answerModel } : {}),
       ...(stall ? { answerStallMs: 0 } : {}),
     };

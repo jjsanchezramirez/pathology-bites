@@ -18,7 +18,13 @@
  * Pure parsing/validation lives here; the model call is in ask.ts.
  */
 
-import { ANSWER_RULES, type AskSource, capEnabled, heuristicSource } from "./router";
+import {
+  ANSWER_RULES,
+  type AskSource,
+  capEnabled,
+  heuristicSource,
+  isPersonalQuestion,
+} from "./router";
 import { KNOWN_STAINS } from "./tables";
 
 export type AnswerFormat = "sentence" | "bullets" | "paragraph" | "table" | "marker" | "criteria";
@@ -248,6 +254,33 @@ export function fallbackPlan(question: string): Plan {
     items: [],
     visual: heuristicVisual(question),
   };
+}
+
+/** Wording the planner is needed for: several things to weigh, or something too broad to search. */
+const NEEDS_PLANNER =
+  /\b(compar\w*|versus|vs|table|differ\w*|distinguish\w*|discriminat\w*|separat\w*|between|or|mimics?|all|every\w*|overview|explain)\b/i;
+/** Longer messages tend to carry more than one question. */
+const SIMPLE_MAX_WORDS = 20;
+/** Asks answered as a list. Prognosis too: as a paragraph the model pasted the source's. */
+const WANTS_LIST =
+  /\b(features|markers|stains|causes|mutations|alterations|types|subtypes|prognos\w*)\b/i;
+
+/**
+ * The plan for a question simple enough to need no planner call: one thing,
+ * asked plainly. Null leaves it to the planner. The caller uses this only once
+ * a search has clearly answered, which is also what keeps off-topic questions
+ * on the planner's path.
+ */
+export function simplePlan(question: string): Plan | null {
+  const plan = fallbackPlan(question);
+  if (plan.scope !== "ok" || plan.visual !== "none") return null;
+  if (question.trim().split(/\s+/).length > SIMPLE_MAX_WORDS) return null;
+  if (NEEDS_PLANNER.test(question) || isPersonalQuestion(question)) return null;
+  // A stain asked about on its own gets the planner's four-group marker format.
+  if (namesMarker(question) && !inDiagnosis(question)) return null;
+  if (plan.format === "paragraph" && !YES_NO.test(question) && WANTS_LIST.test(question))
+    return { ...plan, format: "bullets" };
+  return plan;
 }
 
 /**

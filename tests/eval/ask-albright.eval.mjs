@@ -4,7 +4,7 @@
  * Ask Dr. Albright answer-quality eval. Not part of `npm test` (it calls live
  * PathTalk and Workers AI): run against the local dev server —
  *
- *   node tests/eval/ask-albright.eval.mjs [--base http://localhost:3000] [--out report.json] [--only regex] [--model @cf/…] [--pace ms] [--stall]
+ *   node tests/eval/ask-albright.eval.mjs [--base http://localhost:3000] [--out report.json] [--only regex] [--model @cf/…] [--pace ms] [--stall] [--fast on|off]
  *
  * Needs a dev identity for the private API (DEBUG_USER_ID in .env.local) and
  * uses the dev-only `x-ask-albright-eval: 1` header (fresh answers: no history,
@@ -169,6 +169,8 @@ const pace = args.includes("--pace") ? Number(args[args.indexOf("--pace") + 1]) 
 const model = args.includes("--model") ? args[args.indexOf("--model") + 1] : null;
 /** --stall: treat the answer model as stalled, so the fallback answer model writes every answer. */
 const stall = args.includes("--stall");
+/** --fast on|off: with or without the fast path (default: as the server is set). */
+const fast = args.includes("--fast") ? args[args.indexOf("--fast") + 1] : null;
 
 /**
  * Streams the answer (NDJSON), as the launcher does: `first` is when text
@@ -190,6 +192,7 @@ async function run(c) {
         "x-ask-albright-eval": "1",
         ...(model ? { "x-ask-albright-model": model } : {}),
         ...(stall ? { "x-ask-albright-stall": "1" } : {}),
+        ...(fast ? { "x-ask-albright-fast": fast === "on" ? "1" : "0" } : {}),
       },
       // A stuck request fails the case instead of stalling the whole run.
       signal: AbortSignal.timeout(60_000),
@@ -249,7 +252,7 @@ async function run(c) {
 /** "p800 s1200x1 k300 f2100" — plan, search (count), knowledge base, first token ms (server). */
 const stages = (t) =>
   t
-    ? `p${t.plan} s${t.search}x${t.searches} k${t.profile} f${t.firstToken}`.padEnd(30)
+    ? `p${t.plan} s${t.search}x${t.searches} k${t.profile} f${t.firstToken}${t.fast ? " fast" : ""}`.padEnd(35)
     : "".padEnd(30);
 
 const results = [];
