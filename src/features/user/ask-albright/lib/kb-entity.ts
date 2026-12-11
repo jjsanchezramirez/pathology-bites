@@ -30,6 +30,7 @@ import {
   organOfBook,
 } from "./kb-rows";
 import { REVIEWED_ONLY } from "./kb-scope";
+import { type KbSnapshot, loadKbSnapshot } from "./kb-snapshot";
 import { SOURCE_LABEL } from "./router";
 
 /**
@@ -210,6 +211,8 @@ async function reviewSources(): Promise<Map<string, string>> {
  * Each one's "chapter" is its own article, so whoChapterPassages quotes that.
  */
 async function loadReviewedIndex(): Promise<EntityIndex> {
+  const snapshot = await loadKbSnapshot();
+  if (snapshot) return reviewedIndexOf(snapshot);
   const kinds = [...ENTITY_CONCEPT_KINDS];
   const reviews = await reviewSources();
   const entities = await allRows<EntityRow>("concepts", "id, slug, name", (q) =>
@@ -229,13 +232,32 @@ async function loadReviewedIndex(): Promise<EntityIndex> {
         )
         .in("name_type", [...NAME_TYPES])
   );
-  for (const e of entities) e.organs = [];
+  return indexReviewed(
+    entities.map((e) => ({ entity: e, sourceId: reviews.get(e.slug)! })),
+    names
+  );
+}
+
+function reviewedIndexOf(snapshot: KbSnapshot): EntityIndex {
+  return indexReviewed(
+    snapshot.reviewed.map((r) => ({ entity: { ...r.concept }, sourceId: r.sourceId })),
+    snapshot.reviewed.flatMap((r) =>
+      r.names.map((n) => ({ ...n, concept_id: r.concept.id, shared_name: false }))
+    )
+  );
+}
+
+function indexReviewed(
+  reviewed: Array<{ entity: EntityRow; sourceId: string }>,
+  names: NameRow[]
+): EntityIndex {
   chaptersOf = new Map(
-    entities.map((e) => [
+    reviewed.map(({ entity: e, sourceId }) => [
       e.id,
-      [{ id: reviews.get(e.slug)!, title: e.name, url: `/e/${e.slug}`, book: null }],
+      [{ id: sourceId, title: e.name, url: `/e/${e.slug}`, book: null }],
     ])
   );
+  const entities = reviewed.map((r) => ({ ...r.entity, organs: [] }));
   // No "which one?": a name shared with an unreviewed diagnosis has no second page to offer.
   return buildEntityIndex(entities, synonymRows(names), []);
 }
@@ -300,6 +322,8 @@ export async function namesakeQuestion(
   question: string,
   waitMs = LOAD_TIMEOUT_MS
 ): Promise<ReturnType<typeof namesakeChoices>> {
+  // Reviewed pages have no namesakes to choose between: don't hold the question.
+  if (REVIEWED_ONLY) return null;
   try {
     const idx = await Promise.race([
       loadIndex(),
@@ -687,6 +711,59 @@ export interface ChapterPassage {
   body: string;
 }
 
+interface Blocks {
+  copyRows: Array<{ id: string; source_id: string }>;
+  rows: Array<{ copy_id: string; heading: string | null; position: number; body: string }>;
+}
+
+/** The current text of some chapters or articles: their paragraphs on these topics, in order. */
+async function readBlocks(chapters: Chapter[], topics: string[], kinds: string[]): Promise<Blocks> {
+  const copies = await db()
+    .from("source_copies")
+    .select("id, source_id")
+    .in(
+      "source_id",
+      chapters.map((c) => c.id)
+    )
+    .eq("is_current", true)
+    .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+  if (copies.error) throw copies.error;
+  const copyRows = (copies.data ?? []) as Blocks["copyRows"];
+  if (!copyRows.length) return { copyRows, rows: [] };
+  const texts = await db()
+    .from("source_text")
+    .select("copy_id, heading, position, body")
+    .in(
+      "copy_id",
+      copyRows.map((c) => c.id)
+    )
+    .in("topic", topics)
+    .in("kind", kinds)
+    .eq("says_not_applicable", false)
+    .order("position")
+    .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
+  if (texts.error) throw texts.error;
+  return { copyRows, rows: (texts.data ?? []) as Blocks["rows"] };
+}
+
+/** The same, from the snapshot (reviewed articles only). */
+function snapshotBlocks(
+  snapshot: KbSnapshot,
+  chapters: Chapter[],
+  topics: string[],
+  kinds: string[]
+): Blocks {
+  const articles = snapshot.reviewed.filter((r) => chapters.some((c) => c.id === r.sourceId));
+  return {
+    copyRows: articles.map((a) => ({ id: a.sourceId, source_id: a.sourceId })),
+    rows: articles.flatMap((a) =>
+      a.blocks
+        .filter((b) => b.topic && topics.includes(b.topic) && kinds.includes(b.kind))
+        .map((b) => ({ ...b, copy_id: a.sourceId }))
+    ),
+  };
+}
+
 /** A reviewed article's block without its markdown, citation marks and [[figure]] placeholders. */
 function plainText(body: string): string {
   return body
@@ -734,37 +811,12 @@ export async function whoChapterPassages(question: string): Promise<ChapterPassa
     ].slice(0, 2);
     if (!chapterList.length) return [];
 
-    const copies = await db()
-      .from("source_copies")
-      .select("id, source_id")
-      .in(
-        "source_id",
-        chapterList.map((c) => c.id)
-      )
-      .eq("is_current", true)
-      .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
-    if (copies.error) throw copies.error;
-    const copyRows = (copies.data ?? []) as Array<{ id: string; source_id: string }>;
-    if (!copyRows.length) return [];
-    const texts = await db()
-      .from("source_text")
-      .select("copy_id, heading, position, body")
-      .in(
-        "copy_id",
-        copyRows.map((c) => c.id)
-      )
-      .in("topic", REVIEWED_ONLY ? reviewTopics(question) : chapterTopics(question))
-      .in("kind", REVIEWED_ONLY ? ["paragraph", "list_item", "table"] : ["paragraph"])
-      .eq("says_not_applicable", false)
-      .order("position")
-      .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
-    if (texts.error) throw texts.error;
-    const rows = (texts.data ?? []) as Array<{
-      copy_id: string;
-      heading: string | null;
-      position: number;
-      body: string;
-    }>;
+    const topics = REVIEWED_ONLY ? reviewTopics(question) : chapterTopics(question);
+    const kinds = REVIEWED_ONLY ? ["paragraph", "list_item", "table"] : ["paragraph"];
+    const snapshot = REVIEWED_ONLY ? await loadKbSnapshot() : null;
+    const { copyRows, rows } = snapshot
+      ? snapshotBlocks(snapshot, chapterList, topics, kinds)
+      : await readBlocks(chapterList, topics, kinds);
 
     return chapterList.flatMap((ch) => {
       const mine = new Set(copyRows.filter((c) => c.source_id === ch.id).map((c) => c.id));
