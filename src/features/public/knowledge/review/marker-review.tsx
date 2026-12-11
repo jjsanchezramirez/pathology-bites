@@ -34,12 +34,18 @@ function Fonts({ children }: { children: ReactNode }) {
   return <div className={`${serif.variable} ${inter.variable} bg-white pt-14 md:pt-16`}>{children}</div>;
 }
 
+/** A drafted review's Synonyms section has nothing to show when the KB lists no other names. */
+export function withoutEmptySynonyms(markdown: string, names: string[]): string {
+  return names.length ? markdown : markdown.replace(/\n*## Synonyms\n+\[\[x-names\]\]\n*/, "\n");
+}
+
 const geneHref = (symbol: string) => `/g/${encodeURIComponent(symbol)}`;
 
 export function MarkerReview({ d, pilot }: { d: MarkerPageData; pilot: Pilot | null }) {
   const { concept, alteration, genes } = d;
+  const names = alsoWritten(d);
   const review = pilot
-    ? reviewOf(concept.name, pilot.markdown, pilot.sources, `pilot:${pilot.slug}`)
+    ? reviewOf(concept.name, withoutEmptySynonyms(pilot.markdown, names), pilot.sources, `pilot:${pilot.slug}`)
     : reviewOf(concept.name, markerMarkdown(d), {}, `data:${concept.slug}`);
 
   // The gene(s) behind it lead the masthead, as a diagnosis's WHO groups do.
@@ -53,7 +59,6 @@ export function MarkerReview({ d, pilot }: { d: MarkerPageData; pilot: Pilot | n
   ]
     .filter(Boolean)
     .join(" · ");
-  const names = alsoWritten(d);
 
   return (
     <Fonts>

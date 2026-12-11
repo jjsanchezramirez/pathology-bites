@@ -8,7 +8,7 @@ vi.mock("next/font/google", () => {
 });
 
 import type { GenePageData, MarkerFact, MarkerPageData } from "../lib/types";
-import { GeneReview, MarkerReview } from "./marker-review";
+import { GeneReview, MarkerReview, withoutEmptySynonyms } from "./marker-review";
 import { GENE_PILOTS, MARKER_PILOTS } from "./pilots";
 
 const ref = (slug: string, name: string, kind = "entity") => ({
@@ -86,5 +86,16 @@ describe("GeneReview", () => {
   it("renders a gene with no written text", () => {
     const html = renderToStaticMarkup(<GeneReview d={gene("EX1")} pilot={null} />);
     expect(html).toContain("MYC rearrangement");
+  });
+});
+
+describe("withoutEmptySynonyms", () => {
+  const md = "## Overview\nText.\n\n## Pitfalls\n- One.\n\n## Synonyms\n[[x-names]]\n";
+  it("drops the Synonyms section when the KB lists no other names", () => {
+    expect(withoutEmptySynonyms(md, [])).not.toMatch(/Synonyms|x-names/);
+    expect(withoutEmptySynonyms(md, [])).toContain("- One.");
+  });
+  it("keeps it when there are names", () => {
+    expect(withoutEmptySynonyms(md, ["CD-X"])).toBe(md);
   });
 });
