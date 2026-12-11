@@ -126,8 +126,6 @@ export interface RawExcerpt {
   heading: string | null;
   /** The paragraph, cut to 600 characters by the reader. Never rendered as is. */
   body: string | null;
-  n_passages: number;
-  n_citations: number;
 }
 
 /** What the page prints: one sentence, attributed. */
@@ -142,8 +140,6 @@ export interface Excerpt {
   heading: string | null;
   /** First sentence, <= 240 chars, may end in "…"; inline `{pmid}` markers kept. */
   excerpt: string;
-  n_passages: number;
-  n_citations: number;
 }
 
 export interface EntityPageData {
@@ -225,4 +221,34 @@ export interface CriteriaPassage {
    * "Essential and desirable diagnostic criteria > Adenosquamous carcinoma".
    */
   heading?: string | null;
+}
+
+/** A citation inside a review block: the marker as printed ("{WHO}", "{33657296}") at its character position. */
+export interface ReviewRef {
+  at: number;
+  text: string;
+  source_id: string;
+}
+
+/**
+ * One block of a hand-written review page, in page order (kb_pages_review; written by
+ * dev/resources/kb2/load/l11_reviews.py). `heading` is "Section" or "Section › Subsection".
+ * A `table` block is a pipe table, a ```mermaid diagram, or a computed block ("[[slides]]").
+ */
+export interface ReviewBlock {
+  position: number;
+  kind: "paragraph" | "list_item" | "table" | "figure_caption" | "abstract";
+  topic: string | null;
+  heading: string;
+  body: string;
+  refs: ReviewRef[];
+}
+
+export interface ReviewData {
+  source: { id: string; title: string; authors: string[] | null; year: number | null };
+  /** Date of the current version (YYYY-MM-DD). */
+  reviewed: string;
+  blocks: ReviewBlock[];
+  /** Every cited source, by id. */
+  sources: Record<string, SourceRef>;
 }

@@ -36,6 +36,7 @@ import type {
   KnowledgeSitemapSlugs,
   MarkerPageData,
   RawExcerpt,
+  ReviewData,
 } from "./types";
 
 /**
@@ -76,6 +77,20 @@ export const entityPage = cache(async (slug: string): Promise<EntityPageData | n
       scoped: (f.scoped ?? []).map((s) => ({ ...s, sources: s.sources ?? [] })),
     })),
   };
+});
+
+/**
+ * The hand-written review of a diagnosis page, or null when it has none (most pages). A failed read
+ * also returns null, so the page falls back to the standard layout instead of failing.
+ */
+export const entityReview = cache(async (slug: string): Promise<ReviewData | null> => {
+  try {
+    const raw = await rpcJson<ReviewData>("kb_pages_review", { p_slug: slug });
+    return raw?.blocks?.length ? { ...raw, sources: raw.sources ?? {} } : null;
+  } catch (e) {
+    log.error("entityReview:", e instanceof Error ? e.message : String(e));
+    return null;
+  }
 });
 
 /**
@@ -176,4 +191,17 @@ export const genePage = cache(async (symbol: string): Promise<GenePageData | nul
  */
 export async function sitemapSlugs(): Promise<Partial<KnowledgeSitemapSlugs> | null> {
   return rpcJson<Partial<KnowledgeSitemapSlugs>>("kb_pages_sitemap", {});
+}
+
+/**
+ * Slugs of the /e pages that have a hand-written review: one `pathology_bites` source per page,
+ * its url https://pathologybites.com/e/<slug> (dev/resources/kb2/load/l11_reviews.py).
+ */
+export async function reviewedEntitySlugs(): Promise<string[]> {
+  const sb = createKbClient() as unknown as SupabaseClient;
+  const { data, error } = await sb.from("sources").select("url").eq("kind", "pathology_bites");
+  if (error) throw new Error(`reviewed pages: ${error.message}`);
+  return (data ?? [])
+    .map((r: { url: string | null }) => /\/e\/([^/?#]+)$/.exec(r.url ?? "")?.[1])
+    .filter((s): s is string => !!s);
 }

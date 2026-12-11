@@ -1,0 +1,198 @@
+/* The calm layout of a hand-written review page (/e/<slug> with a review; review-page.tsx).
+   One reading column, one accent colour (links and citations), four text sizes. */
+.ck{--ck-fs:1.0625rem;font-family:var(--font-serif),Georgia,serif;font-size:var(--ck-fs);line-height:1.65;color:#1e293b}
+/* reading settings (reading-prefs.ts): text size scales the body, lede and subheads; sans swaps the body face */
+.ck[data-size=s]{--ck-fs:.9375rem}.ck[data-size=l]{--ck-fs:1.1875rem;line-height:1.7}.ck[data-size=xl]{--ck-fs:1.3125rem;line-height:1.7}
+.ck[data-face=sans]{font-family:var(--font-inter),system-ui,sans-serif}
+.ck-sans{font-family:var(--font-inter),system-ui,sans-serif}
+.ck-small{font-family:var(--font-inter),system-ui,sans-serif;font-size:13px;line-height:1.5}
+.ck-grey{color:#64748b}
+.ck .ck-link{color:#0369a1}.ck .ck-link:hover{text-decoration:underline}
+.ck .ck-quiet{color:#64748b}.ck .ck-quiet:hover{color:#0369a1;text-decoration:underline}
+.ck sup.ck-c a{color:inherit}
+.ck-wrap{max-width:68rem;margin:0 auto;padding:2.5rem 1.5rem 6rem;display:grid;gap:3rem}
+@media(min-width:1024px){.ck-wrap{grid-template-columns:10rem minmax(0,42rem)}}
+.ck-toc{display:none}@media(min-width:1024px){.ck-toc{display:block}}
+.ck-toc>div{position:sticky;top:4.5rem;display:flex;flex-direction:column;border-left:1px solid #e2e8f0;max-height:calc(100vh - 6rem);overflow-y:auto}
+.ck-toc a{color:#475569;padding:.22rem .4rem .22rem .75rem;margin-left:-1px;border-left:2px solid transparent;line-height:1.35;transition:color .15s,border-color .15s,background .15s}.ck-toc a:hover{color:#0f172a}.ck-toc a.sub{padding-left:1.6rem;font-size:12px}.ck-toc a.on{color:#0c4a6e;font-weight:600;border-left-color:#0369a1;background:#f0f9ff}
+.ck-toc .grp{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;padding:1rem 0 .3rem .75rem}.ck-toc .gap{height:1rem}.ck-toc>div>*{flex-shrink:0}
+.ck h1{font-size:32px;line-height:1.2;font-weight:600;letter-spacing:-.01em;color:#0f172a}
+.ck h2{font-size:22px;line-height:1.3;font-weight:600;color:#0f172a;margin:2.6em 0 .4em;scroll-margin-top:5rem}
+.ck p+p,.ck .ck-keep+p{margin-top:.8em}
+.ck sup.ck-c{font-family:var(--font-inter),system-ui,sans-serif;font-size:11px;color:#0369a1;margin-left:1px}
+.ck .ck-lede{font-size:var(--ck-fs);color:#334155}
+.ck table{width:100%;border-collapse:collapse;margin:1.2em 0 .4em}
+.ck th{font-weight:500;color:#64748b;text-align:left;padding:.35rem .6rem .35rem 0;border-bottom:1px solid #cbd5e1}
+.ck td{padding:.35rem .6rem .35rem 0;border-bottom:1px solid #f1f5f9;vertical-align:top}
+.ck tbody:last-child tr:last-child td{border-bottom:1px solid #cbd5e1}
+.ck td.n,.ck th.n{text-align:center;font-variant-numeric:tabular-nums}
+.ck th.grp{text-align:center;border-bottom:1px solid #e2e8f0;padding-bottom:.15rem}
+.ck .ck-cap{margin-bottom:1.2em}
+.ck .ck-keep+.ck-keep{margin-top:.7em}
+.ck ul.ck-list{list-style:disc;padding-left:1.3rem}.ck ul.ck-list li+li{margin-top:.15em}
+.ck .ck-fig{margin:1.4em 0}.ck table[id],.ck figure[id]{scroll-margin-top:5rem}
+.ck-reftip{background:#fff!important;color:#334155!important;border:1px solid #e2e8f0;box-shadow:0 4px 14px rgb(15 23 42/.12);max-width:22rem!important;font-size:.78rem!important;line-height:1.4;padding:.5rem .7rem!important}.ck-reftip i{font-style:italic}
+.ck ol.ck-refs{list-style:decimal;padding-left:1.3rem}.ck ol.ck-refs li+li{margin-top:.25em}
+.ck .mk-stage{border:0;border-radius:0;background:#f8fafc}
+.ck .mk-strip{gap:.75rem}
+.ck .mk-thumbbtn{flex:0 0 5.5rem;border:0;border-radius:0;background:none;opacity:.55;box-shadow:none}
+.ck .mk-thumbbtn:hover{opacity:.85}.ck .mk-thumbbtn.mk-on{opacity:1;box-shadow:none}
+.ck .mk-thumbimg{height:3.6rem;border-bottom:2px solid transparent}.ck .mk-on .mk-thumbimg{border-bottom-color:#0369a1}
+.ck .mk-thumbcap{padding:2px 0;color:#94a3b8}
+.ck .mk-tile{border:0;border-radius:0}
+.ck .mk-tile:hover img{transform:none;opacity:.9}
+.ck .mk-cardcap{color:#64748b}.ck .mk-cardcap b{font-weight:400;color:#64748b}
+.ck .mk-imgs{gap:.75rem}
+.ck tr.ck-grp td{padding-top:.9rem;color:#94a3b8;border-bottom:0}
+.ck tbody:first-of-type tr.ck-grp td{padding-top:.45rem}
+.ck .ck-pct{display:inline-block;min-width:3rem;text-align:right;white-space:nowrap}
+.ck .ck-nn{display:inline-block;width:6rem;text-align:left;color:#94a3b8;font-size:11px;margin-left:.5rem}
+.ck td.ck-win{font-weight:600;color:#0f172a}
+.ck h3.ck-h3{font-size:var(--ck-fs);font-weight:600;color:#0f172a;margin:1.4em 0 .3em;scroll-margin-top:5rem}
+.ck .ck-aside{font-family:var(--font-inter),system-ui,sans-serif;font-size:13px;line-height:1.5;color:#64748b;margin-top:.75rem}
+.ck .ck-label{margin-top:.9em}
+.ck .ck-meta{margin-top:.25rem}
+.ck td button.ck-num{color:inherit;cursor:pointer}.ck td button.ck-num:hover .ck-pct{color:#0369a1;text-decoration:underline}
+.ck tr.ck-src td{border-bottom:0;padding-top:0;color:#64748b;font-size:12px}
+.ck tr.ck-src ul{list-style:none;margin:0 0 .4rem;padding:0}.ck tr.ck-src li+li{margin-top:.1rem}
+.ck .ck-table-wrap{overflow-x:auto}
+/* slides, image gallery, lightbox, diagrams */
+.mk-sans{font-family:var(--font-inter),system-ui,sans-serif}
+.mk-t10{font-size:10px}.mk-t11{font-size:11px}.mk-t12{font-size:12px}.mk-t13{font-size:13px}
+.mk-thumb{background:linear-gradient(135deg,#f5d0fe,#ddd6fe)}
+.mk-strip{display:flex;gap:.5rem;overflow-x:auto;padding-bottom:2px}
+.mk-thumbbtn{flex:0 0 7.5rem;display:flex;flex-direction:column;border:1px solid #e2e8f0;border-radius:.375rem;overflow:hidden;background:#fff;text-align:left}
+.mk-thumbbtn:hover{border-color:#94a3b8}.mk-on{border-color:#0284c7;box-shadow:0 0 0 1px #0284c7}
+.mk-thumbimg{display:block;width:100%;height:4.5rem;object-fit:cover;background:#f1f5f9}
+.mk-thumbcap{font-size:11px;color:#475569;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-imgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+@media(min-width:768px){.mk-imgs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.mk-tile{position:relative;display:block;aspect-ratio:4/3;overflow:hidden;border-radius:.375rem;background:#f1f5f9;border:1px solid #e2e8f0}
+.mk-tile img{width:100%;height:100%;object-fit:cover;transition:transform .2s}.mk-tile:hover img{transform:scale(1.04)}
+.mk-tilecap{position:absolute;inset:auto 0 0 0;padding:14px 6px 4px;font-size:11px;line-height:1.2;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-lb{position:fixed;inset:0;z-index:60;background:#0b1120;display:flex;flex-direction:column;color:#e2e8f0}
+.mk-lbtop{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.75rem 1rem;font-size:13px}
+.mk-lbcredit{color:#94a3b8}
+.mk-lbbtn{font-size:18px;color:#cbd5e1;padding:0 .5rem}
+.mk-lbmain{flex:1;display:flex;align-items:center;justify-content:center;gap:1rem;min-height:0;padding:0 1rem}
+.mk-lbimg{max-width:calc(100% - 7rem);max-height:100%;object-fit:contain;border-radius:4px}
+.mk-lbarrow{width:3rem;height:3rem;border-radius:9999px;background:rgba(255,255,255,.1);color:#fff;font-size:28px;line-height:1}
+.mk-lbarrow:hover{background:rgba(255,255,255,.2)}
+.mk-lbcap{max-width:52rem;margin:.75rem auto 0;padding:0 1.5rem;text-align:center;color:#cbd5e1;font-size:14px;line-height:1.5}
+.mk-lbstrip{display:flex;gap:.4rem;justify-content:center;padding:.75rem;overflow-x:auto}
+.mk-lbthumb{flex:0 0 4rem;height:3rem;border-radius:4px;overflow:hidden;opacity:.55;border:1px solid transparent}
+.mk-lbthumb.mk-on{opacity:1;border-color:#38bdf8}.mk-lbthumb img{width:100%;height:100%;object-fit:cover}
+.mk-stage{position:relative;aspect-ratio:16/10;max-height:440px;width:100%;overflow:hidden;border:1px solid #e2e8f0;border-radius:.375rem;background:#f8fafc}
+.mk-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.45);color:#fff;font-size:14px;pointer-events:none}
+.mk-lbslide{flex:1;min-height:0;margin:0 1rem 1rem;border-radius:6px;overflow:hidden}
+.mk-card{display:flex;flex-direction:column;gap:.3rem;text-align:left}
+.mk-cardcap{font-size:12px;line-height:1.3;color:#475569;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mk-cardcap b{color:#0f172a;font-weight:600}
+.mk-mermaid{font-family:var(--font-inter),system-ui,sans-serif}.mk-mermaid svg{max-width:620px!important;height:auto;margin:0 auto;display:block}.mk-mermaid .node rect{rx:6px;ry:6px}
+.mk-mermaid .edgeLabel text,.mk-mermaid .edgeLabel tspan{font-size:12px;fill:#475569}
+.ck ul.ck-list+p{margin-top:.8em}
+/* reading tools under the title (reading-tools.tsx): icons alone on phones, labelled from sm up */
+.ck-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem 1rem;margin-top:.25rem}
+.ck-head .ck-meta{margin-top:0}
+.ck-tools{display:flex;align-items:center;gap:.125rem;margin-left:-.5rem;font-size:13px;color:#64748b}
+.ck-tools button{display:inline-flex;align-items:center;gap:.35rem;min-height:2.25rem;min-width:2.25rem;justify-content:center;padding:0 .5rem;border-radius:.375rem}
+.ck-tools button:hover{color:#0369a1;background:#f0f9ff}
+.ck-tools button:focus-visible{outline:2px solid #0369a1;outline-offset:1px}
+.ck-tools svg{width:16px;height:16px}
+.ck-tools span{display:none}@media(min-width:640px){.ck-tools span{display:inline}}
+.ck-tools .ck-aa{font-family:var(--font-serif),Georgia,serif;font-size:15px;letter-spacing:-.02em}
+/* PDF = print to PDF, typeset like a two-column journal review in the site's own dress (the
+   navbar's microscope and teal wordmark, the screen's serif headings). Before printing,
+   print-layout.ts puts a copy of the body (.ck-printbody) beside the screen one (.ck-body, then
+   hidden): each part's text as one run, its tables and diagrams after it at full width, short
+   text and closing notes full width, opening labeled lists side by side. */
+.ck .ck-printonly,.ck .ck-printbody{display:none}
+@media print{
+  @page{size:letter;margin:18mm 16mm 16mm;
+    @top-left{content:"Pathology Bites";font:7pt var(--font-inter),Helvetica,sans-serif;color:#64748b}
+    @bottom-right{content:counter(page);font:7pt var(--font-inter),Helvetica,sans-serif;color:#94a3b8}}
+  @page:first{@top-left{content:none}}
+  html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body .fixed,footer,.ck-toc,.ck-tools,.ck-noprint,#virtual-slides,#images,#related-pages,#related-pages~*{display:none!important}
+  body [class*="pt-14"]{padding-top:0!important}
+  .ck .ck-body:has(+.ck-printbody){display:none}
+  .ck .ck-printbody{display:block}
+  .ck-wrap{display:block;max-width:none;padding:0}
+  .ck,.ck[data-size],.ck[data-face]{--ck-fs:9.5pt;--teal:#1c7a88;font-family:var(--font-serif),Georgia,serif;font-size:9.5pt;line-height:1.42;color:#1e293b}
+  .ck a{text-decoration:none}
+  .ck .ck-link{color:#0369a1}
+  .ck .ck-printonly{display:flex}
+  .ck .ck-journal{justify-content:space-between;align-items:center;font:8pt var(--font-inter),sans-serif;color:#64748b;margin-bottom:12pt}
+  .ck .ck-brand{display:flex;align-items:center;gap:5pt}
+  .ck .ck-brand svg{width:13pt;height:13pt;color:var(--teal)}
+  .ck .ck-brand b{font-size:11pt;font-weight:700;background:linear-gradient(90deg,#1c7a88,#5aa3ae);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .ck .ck-brand i{font-style:normal;padding-left:7pt;margin-left:2pt;border-left:.75pt solid #cbd5e1;letter-spacing:.08em;text-transform:uppercase;font-size:7pt}
+  .ck .ck-masthead{border-top:3pt solid var(--teal);padding-top:10pt;padding-bottom:10pt;border-bottom:.5pt solid #cbd5e1;margin-bottom:12pt}
+  .ck .ck-crumbs{font:7.5pt var(--font-inter),sans-serif;color:#64748b}
+  .ck h1{font-size:22pt;line-height:1.15;font-weight:600;letter-spacing:-.01em;color:#0f172a;margin:3pt 0 5pt}
+  .ck .ck-head{display:block}.ck .ck-meta{font-size:8.5pt;color:#64748b}
+  .ck .ck-overview{background:#f0f9fa;border-left:2.5pt solid var(--teal);border-radius:0 4pt 4pt 0;padding:9pt 11pt;margin-bottom:14pt;font-size:9pt;break-inside:avoid}
+  .ck .ck-overview .ck-lede{margin-top:0;font-size:9.5pt;color:#334155}
+  .ck .ck-overview p{text-indent:0}.ck .ck-overview p+p{margin-top:4pt}
+  .ck .ck-overview .ck-aside{font-size:8pt}
+
+  /* text: one run per section, two columns; short runs full width. Justified with Chrome's
+     balanced line breaking, so narrow columns don't open wide gaps; three lines either side of
+     a break */
+  .ck .ck-run{column-count:2;column-gap:8mm}
+  .ck .ck-run.ck-full{column-count:1}
+  .ck .ck-printbody p{text-align:justify;hyphens:auto;-webkit-hyphens:auto;hyphenate-limit-chars:6 3 2;text-wrap:pretty}
+  .ck p+p{margin-top:0;text-indent:1.2em}
+  .ck .ck-keep+p{margin-top:5pt}
+  .ck p,.ck li{orphans:3;widows:3}
+  /* citation numbers don't open the line spacing, and stand clear of a number in a table */
+  .ck sup.ck-c{color:#0369a1;vertical-align:baseline;position:relative;top:-.45em;line-height:0}
+  .ck td sup.ck-c{margin-left:1.5pt}
+
+  /* headings: never left at the foot of a page (an invisible block, cancelled by a negative
+     margin, claims room for a few lines under each) */
+  .ck h2{font-size:12.5pt;line-height:1.25;font-weight:600;color:#0f172a;margin:14pt 0 6pt;padding-bottom:3pt;border-bottom:.75pt solid var(--teal);break-after:avoid;break-inside:avoid}
+  .ck .ck-printbody>h2:first-child{margin-top:0}
+  .ck .ck-printbody>h2::after{content:"";display:block;height:16mm;margin-bottom:-16mm}
+  .ck h3.ck-h3{font-size:9.5pt;font-weight:600;margin:9pt 0 3pt;color:#0f172a;break-after:avoid;break-inside:avoid}
+
+  /* closing notes of a section: a full-width strip, like table footnotes */
+  .ck .ck-aside,.ck .ck-small{font-size:7.8pt;line-height:1.35}
+  .ck .ck-notes{border-top:.5pt solid #e2e8f0;margin-top:5pt;padding-top:3pt}
+  .ck .ck-notes .ck-aside{margin-top:2pt;text-indent:0}
+
+  /* a section that opens with labeled lists: the lists side by side, its text full width beneath */
+  .ck .ck-pair{display:grid;grid-template-columns:1fr 1fr;gap:0 8mm;break-inside:avoid}
+  .ck .ck-pair .ck-keep+.ck-keep{margin-top:0}
+  .ck .ck-after-pair{margin-top:6pt}
+  .ck .ck-after-pair p{text-indent:0}.ck .ck-after-pair p+p{margin-top:3pt}
+
+  /* tables: sans, 8pt near-black; names dark, not link blue; the higher group in strong bold.
+     A table may run on between rows (its header repeats); a group of rows stays whole */
+  .ck table{font:7.9pt/1.32 var(--font-inter),sans-serif;color:#0f172a;margin:6pt 0 3pt}
+  .ck th,.ck td{padding:2pt 5pt 2pt 0}
+  .ck th{color:#475569;font-weight:600;border-bottom:.75pt solid var(--teal)}
+  .ck td{border-bottom-color:#e2e8f0}
+  .ck td .ck-link{color:#0f172a}
+  .ck td.ck-win{font-weight:700;color:#000}
+  .ck tr.ck-grp td{color:#1c7a88;font-weight:600}
+  .ck figure,.ck ul.ck-list,.ck .ck-keep,.ck tr,.ck tbody{break-inside:avoid}
+  .ck thead{display:table-header-group}
+  .ck .ck-table-wrap{overflow:visible}
+  .ck .ck-exhibit,.ck .ck-printbody>.ck-table-wrap{margin:10pt 0 4pt}
+  .ck .ck-printbody>h3.ck-h3{margin-top:12pt}
+  .ck .ck-exhibit .ck-cap{break-before:avoid}
+  .ck .ck-cap{font:7.6pt/1.35 var(--font-inter),sans-serif;color:#334155;margin-bottom:8pt}
+  .ck .ck-cap b{color:#0f172a;font-weight:700}
+  /* diagrams: centered, legend under them */
+  .ck .ck-fig{break-inside:avoid}
+  .ck .ck-fig .mk-mermaid{display:flex;justify-content:center}
+  .ck .ck-fig svg{width:auto!important;max-width:100%!important;height:auto;max-height:60mm}
+  /* flow plots: their height is set in screen pixels, so let it follow the printed width */
+  .ck .ck-fig canvas{height:auto!important}
+
+  .ck .ck-refsec{margin-top:16pt}
+  .ck ol.ck-refs{columns:2;column-gap:7mm;font-size:7.4pt;line-height:1.32}
+  .ck ol.ck-refs li{break-inside:avoid}
+  .ck ol.ck-refs li::marker{color:#1c7a88}
+}

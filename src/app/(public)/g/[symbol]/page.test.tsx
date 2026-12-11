@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { genePage } = vi.hoisted(() => ({ genePage: vi.fn() }));
 vi.mock("@/features/public/knowledge/lib/queries", () => ({ genePage }));
 vi.mock("@/features/public/knowledge/lib/enabled", () => ({ KNOWLEDGE_PAGES_ENABLED: true }));
+// next/font is a build-time transform that Vitest does not run
+vi.mock("next/font/google", () => {
+  const font = () => ({ className: "", variable: "" });
+  return { Source_Serif_4: font, Inter: font };
+});
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -37,20 +42,21 @@ describe("/g/[symbol]", () => {
   });
 
   it("names its own address as canonical, encoded like the app's links and the sitemap", async () => {
-    genePage.mockResolvedValue(gene("EX#1"));
+    genePage.mockResolvedValue({ ...gene("EX#1"), markers: [marker(1)] });
     const meta = await generateMetadata(params("EX#1"));
     expect(meta.alternates?.canonical).toBe("/g/EX%231");
   });
 
   // the same test kb_pages_sitemap() applies: a gene is listed when a marker naming it has a shown fact
-  it("keeps a gene whose markers have no verified finding out of search results, links still followed", async () => {
+  it("answers not found for a gene whose markers have no verified finding", async () => {
     genePage.mockResolvedValue({ ...gene("EX1"), markers: [marker(0)] });
-    expect((await generateMetadata(params("EX1"))).robots).toEqual({ index: false, follow: true });
+    expect(await generateMetadata(params("EX1"))).toEqual({ title: "Not found" });
+    await expect(GenePage(params("EX1"))).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("keeps a gene that no test or alteration references out of search results", async () => {
+  it("answers not found for a gene that no test or alteration references", async () => {
     genePage.mockResolvedValue(gene("EX1"));
-    expect((await generateMetadata(params("EX1"))).robots).toEqual({ index: false, follow: true });
+    expect(await generateMetadata(params("EX1"))).toEqual({ title: "Not found" });
   });
 
   it("leaves a gene with a verified finding to the site's default robots", async () => {

@@ -87,7 +87,13 @@ import { renumberCitations } from "./answer-blocks";
 import { collapseRepeats, dropPartialSentence } from "./repeats";
 import { markerProfile } from "./kb-marker";
 import { namesakeReply } from "./entity-match";
-import { entityNamesIn, entityProfiles, namesakeQuestion, warmEntityIndex } from "./kb-entity";
+import {
+  entityNamesIn,
+  entityProfiles,
+  namesakeQuestion,
+  warmEntityIndex,
+  whoChapterPassages,
+} from "./kb-entity";
 import { checkTables } from "./table-check";
 import {
   FALLBACK_COST_CAP_USD,
@@ -168,6 +174,8 @@ export interface AskTimings {
   search: number;
   searches: number;
   profile: number;
+  /** Request start to the knowledge base's WHO chapter read and scored (none found still counts). */
+  kb?: number;
   /** Request start to the answer's first token: what the user waits for. */
   firstToken: number;
   answer: number;
@@ -204,6 +212,11 @@ export type AskEvent =
 /** No new search starts after this (ms from the request): the hard case must start answering by ~10 s. */
 const SEARCH_DEADLINE_MS = 5_000;
 /**
+ * The further searches on a miss run side by side; the answer waits this long
+ * for them, then goes with what is in (a search is ~0.8 s plus its rerank).
+ */
+const FALLBACK_CAP_MS = 1_500;
+/**
  * The planner gives way to the heuristic plan rather than hold the answer. It
  * usually takes ~1 s; Workers AI occasionally stalls it past 4 s, and by 3 s
  * the first search has long finished.
@@ -216,6 +229,8 @@ const CHAT_MAX_TOKENS = 120;
 const PLANNER_HELD_TOKENS = 1024;
 /** When the planner hasn't answered by then, the hedge model is asked as well. */
 const HEDGE_AFTER_MS = 1_500;
+/** With Groq first, Workers AI is asked too once Groq is this late (a 429 rejects at once). */
+const GROQ_FIRST_HEDGE_AFTER_MS = 1_000;
 /**
  * The answer model has this long to write its first word before the fallback
  * model takes over. Its usual wait is 1–3 s; on 2026-11-30 one answer in five
@@ -287,6 +302,15 @@ function modelRoute(model: string, cloudflareKey: string) {
   };
 }
 
+/**
+ * Whether the planner asks Groq first. Off unless ASK_ALBRIGHT_PLANNER_GROQ_FIRST
+ * is "true" and a Groq key is set (GROQ_API_KEY, not switched off by
+ * GROQ_ENABLED); otherwise Workers AI plans first, as before. Read per call.
+ */
+function plannerOnGroqFirst(): boolean {
+  return process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST === "true" && getApiKey("groq") !== "";
+}
+
 /** Step 1: plan the answer (scope, source, query, focus, format) in one small JSON call. */
 export async function planQuestion(
   question: string,
@@ -332,21 +356,42 @@ export async function planQuestion(
       throw err;
     }
   };
+  // Groq first (plannerOnGroqFirst): Groq usually plans in 0.3–0.8 s, Workers
+  // AI in 0.6–1.1 s with stalls past 3 s. Workers AI becomes the hedge.
+  const groqFirst = plannerOnGroqFirst();
+  const primary = (): Promise<{ plan: Plan; tokens: number }> =>
+    groqFirst ? attempt(PLANNER_HEDGE_MODEL) : attempt(PLANNER_MODEL);
   const hedge = (): Promise<{ plan: Plan; tokens: number }> =>
-    getApiKey("groq")
-      ? attempt(PLANNER_HEDGE_MODEL).catch(() => attempt(PLANNER_HEDGE_FALLBACK_MODEL))
-      : attempt(PLANNER_HEDGE_FALLBACK_MODEL);
+    groqFirst
+      ? attempt(PLANNER_MODEL).catch(() => attempt(PLANNER_HEDGE_FALLBACK_MODEL))
+      : getApiKey("groq")
+        ? attempt(PLANNER_HEDGE_MODEL).catch(() => attempt(PLANNER_HEDGE_FALLBACK_MODEL))
+        : attempt(PLANNER_HEDGE_FALLBACK_MODEL);
   let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     // any(): the first plan that arrives; race(): …unless the deadline comes first.
     return await Promise.race([
-      Promise.any([
-        attempt(PLANNER_MODEL),
-        new Promise<{ plan: Plan; tokens: number }>((resolve, reject) => {
-          hedgeTimer = setTimeout(() => hedge().then(resolve, reject), HEDGE_AFTER_MS);
-        }),
-      ]),
+      (() => {
+        // The hedge starts when the first call is late, or at once when it
+        // fails (a Groq 429 comes back in ~0.1 s): never both.
+        const first = primary();
+        let hedged: Promise<{ plan: Plan; tokens: number }> | null = null;
+        const startHedge = () => (hedged ??= hedge());
+        return Promise.any([
+          first,
+          new Promise<{ plan: Plan; tokens: number }>((resolve, reject) => {
+            hedgeTimer = setTimeout(
+              () => startHedge().then(resolve, reject),
+              groqFirst ? GROQ_FIRST_HEDGE_AFTER_MS : HEDGE_AFTER_MS
+            );
+            first.catch(() => {
+              clearTimeout(hedgeTimer);
+              startHedge().then(resolve, reject);
+            });
+          }),
+        ]);
+      })(),
       new Promise<never>((_, reject) => {
         deadline = setTimeout(() => reject(new Error("planner timeout")), PLANNER_TIMEOUT_MS);
       }),
@@ -394,6 +439,27 @@ async function searchCorpus(
     failed = true;
     log.warn(`[ask-albright] ${tool} failed: ${err instanceof Error ? err.message : err}`);
   }
+  return {
+    candidates: await scoreHits(hits, source, query, question, expanded, alternatives, budget),
+    failed,
+  };
+}
+
+/**
+ * Turn hits into scored candidates (best first): ranked, tables rebuilt, then
+ * read against the question by the reranker. Shared by PathTalk searches and
+ * the knowledge base's own WHO chapters.
+ */
+async function scoreHits(
+  hits: PathTalkHit[],
+  source: AskSource,
+  query: string,
+  question: string,
+  expanded: string,
+  alternatives: Map<string, string[]>,
+  budget?: CostBudget
+): Promise<Candidate[]> {
+  if (hits.length === 0) return [];
   const pages = rankPages(
     mergeByHref(hits.map((h): SourcedHit => ({ ...h, source }))),
     question,
@@ -429,7 +495,56 @@ async function searchCorpus(
     log.warn("[ask-albright] rerank failed; using term-coverage order", err);
     candidates.forEach((c) => (c.score = RELEVANCE_MIN)); // unknown: don't trigger a fallback search
   }
-  return { candidates, failed };
+  return candidates;
+}
+
+/**
+ * The knowledge base's WHO chapter for the one diagnosis the question names,
+ * scored like a search hit (kb-entity.ts whoChapterPassages). Read by id, so
+ * it is in long before PathTalk answers; a good score ends the search there.
+ */
+async function chapterCandidates(
+  question: string,
+  query: string,
+  expanded: string,
+  alternatives: Map<string, string[]>,
+  budget: CostBudget
+): Promise<Candidate[]> {
+  try {
+    const passages = await whoChapterPassages(question);
+    return await scoreHits(
+      passages.map((p) => ({ ...p, source: SOURCE_LABEL.who })),
+      "who",
+      query,
+      question,
+      expanded,
+      alternatives,
+      budget
+    );
+  } catch (err) {
+    log.warn("[ask-albright] knowledge-base chapter scoring failed; searching without it", err);
+    return [];
+  }
+}
+
+/**
+ * The results of `runs` that are in by `capMs`, in the order they finished.
+ * When none of them found anything and there is nothing else to answer from
+ * (`haveOthers` false), it waits for the rest instead: a slow answer beats none.
+ */
+export async function resultsWithin<T extends { candidates: Candidate[] }>(
+  runs: Array<Promise<T>>,
+  capMs: number,
+  haveOthers: boolean
+): Promise<T[]> {
+  const done: T[] = [];
+  const all = Promise.all(runs.map((p) => p.then((r) => (done.push(r), r))));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([all, new Promise<void>((r) => (timer = setTimeout(r, capMs)))]);
+  clearTimeout(timer);
+  if (done.length < runs.length && !haveOthers && !done.some((d) => d.candidates.length))
+    return all;
+  return [...done];
 }
 
 /**
@@ -858,6 +973,25 @@ export async function* askAlbrightStream(
       { timeoutMs: SEARCH_DEADLINE_MS, budget }
     );
   });
+  // Knowledge base first: the WHO chapter of the one diagnosis the question
+  // names, read by id alongside the plan and the first search (~0.1–0.3 s).
+  // Scored like a hit, so when it answers, no further search is needed.
+  const chapterSearch = aliasPromise.then((groups) => {
+    const syn = groups.filter((g) => g.aliases.length > 1);
+    return chapterCandidates(
+      subject,
+      subject,
+      `${subject} ${syn.flatMap((g) => g.aliases).join(" ")}`,
+      termAlternatives(keyTerms(subject), syn),
+      budget
+    ).then((found) => {
+      timings.kb = since();
+      return found;
+    });
+  });
+  // The profiles of the diagnoses the question itself names start now too;
+  // the planner's spelled-out names are used only when these find none.
+  const earlyProfiles = entityProfiles(question, 2, { whoChapters: false });
   const [{ plan, tokens: planTokens }, aliasGroups] = await Promise.all([
     planPromise,
     aliasPromise,
@@ -866,6 +1000,7 @@ export async function* askAlbrightStream(
   // 1a. Small talk: a short in-character reply, no sources (the first search is discarded).
   if (plan.scope === "chat") {
     void firstSearch.catch(() => {});
+    void chapterSearch.catch(() => {});
     const held = worstCase(answerModel, estimateTokens(CHAT_SYSTEM + question), CHAT_MAX_TOKENS);
     if (!budget.hold(held)) throw new Error("chat does not fit the cost budget");
     yield {
@@ -930,6 +1065,7 @@ export async function* askAlbrightStream(
   // 1b. Scope: decline off-topic or sprawling questions (the first search is discarded).
   if (plan.scope !== "ok") {
     void firstSearch.catch(() => {});
+    void chapterSearch.catch(() => {});
     const declined: AskResult = {
       answer: SCOPE_REPLY[plan.scope],
       source: plan.source,
@@ -956,14 +1092,18 @@ export async function* askAlbrightStream(
   const profileStart = Date.now();
   const markerPromise =
     plan.format === "marker" ? markerProfileFor(question, aliasGroups) : Promise.resolve(null);
+  const planProfiles = () =>
+    entityProfiles(
+      `${question} ${plan.items.join(" ")}`,
+      plan.items.length >= 2 ? Math.min(plan.items.length, 3) : 2,
+      { whoChapters: plan.items.length >= 2 }
+    );
   const entityPromise =
     plan.format === "marker"
       ? Promise.resolve([])
-      : entityProfiles(
-          `${question} ${plan.items.join(" ")}`,
-          plan.items.length >= 2 ? Math.min(plan.items.length, 3) : 2,
-          { whoChapters: plan.items.length >= 2 }
-        );
+      : plan.items.length >= 2
+        ? planProfiles()
+        : earlyProfiles.then((early) => (early.length ? early : planProfiles()));
   const visualPromise = lookupVisual(plan, question);
   const profilesPromise = Promise.all([markerPromise, entityPromise]).then(([m, e]) => {
     timings.profile = Date.now() - profileStart;
@@ -989,26 +1129,42 @@ export async function* askAlbrightStream(
   // past the deadline.
   const subjects = subjectsOf(question, aliasGroups);
   const searched: AskSource[] = [guessSource];
-  const first = await firstSearch;
-  let candidates: Candidate[] = first.candidates;
+  const [first, chapter] = await Promise.all([firstSearch, chapterSearch]);
+  let candidates: Candidate[] = [...first.candidates, ...chapter].sort((a, b) => b.score - a.score);
   let anyFailed = first.failed;
+  // On a miss, the planned corpus is searched with the planner's rewritten
+  // query, even when the first search already tried that corpus with the
+  // question as asked; then the fallbacks.
   const order = [
-    ...new Set<AskSource>([plan.source, plan.fallback, "outlines", "pubmed", "who", "literature"]),
-  ].filter((src) => src !== guessSource);
-  for (const src of order) {
-    if (searched.length >= MAX_SEARCHES || pastDeadline()) break;
-    if (
-      (candidates[0]?.score ?? -Infinity) >= RELEVANCE_MIN &&
-      !missesSubject(candidates, subjects)
-    )
-      break;
-    searched.push(src);
-    const found = await searchCorpus(src, searchQuery, question, expanded, alternatives, {
-      timeoutMs: searchTimeout(),
-      budget,
-    });
-    anyFailed ||= found.failed;
-    candidates = [...candidates, ...found.candidates].sort((a, b) => b.score - a.score);
+    ...new Set<AskSource>([
+      plan.source,
+      ...([plan.fallback, "outlines", "pubmed", "who", "literature"] as AskSource[]).filter(
+        (src) => src !== guessSource
+      ),
+    ]),
+  ];
+  const answered = () =>
+    (candidates[0]?.score ?? -Infinity) >= RELEVANCE_MIN && !missesSubject(candidates, subjects);
+  // The further searches run side by side, not one after another, and the
+  // answer waits FALLBACK_CAP_MS for them at most (resultsWithin).
+  const todo = order.slice(0, Math.max(0, MAX_SEARCHES - searched.length));
+  if (todo.length && !answered() && !pastDeadline()) {
+    searched.push(...todo);
+    const found = await resultsWithin(
+      todo.map((src) =>
+        searchCorpus(src, searchQuery, question, expanded, alternatives, {
+          timeoutMs: searchTimeout(),
+          budget,
+        })
+      ),
+      FALLBACK_CAP_MS,
+      candidates.length > 0
+    );
+    for (const f of found) {
+      anyFailed ||= f.failed;
+      candidates = [...candidates, ...f.candidates];
+    }
+    candidates.sort((a, b) => b.score - a.score);
   }
   // Comparisons: every compared diagnosis needs its own page. One search
   // covered NLPHL and CHL but not PMBL, and the model filled the PMBL column

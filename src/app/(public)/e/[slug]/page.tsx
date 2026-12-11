@@ -4,7 +4,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EntityKindBadge } from "@/shared/components/ui/entity-kind-badge";
-import { entityCriteria, entityImages, entityPage } from "@/features/public/knowledge/lib/queries";
+import {
+  entityCriteria,
+  entityImages,
+  entityPage,
+  entityReview,
+} from "@/features/public/knowledge/lib/queries";
+import { ReviewEntity } from "@/features/public/knowledge/review/review-entity";
 import { bookTitle, clampText, plainText } from "@/features/public/knowledge/lib/format";
 import {
   SECTION_ORDER,
@@ -34,26 +40,22 @@ const serif = Source_Serif_4({
   display: "swap",
 });
 
-/* Rendered on the first request and then served from Vercel's cache for a day
- * (ISR), like /m and /g. The knowledge base changes only when it is re-shipped, and a
- * deploy starts a fresh cache. */
-export const revalidate = 86400;
-export const dynamicParams = true;
-/* A render takes 2 to 3 s; the default without Fluid Compute is 10 s, which a
- * slow knowledge base read could pass. */
-export const maxDuration = 30;
-
-/**
- * No page is built ahead of time: pre-rendering every diagnosis would add
- * thousands of queries to every deploy for pages most of which nobody asks for
- * that day. Returning an empty list still matters. Without generateStaticParams
- * Next treats a dynamic route as fully dynamic and renders it on every request,
- * which `revalidate` alone does not change (the build listed /e, /m and /g as
- * "ƒ Dynamic"); with it, each page is rendered once and then cached.
- */
-export function generateStaticParams(): { slug: string }[] {
-  return [];
-}
+/* Rendered on request, never stored in Vercel's ISR cache. ISR wrote every page a crawler fetched
+ * (HTML and RSC payload) and the free plan allows 200,000 ISR writes a month: crawlers walking
+ * thousands of knowledge pages used 75% of that by Dec 10 2026. Repeat visits are served by Vercel's
+ * CDN instead (Vercel-CDN-Cache-Control for /e, /m and /g in next.config.ts, which costs no ISR
+ * writes) and by Cloudflare, which holds the HTML for a day (zone cache rule). Both caches are
+ * emptied on every production deploy: Vercel's by the deploy, Cloudflare's by
+ * .github/workflows/purge-kb-cache.yml. The page reads no cookies or request headers, so one
+ * cached copy is right for every visitor. */
+export const dynamic = "force-dynamic";
+/* A render takes 2 to 3 s, so 10 s is plenty. Kept short on purpose: with Fluid Compute off,
+ * Vercel bills Function Duration (memory x wall time) for every second a render waits. When the
+ * knowledge base is overloaded (a crawler pulling hundreds of cold pages at once) its reads hit
+ * their 8 s statement timeout one after another and a render used to hang until 30 s; on Dec 8
+ * and Dec 10 2026 those hangs used most of the free 100 GB-hours. A stuck render now gives up at
+ * 10 s. tests/vercel-function-limits.test.ts keeps these three routes at 10 s or less. */
+export const maxDuration = 10;
 
 type Params = { params: Promise<{ slug: string }> };
 
@@ -80,7 +82,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     // An old KB slug renders the page in place (no redirect); the canonical
     // address is the current slug, so search engines index one copy.
     alternates: { canonical: path },
-    ...sharePreview({ title, description, path }),
+    ...sharePreview({
+      title,
+      description,
+      path,
+      image: { path: `/api/public/share-card/e/${d.concept.slug}`, alt: d.concept.name },
+    }),
     ...noindexUnless(entityHasContent(d)),
   };
 }
@@ -147,6 +154,10 @@ export default async function EntityPage({ params }: Params) {
   const { slug } = await params;
   const d = await entityPage(slug);
   if (!d) notFound();
+
+  // A diagnosis with a hand-written review gets the review layout; every other page this one.
+  const review = await entityReview(slug);
+  if (review) return <ReviewEntity d={d} review={review} />;
 
   const { concept, names, parents, children, facts } = d;
   const criteriaChapters = [
