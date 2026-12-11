@@ -43,6 +43,7 @@ import {
   isPersonalQuestion,
 } from "./router";
 import {
+  simplePlan,
   type AnswerFormat,
   answerSystem,
   CHAT_SYSTEM,
@@ -181,6 +182,8 @@ export interface AskTimings {
   firstToken: number;
   answer: number;
   total: number;
+  /** Set when the answer did not wait for the planner. */
+  fast?: boolean;
   /** Set when the fallback answer model wrote the answer, and why. */
   fallback?: "stall" | "error";
 }
@@ -190,7 +193,23 @@ interface AskOptions {
   clarify?: boolean;
   answerModel?: string;
   answerStallMs?: number;
+  fastPath?: boolean;
 }
+
+/**
+ * How relevant the reranker must find a passage before a simple question is
+ * answered from it without waiting for the planner (RELEVANCE_MIN, 0.1, only
+ * says it isn't a miss).
+ */
+const FAST_MIN = 0.8;
+/**
+ * With one page to go on, the model pasted its prognosis section word for word
+ * and the copy guard (leak-guard.ts) rightly refused the whole answer.
+ */
+const OWN_WORDS_RULE =
+  "Put it in your own words, in short sentences: never copy a source's sentences.";
+/** On unless ASK_ALBRIGHT_FAST_PATH is "false". Read per call. */
+const fastPathOn = () => process.env.ASK_ALBRIGHT_FAST_PATH !== "false";
 
 /** What the streamed form of an answer emits, in order. */
 export type AskEvent =
@@ -316,7 +335,9 @@ function plannerOnGroqFirst(): boolean {
 export async function planQuestion(
   question: string,
   apiKey: string,
-  budget: CostBudget = new CostBudget()
+  budget: CostBudget = new CostBudget(),
+  /** Aborted when the answer goes ahead without the plan. */
+  unwanted?: AbortSignal
 ): Promise<{ plan: Plan; tokens: number }> {
   // A hedged request: Workers AI usually plans in ~1 s but now and then stalls
   // one call past 3 s. If the first hasn't answered by HEDGE_AFTER_MS, the
@@ -325,6 +346,7 @@ export async function planQuestion(
   // is on another provider (Groq), with the old Workers AI hedge behind it.
   const calls: Array<{ controller: AbortController }> = [];
   const attempt = async (model: string): Promise<{ plan: Plan; tokens: number }> => {
+    if (unwanted?.aborted) throw new Error("plan no longer needed");
     const held = worstCase(
       model,
       estimateTokens(PLANNER_SYSTEM + question),
@@ -333,6 +355,7 @@ export async function planQuestion(
     if (!budget.hold(held)) throw new Error("planner does not fit the cost budget");
     const controller = new AbortController();
     calls.push({ controller });
+    unwanted?.addEventListener("abort", () => controller.abort(), { once: true });
     try {
       // The planner reads the subject ("Picture of a granular cell tumor" was
       // declined as off-topic); the wording rules in parsePlan read it as asked.
@@ -398,7 +421,7 @@ export async function planQuestion(
       }),
     ]);
   } catch (err) {
-    log.warn("[ask-albright] planner failed; searching as asked", err);
+    if (!unwanted?.aborted) log.warn("[ask-albright] planner failed; searching as asked", err);
     return { plan: fallbackPlan(question), tokens: 0 };
   } finally {
     clearTimeout(hedgeTimer);
@@ -837,9 +860,12 @@ export async function* askAlbrightStream(
    * do, before charging a question) — so a slow index never asks after the charge.
    * answerStallMs: how long the answer model gets before the fallback takes
    * over (the dev eval's --stall passes 0 to run every answer on the fallback).
+   * fastPath: answer a simple question as soon as a search clearly answers
+   * it, without waiting for the planner.
    */
   {
     noCache = false,
+    fastPath = fastPathOn(),
     clarify = true,
     answerModel = ANSWER_MODEL,
     answerStallMs = ANSWER_STALL_MS,
@@ -954,8 +980,9 @@ export async function* askAlbrightStream(
   // corpus, the answer starts ~1 s sooner; when not, the planned corpus is
   // searched next, as before.
   const aliasPromise = lookupMarkerAliases(question);
-  const planPromise = planQuestion(question, apiKey, budget).then((r) => {
-    timings.plan = since();
+  const planNotNeeded = new AbortController();
+  const planPromise = planQuestion(question, apiKey, budget, planNotNeeded.signal).then((r) => {
+    timings.plan ||= since();
     // Orders with no question in them are declined whatever the planner said.
     return onlyOrders(question) ? { ...r, plan: { ...r.plan, scope: "off_topic" as const } } : r;
   });
@@ -997,10 +1024,43 @@ export async function* askAlbrightStream(
   // The profiles of the diagnoses the question itself names start now too;
   // the planner's spelled-out names are used only when these find none.
   const earlyProfiles = entityProfiles(question, 2, { whoChapters: false });
-  const [{ plan, tokens: planTokens }, aliasGroups] = await Promise.all([
-    planPromise,
+  // The fast path: a simple question whose own page or first search clearly
+  // answers it goes straight to writing. Whichever comes first, that or the
+  // planner, decides; a search that isn't sure leaves it to the planner.
+  const simple = fastPath && !onlyOrders(question) ? simplePlan(question) : null;
+  const sure = async (candidates: Candidate[]) => {
+    const subjects = subjectsOf(question, await aliasPromise);
+    if ((candidates[0]?.score ?? 0) < FAST_MIN || missesSubject(candidates, subjects))
+      throw new Error("not sure enough");
+    return candidates;
+  };
+  const shortcut = simple
+    ? Promise.any([
+        // Our own page answering means not waiting for PathTalk either.
+        chapterSearch.then(async (found) => ({
+          first: { candidates: await sure(found), failed: false },
+          chapter: [] as Candidate[],
+        })),
+        firstSearch.then(async (first) => {
+          await sure(first.candidates);
+          return { first, chapter: await chapterSearch };
+        }),
+      ]).then(
+        (searches) => ({ plan: simple, tokens: 0, searches }),
+        () => planPromise.then((r) => ({ ...r, searches: null }))
+      )
+    : null;
+  const [{ plan, tokens: planTokens, searches: fastSearches }, aliasGroups] = await Promise.all([
+    shortcut
+      ? Promise.race([shortcut, planPromise.then((r) => ({ ...r, searches: null }))])
+      : planPromise.then((r) => ({ ...r, searches: null })),
     aliasPromise,
   ]);
+  if (fastSearches) {
+    timings.fast = true;
+    timings.plan = since();
+    planNotNeeded.abort();
+  }
 
   // 1a. Small talk: a short in-character reply, no sources (the first search is discarded).
   if (plan.scope === "chat") {
@@ -1136,7 +1196,12 @@ export async function* askAlbrightStream(
   // past the deadline.
   const subjects = subjectsOf(question, aliasGroups);
   const searched: AskSource[] = [guessSource];
-  const [first, chapter] = await Promise.all([firstSearch, chapterSearch]);
+  const { first, chapter } =
+    fastSearches ??
+    (await Promise.all([firstSearch, chapterSearch]).then(([first, chapter]) => ({
+      first,
+      chapter,
+    })));
   let candidates: Candidate[] = [...first.candidates, ...chapter].sort((a, b) => b.score - a.score);
   let anyFailed = first.failed;
   // On a miss, the planned corpus is searched with the planner's rewritten
@@ -1276,6 +1341,7 @@ export async function* askAlbrightStream(
   // Rules that only fit some questions go only to those (each misfired as a standing rule).
   const extraRules = (fmt: AnswerFormat) => [
     ...(isPersonalQuestion(question) ? [PATIENT_RULE] : []),
+    ...(timings.fast ? [OWN_WORDS_RULE] : []),
     ...(plan.items.length < 2 && fmt !== "marker" && fmt !== "table" ? [ONE_DIAGNOSIS_RULE] : []),
   ];
   const systemFor = (fmt: AnswerFormat) =>
