@@ -90,6 +90,18 @@ import { HER2 } from "./her2";
 import { PDL1 } from "./pd-l1";
 import { GLUT1 } from "./glut1";
 import { FACTORXIIIA } from "./factor-xiiia";
+import { OCT2 } from "./oct2";
+import { BOB1 } from "./bob1";
+import { PD1 } from "./pd1";
+import { CD103 } from "./cd103";
+import { BRAFV600E } from "./braf-v600e";
+import { IDH1R132H } from "./idh1-r132h";
+import { NUT } from "./nut";
+import { BRG1 } from "./brg1";
+import { PLAP } from "./plap";
+import { HCG } from "./hcg";
+import { PANTRK } from "./pan-trk";
+import { CATHEPSINK } from "./cathepsin-k";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -188,6 +200,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   PDL1,
   GLUT1,
   FACTORXIIIA,
+  OCT2,
+  BOB1,
+  PD1,
+  CD103,
+  BRAFV600E,
+  IDH1R132H,
+  NUT,
+  BRG1,
+  PLAP,
+  HCG,
+  PANTRK,
+  CATHEPSINK,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
