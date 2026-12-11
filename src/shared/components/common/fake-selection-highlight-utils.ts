@@ -26,6 +26,12 @@ export const PATHPRESENTER_REPOSITORY = "PathPresenter";
 // Set to true to bring them back; nothing else needs to change.
 export const SLIDE_AUTO_MARKS_ENABLED = false;
 
+// Diagnosis marks (diagnosis-marks.tsx): after an answer is revealed, diagnoses in the options and
+// the explanation get a faint highlight that opens a small menu on tap or click (Google Images,
+// Virtual Slide Search, Show me a slide). The tap-based replacement for the auto-marks above.
+// Off unless NEXT_PUBLIC_DIAGNOSIS_MARKS=1 is set at build time (e.g. in .env.local).
+export const DIAGNOSIS_MARKS_ENABLED = process.env.NEXT_PUBLIC_DIAGNOSIS_MARKS === "1";
+
 export type TopMatch = { slide: VirtualSlide; score: number; isWho: boolean };
 
 /**

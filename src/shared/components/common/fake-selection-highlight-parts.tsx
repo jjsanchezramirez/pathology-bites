@@ -144,7 +144,17 @@ export function useTopWsiMatch(
   text: string | undefined,
   allSlides: VirtualSlide[] | null
 ): TopMatch | null {
+  return useTopWsiMatchState(text, allSlides).match;
+}
+
+// useTopWsiMatch plus whether the ranking is still running (or the corpus still loading),
+// for UI that must tell "no slide" apart from "not found yet" (the diagnosis-mark menu).
+export function useTopWsiMatchState(
+  text: string | undefined,
+  allSlides: VirtualSlide[] | null
+): { match: TopMatch | null; pending: boolean } {
   const [top, setTop] = useState<TopMatch | null>(null);
+  const [doneFor, setDoneFor] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     let mounted = true;
@@ -155,6 +165,7 @@ export function useTopWsiMatch(
     rankSlidesWithExpansion(allSlides, text)
       .then(({ scoredSlides, topScore }) => {
         if (!mounted) return;
+        setDoneFor(text);
         if (!scoredSlides || scoredSlides.length === 0 || topScore == null) {
           setTop(null);
           return;
@@ -182,14 +193,19 @@ export function useTopWsiMatch(
         setTop({ slide: chosen.slide, score: chosen.score, isWho });
       })
       .catch(() => {
-        if (mounted) setTop(null);
+        if (!mounted) return;
+        setDoneFor(text);
+        setTop(null);
       });
     return () => {
       mounted = false;
     };
   }, [text, allSlides]);
 
-  return top;
+  const pending = !!text && (!allSlides || (allSlides.length > 0 && doneFor !== text));
+  // `match` is the last ranking's result, as before (the selection bubble keeps showing it while
+  // a new selection re-ranks); callers that need the current text's answer check `pending`.
+  return { match: top, pending };
 }
 
 // Terms (e.g. a quiz's answer options) that the slide corpus can answer with a slide the

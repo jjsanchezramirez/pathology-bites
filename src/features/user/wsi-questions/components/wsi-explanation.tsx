@@ -36,6 +36,8 @@ export function WSIExplanation({
         <FakeSelectionHighlight
           allSlides={allSlides}
           onViewSlide={onViewSlide}
+          autoTerms={showExplanation ? question.options?.map((o) => o.text) : undefined}
+          diagnosisMarks={showExplanation}
           className="space-y-3 sm:space-y-4"
         >
           {/* Teaching Point */}
@@ -72,7 +74,7 @@ export function WSIExplanation({
           )}
 
           {/* AI Disclaimer */}
-          <div className="pt-2 border-t">
+          <div className="pt-2 border-t" data-dx-skip>
             <div className="flex items-start gap-2 text-xs text-amber-700">
               <Info className="h-3 w-3 mt-0.5 flex-shrink-0" />
               <span>
@@ -82,7 +84,7 @@ export function WSIExplanation({
           </div>
 
           {/* Generation Metadata - Single Line */}
-          <div className="pt-2 border-t">
+          <div className="pt-2 border-t" data-dx-skip>
             <div className="text-xs text-muted-foreground text-center mb-3 leading-relaxed">
               <div className="break-words">
                 Written by {(metadata.model || "").replace(/^prewritten:/, "")}

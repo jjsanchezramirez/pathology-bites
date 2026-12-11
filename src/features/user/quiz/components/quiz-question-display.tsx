@@ -176,6 +176,9 @@ export function QuizQuestionDisplay({
             onViewSlide={setViewerSlide}
             // After the answer is revealed, mark each option that has an in-house slide.
             autoTerms={showExplanation ? answerOptions.map((o) => o.text) : undefined}
+            // Behind NEXT_PUBLIC_DIAGNOSIS_MARKS: tap-to-open marks on the options and the
+            // explanation (the [data-dx-scan] regions below) once the answer is revealed.
+            diagnosisMarks={showExplanation}
             className="space-y-6"
           >
             {/* Status banner: question was flagged/archived/etc. after this user answered it.
@@ -210,7 +213,7 @@ export function QuizQuestionDisplay({
             )}
 
             {/* Answer Options */}
-            <div className="grid gap-2" role="listbox" aria-label="Answer options">
+            <div className="grid gap-2" role="listbox" aria-label="Answer options" data-dx-scan>
               {answerOptions?.map((option, index) => {
                 const isSelected = selectedAnswerId === option.id;
                 const showCorrect = showExplanation && option.is_correct;
@@ -328,7 +331,7 @@ export function QuizQuestionDisplay({
 
             {/* Explanation Section */}
             {showExplanation && (
-              <div className="p-4 rounded-lg bg-muted/50 text-sm space-y-4">
+              <div className="p-4 rounded-lg bg-muted/50 text-sm space-y-4" data-dx-scan>
                 {/* Teaching Point */}
                 {question.teaching_point && (
                   <div>
@@ -392,7 +395,9 @@ export function QuizQuestionDisplay({
 
                 {/* References */}
                 {question.question_references && (
-                  <ReferencesList references={question.question_references} />
+                  <div data-dx-skip>
+                    <ReferencesList references={question.question_references} />
+                  </div>
                 )}
               </div>
             )}

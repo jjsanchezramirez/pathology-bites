@@ -9,6 +9,7 @@ import {
   TOP_MATCH_MIN_SCORE_WHO,
   TOP_MATCH_MIN_SCORE_OTHER,
   SLIDE_AUTO_MARKS_ENABLED,
+  DIAGNOSIS_MARKS_ENABLED,
   openGoogleImages,
   openVirtualSlides,
   openWsi,
@@ -49,6 +50,7 @@ import {
   ContextSelectionMenu,
   VIEWPORT_TOP_SAFE_PX,
 } from "./fake-selection-highlight-parts";
+import { DiagnosisMarksLayer, DiagnosisMarksSurface } from "./diagnosis-marks";
 
 // Re-exported for the /debug/image-search-highlight page (its scoring/word-limit copy).
 export { SEARCH_WORD_LIMIT };
@@ -87,11 +89,28 @@ type FakeSelectionHighlightProps = {
   // `onViewSlide`). Each gets a dotted underline and a small microscope chip that opens the
   // viewer — the 'auto-selected' counterpart of selecting the term and picking View Slide.
   autoTerms?: string[];
+  // Diagnosis marks (behind DIAGNOSIS_MARKS_ENABLED): when true, pre-highlight the `autoTerms`
+  // and knowledge-base diagnoses found in the text, each opening a tap/click menu. Pass the same
+  // condition that reveals the answer. Works on touch devices too, where selection is off.
+  diagnosisMarks?: boolean;
 };
 
 export function FakeSelectionHighlight(props: FakeSelectionHighlightProps) {
   const coarsePointer = useCoarsePointer();
   if (coarsePointer) {
+    if (DIAGNOSIS_MARKS_ENABLED && props.diagnosisMarks) {
+      return (
+        <DiagnosisMarksSurface
+          className={props.className}
+          style={props.style}
+          terms={props.autoTerms}
+          allSlides={props.allSlides}
+          onViewSlide={props.onViewSlide}
+        >
+          {props.children}
+        </DiagnosisMarksSurface>
+      );
+    }
     return (
       <div className={props.className} style={props.style}>
         {props.children}
@@ -109,6 +128,7 @@ function FakeSelectionHighlightImpl({
   onViewSlide,
   persistKey,
   autoTerms,
+  diagnosisMarks,
 }: FakeSelectionHighlightProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -149,7 +169,7 @@ function FakeSelectionHighlightImpl({
   // Off while SLIDE_AUTO_MARKS_ENABLED is false: no terms are ranked, so no marks or
   // hover cards render. Selecting text and picking View Slide still works.
   const autoMatches = useAutoSlideTerms(
-    SLIDE_AUTO_MARKS_ENABLED && onViewSlide ? autoTerms : undefined,
+    SLIDE_AUTO_MARKS_ENABLED && !DIAGNOSIS_MARKS_ENABLED && onViewSlide ? autoTerms : undefined,
     allSlides
   );
   const [autoMarks, setAutoMarks] = useState<
@@ -911,6 +931,15 @@ function FakeSelectionHighlightImpl({
             }}
           />
         ))
+      )}
+      {DIAGNOSIS_MARKS_ENABLED && diagnosisMarks && (
+        <DiagnosisMarksLayer
+          containerRef={containerRef}
+          contentRef={contentRef}
+          terms={autoTerms}
+          allSlides={allSlides}
+          onViewSlide={onViewSlide}
+        />
       )}
       {(() => {
         const m = autoMarks.find((a) => a.term === hoverTerm);
