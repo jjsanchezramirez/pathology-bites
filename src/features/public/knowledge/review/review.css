@@ -52,6 +52,8 @@
 .ck .ck-aside{font-family:var(--font-inter),system-ui,sans-serif;font-size:13px;line-height:1.5;color:#64748b;margin-top:.75rem}
 .ck .ck-label{margin-top:.9em}
 .ck .ck-meta{margin-top:.25rem}
+.ck .ck-notice{font-family:var(--font-inter),system-ui,sans-serif;font-size:14px;line-height:1.5;color:#78350f;background:#fffbeb;border:1px solid #fcd34d;border-radius:.375rem;padding:.6rem .85rem;margin:1rem 0 0}
+.ck .ck-notice b{color:#78350f}
 .ck td button.ck-num{color:inherit;cursor:pointer}.ck td button.ck-num:hover .ck-pct{color:#0369a1;text-decoration:underline}
 .ck tr.ck-src td{border-bottom:0;padding-top:0;color:#64748b;font-size:12px}
 .ck tr.ck-src ul{list-style:none;margin:0 0 .4rem;padding:0}.ck tr.ck-src li+li{margin-top:.1rem}
@@ -108,6 +110,7 @@
    text and closing notes full width, opening labeled lists side by side. */
 .ck .ck-printonly,.ck .ck-printbody{display:none}
 @media print{
+  .ck .ck-notice{font-size:8pt;line-height:1.35;padding:3pt 5pt;margin-top:6pt;background:none;border:.5pt solid #d97706}
   @page{size:letter;margin:18mm 16mm 16mm;
     @top-left{content:"Pathology Bites";font:7pt var(--font-inter),Helvetica,sans-serif;color:#64748b}
     @bottom-right{content:counter(page);font:7pt var(--font-inter),Helvetica,sans-serif;color:#94a3b8}}

@@ -28,6 +28,7 @@ import { createKbClient } from "@/shared/services/kb-client";
 import { log } from "@/shared/utils/logging";
 
 import { imageCredit, selectExcerpts } from "./format";
+import { withReviewedEntitiesOnly } from "./indexing";
 import type {
   CriteriaPassage,
   EntityImage,
@@ -204,4 +205,13 @@ export async function reviewedEntitySlugs(): Promise<string[]> {
   return (data ?? [])
     .map((r: { url: string | null }) => /\/e\/([^/?#]+)$/.exec(r.url ?? "")?.[1])
     .filter((s): s is string => !!s);
+}
+
+/**
+ * The knowledge pages offered to search engines (sitemap) and the search bar: every /m and /g
+ * page with content, and the /e pages with a hand-written review (lib/indexing.ts).
+ */
+export async function indexableSlugs(): Promise<Partial<KnowledgeSitemapSlugs> | null> {
+  const [lists, reviewed] = await Promise.all([sitemapSlugs(), reviewedEntitySlugs()]);
+  return lists ? withReviewedEntitiesOnly(lists, reviewed) : null;
 }

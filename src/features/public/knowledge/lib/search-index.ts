@@ -1,8 +1,8 @@
 /**
  * Builds the knowledge search index the header search bar filters in the browser (./search.ts).
  *
- * The page list is kb_pages_sitemap() — the same pages the sitemap lists — cut to the reviewed
- * pages while REVIEWED_ONLY is on; the names come from
+ * The page list is the one the sitemap uses (indexableSlugs: every marker and gene page with
+ * content, and the reviewed diagnosis pages; lib/indexing.ts); the names come from
  * `concepts` (preferred name) and `names` (abbreviations, acceptable and common names). That is a
  * few dozen PostgREST reads, so the route that serves it (/api/public/knowledge-index) is cached
  * at the CDN for a day: the knowledge base is read about once a day, however many people search.
@@ -13,7 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createKbClient } from "@/shared/services/kb-client";
 
-import { reviewedEntitySlugs, sitemapSlugs } from "./queries";
+import { indexableSlugs } from "./queries";
 import type { KnowledgeIndex, KnowledgeIndexRow } from "./search";
 
 const ENTITY_KINDS = ["diagnosis", "category", "syndrome"];
@@ -115,26 +115,17 @@ export function toRows(concepts: ConceptRow[], aliases: Map<string, string[]>): 
   return rows.sort((a, b) => a[1].localeCompare(b[1]));
 }
 
-/**
- * Only pages with a hand-written, signed review are offered in the search bar (2026-12-08): the
- * rest are still served and in the sitemap, but not put forward until someone has reviewed them.
- * Marker and gene pages have no reviews yet, so they are left out for now.
- */
-export const REVIEWED_ONLY = true;
-
 export async function buildKnowledgeSearchIndex(): Promise<KnowledgeIndex> {
-  const [lists, reviewed] = await Promise.all([sitemapSlugs(), REVIEWED_ONLY ? reviewedEntitySlugs() : null]);
-  const keep = reviewed ? new Set(reviewed) : null;
-  const entitySlugs = (lists?.entities ?? []).filter((s) => !keep || keep.has(s));
+  const lists = await indexableSlugs();
   const sb = createKbClient() as unknown as SupabaseClient;
   const [entities, markers] = await Promise.all([
-    conceptsBySlug(sb, entitySlugs, ENTITY_KINDS),
-    keep ? Promise.resolve([]) : conceptsBySlug(sb, lists?.markers ?? [], MARKER_KINDS),
+    conceptsBySlug(sb, lists?.entities ?? [], ENTITY_KINDS),
+    conceptsBySlug(sb, lists?.markers ?? [], MARKER_KINDS),
   ]);
   const aliases = await aliasesFor(sb, [...entities, ...markers].map((c) => c.id));
   return {
     entities: toRows(entities, aliases),
     markers: toRows(markers, aliases),
-    genes: keep ? [] : [...(lists?.genes ?? [])].sort(),
+    genes: [...(lists?.genes ?? [])].sort(),
   };
 }

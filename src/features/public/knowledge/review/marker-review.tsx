@@ -19,7 +19,15 @@ import { ReviewPage } from "./review-page";
 const serif = Source_Serif_4({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-serif", display: "swap" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
-const DRAFT = "Draft, not yet reviewed";
+/* Every marker and gene page carries this until a pathologist has reviewed it (owner, 2026-12-11:
+ * "IHC pages and molecular pages, be clear it's not-reviewed / AI-assisted writing"). */
+export const NOT_REVIEWED = "Not reviewed";
+export const AI_NOTICE = (
+  <>
+    <b>Not reviewed.</b> This page was written with AI assistance and has not been checked by a
+    pathologist yet. Check the cited sources before relying on it.
+  </>
+);
 
 function reviewOf(name: string, markdown: string, sources: Record<string, SourceRef>, id: string): ReviewData {
   return {
@@ -66,7 +74,8 @@ export function MarkerReview({ d, pilot }: { d: MarkerPageData; pilot: Pilot | n
         name={concept.name}
         crumbs={crumbs}
         meta={meta || null}
-        status={pilot ? DRAFT : null}
+        status={NOT_REVIEWED}
+        notice={AI_NOTICE}
         journal="Marker review"
         review={review}
         facts={[]}
@@ -147,7 +156,8 @@ export function GeneReview({ d, pilot }: { d: GenePageData; pilot: Pilot | null 
         name={d.gene.symbol}
         crumbs={[]}
         meta={["Gene", d.full_name, d.cytoband].filter(Boolean).join(" · ") || null}
-        status={pilot ? DRAFT : null}
+        status={NOT_REVIEWED}
+        notice={AI_NOTICE}
         journal="Gene review"
         review={review}
         facts={[]}
