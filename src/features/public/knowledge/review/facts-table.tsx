@@ -145,6 +145,7 @@ export function FactsTable({
           </tbody>
         ))}
       </table>
+      <p className="ck-small ck-grey ck-live">Live knowledge-base data: these numbers update as papers are added.</p>
     </div>
   );
 }

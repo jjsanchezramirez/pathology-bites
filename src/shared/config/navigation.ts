@@ -104,6 +104,13 @@ export const adminNavigationSections: NavigationSection[] = [
         requiredPermission: "lessons.manage",
         adminOnly: true,
       },
+      {
+        name: "Knowledge Reviews",
+        href: "/admin/kb-reviews",
+        icon: "ClipboardList",
+        requiredPermission: "lessons.manage",
+        adminOnly: true,
+      },
     ],
   },
   {
