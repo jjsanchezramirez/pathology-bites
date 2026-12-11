@@ -192,6 +192,17 @@ const nextConfig = {
           },
         ],
       },
+      // Knowledge base pages render on request (no ISR: crawlers used up the free ISR writes).
+      // Vercel's CDN keeps each response, a 404 included, for a day; a deploy empties it. These
+      // headers leave the browser's Cache-Control as Next sets it. CDN-Cache-Control also tells
+      // Cloudflare, which already caches these paths by zone rule, to keep them for a day.
+      ...["/e/:slug", "/m/:slug", "/g/:symbol"].map((source) => ({
+        source,
+        headers: [
+          { key: "Vercel-CDN-Cache-Control", value: "public, max-age=86400" },
+          { key: "CDN-Cache-Control", value: "public, max-age=86400" },
+        ],
+      })),
       // Cache for icons and favicons
       {
         source: "/icons/:path*",
