@@ -783,6 +783,17 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
     return historyLoad.current;
   }, [variant]);
 
+  // The server gets ready while the question is being typed (lib/warm.ts).
+  // An instance stays warm a few minutes, so asking again sooner is pointless.
+  const warmedAt = useRef(0);
+  const warm = () => {
+    if (Date.now() - warmedAt.current < 4 * 60_000) return;
+    warmedAt.current = Date.now();
+    void fetch(anon ? "/api/public/ask-albright" : "/api/user/ask-albright", {
+      cache: "no-store",
+    }).catch(() => {});
+  };
+
   if (pathname && HIDDEN.some((re) => re.test(pathname))) return null;
 
   async function clearAll() {
@@ -946,6 +957,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   }
 
   async function newQuestion() {
+    warm();
     if (!open) {
       // Don't grow until history is here (but never hang on a slow network).
       await Promise.race([loadHistory(), new Promise((r) => setTimeout(r, 800))]);
@@ -1174,6 +1186,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                   enterKeyHint="send"
                   maxLength={MAX_QUESTION_CHARS}
                   aria-label="Your question"
+                  onFocus={warm}
                   className="w-full resize-none rounded-2xl border bg-muted/40 py-2.5 pl-3 pr-12 text-base placeholder:text-sm sm:text-sm:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
                 <button

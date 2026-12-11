@@ -210,6 +210,8 @@ const FAST_MIN = 0.8;
  */
 const OWN_WORDS_RULE =
   "Put it in your own words, in short sentences: never copy a source's sentences.";
+/** "t(11;22) with FLI1" answered the Ewing translocation without naming EWSR1. */
+const FUSION_RULE = "For a translocation or fusion, name both genes when the sources give them.";
 /** On unless ASK_ALBRIGHT_FAST_PATH is "false". Read per call. */
 const fastPathOn = () => process.env.ASK_ALBRIGHT_FAST_PATH !== "false";
 
@@ -327,12 +329,12 @@ function modelRoute(model: string, cloudflareKey: string) {
 }
 
 /**
- * Whether the planner asks Groq first. Off unless ASK_ALBRIGHT_PLANNER_GROQ_FIRST
- * is "true" and a Groq key is set (GROQ_API_KEY, not switched off by
+ * Whether the planner asks Groq first: yes unless ASK_ALBRIGHT_PLANNER_GROQ_FIRST
+ * is "false", when a Groq key is set (GROQ_API_KEY, not switched off by
  * GROQ_ENABLED); otherwise Workers AI plans first, as before. Read per call.
  */
 function plannerOnGroqFirst(): boolean {
-  return process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST === "true" && getApiKey("groq") !== "";
+  return process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST !== "false" && getApiKey("groq") !== "";
 }
 
 /** Step 1: plan the answer (scope, source, query, focus, format) in one small JSON call. */
@@ -1349,6 +1351,7 @@ export async function* askAlbrightStream(
   const extraRules = (fmt: AnswerFormat) => [
     ...(isPersonalQuestion(question) ? [PATIENT_RULE] : []),
     ...(timings.fast ? [OWN_WORDS_RULE] : []),
+    ...(/\b(translocation|fusion)s?\b/i.test(question) ? [FUSION_RULE] : []),
     ...(plan.items.length < 2 && fmt !== "marker" && fmt !== "table" ? [ONE_DIAGNOSIS_RULE] : []),
   ];
   const systemFor = (fmt: AnswerFormat) =>

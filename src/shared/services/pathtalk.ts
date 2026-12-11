@@ -88,6 +88,31 @@ function itemsFromFrames(frames: Array<Record<string, unknown>>): Array<Record<s
   return out;
 }
 
+const QUIZ_MARK = /((?:board review style|practice) (?:question|answer)|comment here reference:)/i;
+
+/**
+ * A passage without the questions of PathologyOutlines' board-review quizzes.
+ * About half its passages carried one, and an answer listed S100 and HMB45 as
+ * positive from a wrong option. The answers and their explanations stay: they
+ * are true, and sometimes the only text that settles the question. Exported
+ * for tests.
+ */
+export function withoutQuizText(body: string): string {
+  // [text, mark, text, mark, text…]: each mark says what the text after it is.
+  const parts = body.split(new RegExp(QUIZ_MARK.source, "gi"));
+  if (parts.length === 1) return body;
+  const kept = parts.filter((_, i) => {
+    if (i % 2) return false;
+    // Text running into an answer is the end of its question.
+    if (i === 0) return !/answer$/i.test(parts[1]);
+    return /answer$/i.test(parts[i - 1]);
+  });
+  return kept
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** Unwrap a tools/call frame into hits. Exported for tests. */
 export function hitsFromFrames(frames: Array<Record<string, unknown>>): PathTalkHit[] {
   return itemsFromFrames(frames)
@@ -96,8 +121,9 @@ export function hitsFromFrames(frames: Array<Record<string, unknown>>): PathTalk
       title: String(item.title ?? ""),
       source: item.source as string | undefined,
       href: item.href as string,
-      body: item.body as string,
-    }));
+      body: withoutQuizText(item.body as string),
+    }))
+    .filter((hit) => hit.body);
 }
 
 /** Unwrap a search_pathology_figures reply into figures. Exported for tests. */
@@ -159,8 +185,16 @@ async function connect(timeoutMs: number): Promise<string> {
   const session = res.headers.get("mcp-session-id");
   await res.text();
   if (!session) throw new Error("pathtalk initialize: no mcp-session-id");
-  await post({ jsonrpc: "2.0", method: "notifications/initialized" }, session, timeoutMs);
+  // Not awaited: it takes ~0.6 s to come back and searches work without waiting.
+  void post({ jsonrpc: "2.0", method: "notifications/initialized" }, session, timeoutMs).catch(
+    () => {}
+  );
   return session;
+}
+
+/** Open the session ahead of the first search (~0.5 s it would otherwise wait). */
+export async function warmPathTalk(): Promise<void> {
+  await getSession(6_000);
 }
 
 let nextId = 100;
