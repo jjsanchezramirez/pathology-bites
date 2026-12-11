@@ -42,6 +42,18 @@ import { CD45 } from "./cd45";
 import { CD15 } from "./cd15";
 import { CALDESMON } from "./caldesmon";
 import { MYOGENIN } from "./myogenin";
+import { MPO } from "./myeloperoxidase";
+import { TDT } from "./tdt";
+import { CD23 } from "./cd23";
+import { CD8 } from "./cd8";
+import { CD43 } from "./cd43";
+import { HLADR } from "./hla-dr";
+import { SF1 } from "./sf-1";
+import { OCT34 } from "./oct3-4";
+import { THYROGLOBULIN } from "./thyroglobulin";
+import { ECADHERIN } from "./e-cadherin";
+import { DOG1 } from "./dog1";
+import { GPC3 } from "./glypican-3";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -92,6 +104,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   CD15,
   CALDESMON,
   MYOGENIN,
+  MPO,
+  TDT,
+  CD23,
+  CD8,
+  CD43,
+  HLADR,
+  SF1,
+  OCT34,
+  THYROGLOBULIN,
+  ECADHERIN,
+  DOG1,
+  GPC3,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
