@@ -102,6 +102,18 @@ import { PLAP } from "./plap";
 import { HCG } from "./hcg";
 import { PANTRK } from "./pan-trk";
 import { CATHEPSINK } from "./cathepsin-k";
+import { CD35 } from "./cd35";
+import { FASCIN } from "./fascin";
+import { PIT1 } from "./pit1";
+import { PROLACTIN } from "./prolactin";
+import { CK17 } from "./ck17";
+import { CD45RO } from "./cd45ro";
+import { TYROSINASE } from "./tyrosinase";
+import { RCCM } from "./rcc-marker";
+import { NEUN } from "./neun";
+import { TYROSINEHYDROXYLASE } from "./tyrosine-hydroxylase";
+import { TCR } from "./tcr";
+import { CD11C } from "./cd11c";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -212,6 +224,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   HCG,
   PANTRK,
   CATHEPSINK,
+  CD35,
+  FASCIN,
+  PIT1,
+  PROLACTIN,
+  CK17,
+  CD45RO,
+  TYROSINASE,
+  RCCM,
+  NEUN,
+  TYROSINEHYDROXYLASE,
+  TCR,
+  CD11C,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
