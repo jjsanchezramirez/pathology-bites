@@ -56,11 +56,14 @@ export function AlbrightAvatar({
   mood,
   hovered,
   bubbleRight = false,
+  says = null,
 }: {
   mood: AlbrightMood;
   hovered: boolean;
   /** Speech bubbles on his right (he sits on the left edge, so the left would be off screen). */
   bubbleRight?: boolean;
+  /** What he is doing while an answer loads; stays up until it changes. */
+  says?: string | null;
 }) {
   const [bubble, setBubble] = useState<string | null>(null);
   const last = useRef<string | null>(null);
@@ -82,7 +85,9 @@ export function AlbrightAvatar({
       });
     };
 
-    if (mood === "thinking") {
+    if (mood === "thinking" && says) {
+      setBubble(says);
+    } else if (mood === "thinking") {
       const loop = () =>
         show(pick(QUIPS.thinking, last.current), THINK_SHOW_MS, () => after(THINK_GAP_MS, loop));
       loop();
@@ -107,7 +112,7 @@ export function AlbrightAvatar({
       if (timer) clearTimeout(timer);
       setBubble(null);
     };
-  }, [mood]);
+  }, [mood, says]);
 
   const thinking = mood === "thinking";
 
@@ -140,7 +145,7 @@ export function AlbrightAvatar({
         <span
           role="status"
           className={cn(
-            "alb-bubble pointer-events-none absolute top-[80px] whitespace-nowrap rounded-2xl border bg-background px-2.5 py-1 text-xs text-foreground shadow-md",
+            "alb-bubble pointer-events-none absolute top-[80px] w-max max-w-[180px] rounded-2xl border bg-background px-2.5 py-1 text-xs text-foreground shadow-md",
             bubbleRight
               ? "left-[calc(100%+6px)] rounded-bl-sm"
               : "right-[calc(100%+6px)] rounded-br-sm"

@@ -43,6 +43,7 @@ import {
   isPersonalQuestion,
 } from "./router";
 import {
+  isChat,
   simplePlan,
   type AnswerFormat,
   answerSystem,
@@ -68,6 +69,7 @@ import {
 } from "./tables";
 import { labelCutDifferential, labelStainSections } from "./stain-sections";
 import { type Page, mergeByHref, rankPages, keyTerms, type SourcedHit } from "./rank";
+import { SAY } from "./narration";
 import { rerankScores } from "./rerank";
 import { jokeAnswer } from "./jokes";
 import {
@@ -224,6 +226,8 @@ export type AskEvent =
       /** Images or a figure when already known; a diagram only arrives with `done`. */
       visual?: AskVisual;
     }
+  /** What Dr. Albright is doing right now, in his words (narration.ts). */
+  | { type: "say"; text: string }
   | { type: "delta"; text: string }
   /** The text so far is being replaced (a cut-off answer retried as a paragraph). */
   | { type: "reset" }
@@ -1024,6 +1028,7 @@ export async function* askAlbrightStream(
   // The profiles of the diagnoses the question itself names start now too;
   // the planner's spelled-out names are used only when these find none.
   const earlyProfiles = entityProfiles(question, 2, { whoChapters: false });
+  if (!isChat(question)) yield { type: "say", text: SAY.looking(guessSource) };
   // The fast path: a simple question whose own page or first search clearly
   // answers it goes straight to writing. Whichever comes first, that or the
   // planner, decides; a search that isn't sure leaves it to the planner.
@@ -1221,6 +1226,7 @@ export async function* askAlbrightStream(
   // answer waits FALLBACK_CAP_MS for them at most (resultsWithin).
   const todo = order.slice(0, Math.max(0, MAX_SEARCHES - searched.length));
   if (todo.length && !answered() && !pastDeadline()) {
+    yield { type: "say", text: SAY.wider };
     searched.push(...todo);
     const found = await resultsWithin(
       todo.map((src) =>
@@ -1256,6 +1262,7 @@ export async function* askAlbrightStream(
     // The missing diagnoses are searched side by side: each is its own query.
     const todo = missing().slice(0, Math.max(0, COMPARE_MAX_SEARCHES - searched.length));
     if (todo.length && !pastDeadline()) {
+      yield { type: "say", text: SAY.compare };
       const found = await Promise.all(
         todo.map((item) => {
           searched.push(plan.source);
@@ -1421,6 +1428,10 @@ export async function* askAlbrightStream(
     plan.focus
   );
   const sourceText = flatSources(prompt);
+  yield {
+    type: "say",
+    text: SAY.writing(citations.length, !!usedPages[0] && isOwnPage(usedPages[0].page)),
+  };
   // Images (or their fallback figure) usually resolved during the searches:
   // send them with the sources rather than after the text. Never wait long.
   const early =
