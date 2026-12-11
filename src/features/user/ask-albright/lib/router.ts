@@ -226,6 +226,17 @@ export function isPersonalQuestion(question: string): boolean {
 export const ONE_DIAGNOSIS_RULE =
   "The question asks about one diagnosis: answer about one diagnosis only. If the sources describe different diagnoses (other organs or other entities with similar names), use only the source that is the diagnosis asked about, or the closest one, and name it; leave the others out entirely. Never merge findings from different diagnoses into one answer, and never answer that it varies by organ.";
 
+/**
+ * "Is calretinin as reliable in sarcomatoid as in epithelioid mesothelioma?"
+ * was sometimes answered with the sensitivities of a BAP1 / MTAP table (0-63%
+ * vs 27-67%) written up as calretinin's, because that table was the only place
+ * the two subtypes had numbers. The standing "a number belongs only to what its
+ * own sentence measures" rule did not hold, so a reliability question gets this
+ * one, which names the trap.
+ */
+export const OWN_STAIN_NUMBERS_RULE =
+  "Report a sensitivity, specificity or percentage only for the stain, marker or test the question names. Read the row or column heading of a table to see whose figure it is: if the only figures are for other stains (BAP1 or MTAP loss, say), do not give them as the named stain's; say in one sentence that the sources give no figures for it, and give what they do say about it without numbers.";
+
 /** True when an answer used (almost) its whole output budget, i.e. was cut off. */
 export function hitTokenCap(
   completionTokens: number | undefined,

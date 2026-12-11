@@ -39,6 +39,7 @@ import {
   relevantExcerpt,
   heuristicSource,
   ONE_DIAGNOSIS_RULE,
+  OWN_STAIN_NUMBERS_RULE,
   PATIENT_RULE,
   isPersonalQuestion,
 } from "./router";
@@ -1352,6 +1353,7 @@ export async function* askAlbrightStream(
     ...(isPersonalQuestion(question) ? [PATIENT_RULE] : []),
     ...(timings.fast ? [OWN_WORDS_RULE] : []),
     ...(/\b(translocation|fusion)s?\b/i.test(question) ? [FUSION_RULE] : []),
+    ...(/\b(reliab|sensitiv|specific)\w*/i.test(question) ? [OWN_STAIN_NUMBERS_RULE] : []),
     ...(plan.items.length < 2 && fmt !== "marker" && fmt !== "table" ? [ONE_DIAGNOSIS_RULE] : []),
   ];
   const systemFor = (fmt: AnswerFormat) =>
