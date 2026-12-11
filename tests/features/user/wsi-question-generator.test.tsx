@@ -161,7 +161,7 @@ describe("WSIQuestionGenerator — question kind + layout", () => {
     await screen.findByText("What is the diagnosis shown in this slide?");
 
     // Mount asks for diagnosis only — the default set.
-    expect(hook.value.generateQuestion).toHaveBeenCalledWith(undefined, ["diagnosis"]);
+    expect(hook.value.generateQuestion).toHaveBeenCalledWith(undefined, ["diagnosis"], "choice");
   });
 
   it("toggling a type adds it to the set, and the last one cannot be switched off", async () => {
@@ -244,7 +244,11 @@ describe("WSIQuestionGenerator — category switching", () => {
     await settleCategory();
 
     // The category the reader JUST picked, not the one in state a render ago.
-    expect(hook.value.generateQuestion).toHaveBeenCalledWith("Cytopathology", ["diagnosis"]);
+    expect(hook.value.generateQuestion).toHaveBeenCalledWith(
+      "Cytopathology",
+      ["diagnosis"],
+      "choice"
+    );
   });
 
   it("does not refresh when returning to All categories", async () => {
@@ -400,5 +404,54 @@ describe("WSIQuestionGenerator — viewer continuity", () => {
     expect(hook.value.generateQuestion).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/tile host is unreachable/i)).toBeNull();
     expect(screen.getByText("What is the diagnosis shown in this slide?")).toBeTruthy();
+  });
+});
+
+describe("WSIQuestionGenerator — typed answers", () => {
+  const typedQuestion = () => ({
+    ...hook.question,
+    question: { ...hook.question.question, options: [] },
+    metadata: { ...hook.question.metadata, event_id: "e1", answer_mode: "typed" },
+  });
+
+  beforeEach(() => {
+    // The answer box loads the entity list; nothing here needs it.
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve({ ok: false, status: 503, json: async () => ({ success: false }) })
+    );
+  });
+
+  it("opens in typed mode when the reader left it on, with no options shown", async () => {
+    window.localStorage.setItem("wsi-answer-mode", "typed");
+    hook.value.generateQuestion = vi.fn(async () => typedQuestion());
+    render(<WSIQuestionGenerator />);
+
+    expect(await screen.findByLabelText("What is the diagnosis?")).toBeTruthy();
+    expect(hook.value.generateQuestion).toHaveBeenCalledWith(undefined, ["diagnosis"], "typed");
+    expect(screen.queryByText("Adenocarcinoma")).toBeNull();
+    expect(screen.getByText("Slide 1 of 10")).toBeTruthy();
+  });
+
+  it("switching to Typed asks for a typed question", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<WSIQuestionGenerator />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      // Same function, new answers: the component holds this one in its callbacks.
+      hook.value.generateQuestion.mockClear();
+      hook.value.generateQuestion.mockImplementation(async () => typedQuestion());
+
+      fireEvent.click(screen.getByRole("radio", { name: "Typed" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+
+      expect(hook.value.generateQuestion).toHaveBeenCalledWith(undefined, ["diagnosis"], "typed");
+      expect(window.localStorage.getItem("wsi-answer-mode")).toBe("typed");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

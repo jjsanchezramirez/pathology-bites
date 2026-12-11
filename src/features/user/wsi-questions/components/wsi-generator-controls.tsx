@@ -32,6 +32,17 @@ import {
 } from "@/features/user/wsi-questions/utils/wsi-question-kinds";
 import { cn } from "@/shared/utils";
 import { type WsiLayout } from "@/features/user/wsi-questions/utils/wsi-layout";
+import { type WsiAnswerMode } from "@/shared/hooks/use-wsi-question-generator";
+
+const ANSWER_MODES: Array<{ id: WsiAnswerMode; short: string; tiny: string; blurb: string }> = [
+  { id: "choice", short: "Choices", tiny: "MCQ", blurb: "Pick from five options" },
+  {
+    id: "typed",
+    short: "Typed",
+    tiny: "Type",
+    blurb: "See only the slide and type the diagnosis",
+  },
+];
 
 interface WSIGeneratorControlsProps {
   showCategoryFilter: boolean;
@@ -43,6 +54,9 @@ interface WSIGeneratorControlsProps {
   /** Every kind the reader has switched on; the generator picks per slide. */
   questionKinds: WsiQuestionKind[];
   onQuestionKindsChange: (value: WsiQuestionKind[]) => void;
+  /** Multiple choice, or type the diagnosis. Omitted: the mode control is not shown. */
+  answerMode?: WsiAnswerMode;
+  onAnswerModeChange?: (value: WsiAnswerMode) => void;
   layout: WsiLayout;
   onLayoutChange: (value: WsiLayout) => void;
   isGenerating: boolean;
@@ -59,6 +73,8 @@ export function WSIGeneratorControls({
   onCategoryChange,
   questionKinds,
   onQuestionKindsChange,
+  answerMode = "choice",
+  onAnswerModeChange,
   layout,
   onLayoutChange,
   isGenerating,
@@ -67,7 +83,11 @@ export function WSIGeneratorControls({
 }: WSIGeneratorControlsProps) {
   const fullscreen = layout === "fullscreen";
 
+  const typed = answerMode === "typed";
+
   const toggleKind = (id: WsiQuestionKind) => {
+    // Typed answers are diagnosis only; the chips show that and do nothing.
+    if (typed) return;
     const on = questionKinds.includes(id);
     // Never let the last one off: an empty set can only generate nothing, and a
     // dead New Question button explains itself to nobody.
@@ -109,12 +129,51 @@ export function WSIGeneratorControls({
           </Select>
         )}
 
+        {/* Answer mode. Same chip style as the question types beside it. */}
+        {onAnswerModeChange && (
+          <div
+            role="radiogroup"
+            aria-label="Answer mode"
+            className="flex flex-shrink-0 items-center gap-0.5 rounded-lg border bg-card p-0.5"
+          >
+            {ANSWER_MODES.map((m) => {
+              const on = answerMode === m.id;
+              return (
+                <TooltipProvider key={m.id}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={m.short}
+                        disabled={isGenerating && !on}
+                        onClick={() => !on && onAnswerModeChange(m.id)}
+                        className={cn(
+                          "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                          on
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        )}
+                      >
+                        <span className="hidden sm:inline">{m.short}</span>
+                        <span className="sm:hidden">{m.tiny}</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{m.blurb}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              );
+            })}
+          </div>
+        )}
+
         {/* Question types. Filled = on: over a light bar, two shades of white read
             as three identical chips and the state was invisible. */}
         <div className="flex flex-shrink-0 items-center gap-0.5 rounded-lg border bg-card p-0.5">
           {WSI_QUESTION_KINDS.map((k) => {
-            const on = questionKinds.includes(k.id);
-            const last = on && questionKinds.length === 1;
+            const on = typed ? k.id === "diagnosis" : questionKinds.includes(k.id);
+            const last = on && (typed || questionKinds.length === 1);
             return (
               <TooltipProvider key={k.id}>
                 <Tooltip>
@@ -123,13 +182,15 @@ export function WSIGeneratorControls({
                       type="button"
                       aria-pressed={on}
                       aria-label={k.label}
+                      aria-disabled={typed || undefined}
                       onClick={() => toggleKind(k.id)}
                       className={cn(
                         "rounded-md px-2 py-1 text-xs font-medium transition-colors",
                         on
                           ? "bg-primary text-primary-foreground shadow-sm"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                        last && "cursor-default"
+                        last && "cursor-default",
+                        typed && !on && "cursor-not-allowed opacity-50 hover:bg-transparent"
                       )}
                     >
                       {/* Same control, less text — never a different control. */}
@@ -139,7 +200,9 @@ export function WSIGeneratorControls({
                   </TooltipTrigger>
                   <TooltipContent>
                     {k.blurb}
-                    {last && " — at least one type stays on"}
+                    {typed
+                      ? " — typed answers are diagnosis only"
+                      : last && " — at least one type stays on"}
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
