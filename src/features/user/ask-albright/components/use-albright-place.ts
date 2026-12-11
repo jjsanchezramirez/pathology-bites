@@ -8,7 +8,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
  * He rests on the left or right edge at any height. Drag him by the seated
  * figure: he leans the way he is dragged, glides to the nearer edge on release
  * and settles with a small squash. Tucked, he shrinks to a small pill at the
- * same spot. Place and tuck are remembered per browser.
+ * same spot. Place and tuck are remembered per browser. On a phone he starts
+ * tucked.
  *
  * Reduced motion: no lean, glide or squash; he moves straight to his spot.
  */
@@ -24,6 +25,7 @@ interface Place {
 
 const KEY = "pb-albright-place";
 const DEFAULT: Place = { side: "right", bottom: 16, tucked: false };
+const PHONE = "(max-width: 767px)";
 /** Gap to the viewport edges, px. */
 export const ALBRIGHT_EDGE = 16;
 /** Movement before a press becomes a drag rather than a tap, px. */
@@ -45,7 +47,8 @@ function readPlace(): Place {
   } catch {
     // Unreadable or blocked storage: the default place.
   }
-  return DEFAULT;
+  // No choice made yet. On a phone he'd cover the page, so he starts minimized.
+  return { ...DEFAULT, tucked: !!window.matchMedia?.(PHONE)?.matches };
 }
 
 function writePlace(p: Place) {

@@ -8,11 +8,6 @@ import {
   useAllVirtualSlides,
   loadAllVirtualSlides,
 } from "@/shared/hooks/use-client-virtual-slides";
-import {
-  useVirtualSlideCount,
-  formatSlideCountApprox,
-  SLIDE_COUNT_FALLBACK,
-} from "@/shared/hooks/use-virtual-slide-count";
 import { rankSlidesWithExpansion } from "@/shared/utils/domain/virtual-slide-search";
 import { isViewerSupported } from "@/shared/utils/domain/repository";
 import { SlideViewerModal } from "@/shared/components/common/slide-viewer-modal";
@@ -70,18 +65,13 @@ export function VirtualSlideSearchTeaser() {
   const [viewerSlide, setViewerSlide] = useState<VirtualSlide | null>(null);
 
   // Live suggestions under the bar: knowledge pages and slides, the same site search as the
-  // header. The knowledge index (one CDN-cached request) loads on the bar's first focus only.
+  // header. The knowledge index loads on the bar's first focus only.
   const [suggestArmed, setSuggestArmed] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const suggestions = useSiteSearch(searchQuery, { enabled: suggestArmed });
   const barRef = useRef<HTMLDivElement>(null);
   const closeSuggestions = useCallback(() => setSuggestOpen(false), []);
   useCloseOnOutsideClick(barRef, suggestOpen, closeSuggestions);
-
-  // Live slide count from the corpus manifest (auto-updates with each rebuild). Falls
-  // back to a floored figure until the tiny manifest resolves.
-  const slideCount = useVirtualSlideCount();
-  const slideCountLabel = slideCount ? formatSlideCountApprox(slideCount) : SLIDE_COUNT_FALLBACK;
 
   // Open a slide in the in-house viewer when its repo is renderable; otherwise fall back to the
   // source site (login-walled / non-embeddable repos) so the homepage buttons never dead-end.
@@ -206,7 +196,7 @@ export function VirtualSlideSearchTeaser() {
         className="space-y-4"
       >
         <div ref={barRef} className="relative">
-          <Search className="absolute left-5 top-1/2 transform -translate-y-1/2 h-6 w-6 text-muted-foreground" />
+          <Search className="absolute left-4 sm:left-5 top-1/2 transform -translate-y-1/2 h-6 w-6 text-muted-foreground" />
           <input
             type="text"
             value={searchQuery}
@@ -222,13 +212,13 @@ export function VirtualSlideSearchTeaser() {
               if (e.key === "Escape") setSuggestOpen(false);
             }}
             aria-label="Search Pathology Bites"
-            placeholder={`Search diagnoses and ${slideCountLabel} virtual slides...`}
-            className="w-full pl-14 pr-28 py-5 rounded-xl border-2 border-input bg-background/50 backdrop-blur-sm text-base sm:text-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all hover:bg-background shadow-lg hover:shadow-xl"
+            placeholder="Slides, IHC, genes, diagnoses…"
+            className="w-full pl-12 sm:pl-14 pr-24 sm:pr-28 py-5 placeholder:text-sm sm:placeholder:text-lg rounded-xl border-2 border-input bg-background/50 backdrop-blur-sm text-base sm:text-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all hover:bg-background shadow-lg hover:shadow-xl"
           />
           <Button
             type="submit"
             size="lg"
-            className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-primary hover:bg-primary/90 px-6 sm:px-8"
+            className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-primary hover:bg-primary/90 px-4 sm:px-8"
           >
             Search
           </Button>

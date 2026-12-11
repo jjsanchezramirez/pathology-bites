@@ -14,9 +14,9 @@ import { cn } from "@/shared/utils/utils";
 
 // The search bar in the dashboard header and the public navbar (see navbar.tsx): knowledge pages
 // (/e, /m, /g) and virtual slides, through the site search every bar shares (useSiteSearch +
-// SiteSearchDropdown). Nothing loads until the first focus; then the knowledge index is one
-// CDN-cached request and the ~2 MB slide corpus one R2 download, both matched in the browser, so
-// a keystroke costs no server work. Click a slide to open it in the in-house viewer inline
+// SiteSearchDropdown). Nothing loads until the first focus; then the knowledge index and the
+// ~2 MB slide corpus are two R2 downloads, both matched in the browser, so a keystroke costs no
+// server work. Click a slide to open it in the in-house viewer inline
 // (renderable repos) or jump to the full search page (others).
 interface HeaderWsiSearchProps {
   /** Width classes; replaces the default responsive width (e.g. "w-full" in the mobile row). */
@@ -71,7 +71,7 @@ export function HeaderWsiSearch({ className, autoFocus, onNavigate }: HeaderWsiS
               (e.target as HTMLInputElement).blur();
             }
           }}
-          placeholder="Search diagnoses, slides…"
+          placeholder="Slides, IHC, genes, diagnoses…"
           aria-label="Search Pathology Bites"
           className="h-9 w-full rounded-md border border-input bg-background pr-8 pl-9 text-sm focus:ring-2 focus:ring-primary/40 focus:outline-none"
         />

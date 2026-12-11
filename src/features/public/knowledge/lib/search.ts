@@ -1,7 +1,7 @@
 /**
- * Knowledge page search for the header search bar. Pure and client-safe: the index is built on the
- * server once a day (./search-index.ts, served by /api/public/knowledge-index from the CDN) and
- * every keystroke is matched here, in the browser, so a search costs no server work.
+ * Knowledge page search for the header search bar. Pure and client-safe: the index is a file on
+ * R2, built when the knowledge base ships (./search-index.ts), and every keystroke is matched
+ * here, in the browser, so a search costs no server work.
  *
  * The index holds exactly the pages the sitemap lists (/m and /g with a shown fact, /e once it has
  * a hand-written review; lib/indexing.ts), so a result never lands on an empty shell.
@@ -10,7 +10,7 @@
 /** [slug, preferred name, other names (abbreviations, acceptable and common names)] */
 export type KnowledgeIndexRow = [slug: string, name: string, aliases?: string[]];
 
-/** What /api/public/knowledge-index returns. Genes are their symbols (the /g slug). */
+/** The published index file (./use-knowledge-index.ts). Genes are their symbols (the /g slug). */
 export interface KnowledgeIndex {
   entities: KnowledgeIndexRow[];
   markers: KnowledgeIndexRow[];

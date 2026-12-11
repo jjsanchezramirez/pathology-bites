@@ -9,10 +9,10 @@ import Link from "next/link";
 import { MicroscopeIcon, Search, X } from "lucide-react";
 
 // The site search shared with the dashboard header: knowledge pages (diagnoses, markers, genes)
-// and virtual slides. No server calls per keystroke: on first focus it loads the slide corpus
-// (R2) and the knowledge index (one CDN-cached request, /api/public/knowledge-index), then matches
-// in the browser. Its code is split out of the public layout so pages like /about and /e/... don't
-// pay for it up front; the placeholder below looks the same until it arrives.
+// and virtual slides. No server calls per keystroke: on first focus it loads the slide corpus and
+// the knowledge index (both files on R2), then matches in the browser. Its code is split out of
+// the public layout so pages like /about and /e/... don't pay for it up front; the placeholder
+// below looks the same until it arrives.
 const HeaderWsiSearch = dynamic(
   () => import("@/shared/components/layout/header-wsi-search").then((m) => m.HeaderWsiSearch),
   { ssr: false, loading: () => <SearchBarPlaceholder /> }
@@ -26,7 +26,7 @@ function SearchBarPlaceholder() {
         type="text"
         readOnly
         tabIndex={-1}
-        placeholder="Search diagnoses, slides…"
+        placeholder="Slides, IHC, genes, diagnoses…"
         className="h-9 w-full rounded-md border border-input bg-background pr-8 pl-9 text-sm"
       />
     </div>

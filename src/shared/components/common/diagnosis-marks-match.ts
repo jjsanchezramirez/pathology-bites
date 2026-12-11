@@ -2,7 +2,7 @@
 // piece of text so the marks layer can pre-highlight them after a question is answered.
 //
 // The dictionary is the knowledge search index the header search bar already loads
-// (/api/public/knowledge-index: diagnoses, categories and syndromes with their
+// (use-knowledge-index.ts: diagnoses, categories and syndromes with their
 // abbreviations and acceptable names), plus the question's own answer options. Matching is
 // whole-token and longest-first, with the same normalization as knowledge search
 // (normalizeForSearch: accents off, British spellings folded), so "B-cell"/"B cell",

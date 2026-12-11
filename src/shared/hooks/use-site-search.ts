@@ -42,10 +42,10 @@ export interface SiteSearchResults {
 /**
  * The one search behind every site search bar: knowledge pages plus virtual slides.
  *
- * Both are matched in the browser. The knowledge index is one CDN-cached request
- * (/api/public/knowledge-index, which offers only the pages search may show: markers and genes
- * with content, diagnoses with a hand-written review) shared by every bar on the page; the slide
- * corpus is the same module-cached R2 download the slide pages use. No server work per keystroke.
+ * Both are matched in the browser. The knowledge index is one file on R2 (it offers only the pages
+ * search may show: markers and genes with content, diagnoses with a hand-written review) shared by
+ * every bar on the page; the slide corpus is the same module-cached R2 download the slide pages
+ * use. No server work per keystroke.
  */
 export function useSiteSearch(
   query: string,

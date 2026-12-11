@@ -1,11 +1,12 @@
 /**
  * Builds the knowledge search index the header search bar filters in the browser (./search.ts).
+ * Run by dev/scripts/knowledge/build-search-index.mts at the end of every knowledge-base ship,
+ * which publishes the result to R2. The app never calls this while serving a visitor.
  *
  * The page list is the one the sitemap uses (indexableSlugs: every marker and gene page with
  * content, and the reviewed diagnosis pages; lib/indexing.ts); the names come from
  * `concepts` (preferred name) and `names` (abbreviations, acceptable and common names). That is a
- * few dozen PostgREST reads, so the route that serves it (/api/public/knowledge-index) is cached
- * at the CDN for a day: the knowledge base is read about once a day, however many people search.
+ * few dozen PostgREST reads, too slow to make anyone wait for.
  */
 import "server-only";
 

@@ -10,7 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 
 import type { KnowledgeHit, KnowledgeIndex } from "@/features/public/knowledge/lib/search";
-import { resetKnowledgeIndexCache } from "@/features/public/knowledge/lib/use-knowledge-index";
+import {
+  KNOWLEDGE_INDEX_FALLBACK_URL,
+  KNOWLEDGE_INDEX_MANIFEST_URL,
+  resetKnowledgeIndexCache,
+} from "@/features/public/knowledge/lib/use-knowledge-index";
 import type { VirtualSlide } from "@/shared/types/virtual-slides";
 
 const push = vi.fn();
@@ -127,7 +131,7 @@ describe("useSiteSearch", () => {
       expect(result.current.slides.map((s) => s.id)).toEqual(["leeds_1", "leeds_2"])
     );
     expect(result.current.searching).toBe(false);
-    expect(fetched).toEqual(["/api/public/knowledge-index"]);
+    expect(fetched).toEqual([KNOWLEDGE_INDEX_MANIFEST_URL, KNOWLEDGE_INDEX_FALLBACK_URL]);
   });
 
   it("never loads the slide corpus when a bar leaves slides out", async () => {
