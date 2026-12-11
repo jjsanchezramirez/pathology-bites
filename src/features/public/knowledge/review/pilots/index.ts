@@ -174,6 +174,18 @@ import { P57 } from "./p57";
 import { CA125 } from "./ca125";
 import { VWF } from "./von-willebrand-factor";
 import { COLLAGEN_IV } from "./collagen-iv";
+import { FLI1 } from "./fli1";
+import { NKX2_2 } from "./nkx2-2";
+import { MDM2 } from "./mdm2";
+import { CDK4 } from "./cdk4";
+import { SDHB } from "./sdhb";
+import { FH } from "./fh";
+import { BAP1 } from "./bap1";
+import { MTAP } from "./mtap";
+import { TRPS1 } from "./trps1";
+import { NKX3_1 } from "./nkx3-1";
+import { TLE1 } from "./tle1";
+import { MITF } from "./mitf";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -356,6 +368,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   CA125,
   VWF,
   COLLAGEN_IV,
+  FLI1,
+  NKX2_2,
+  MDM2,
+  CDK4,
+  SDHB,
+  FH,
+  BAP1,
+  MTAP,
+  TRPS1,
+  NKX3_1,
+  TLE1,
+  MITF,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
