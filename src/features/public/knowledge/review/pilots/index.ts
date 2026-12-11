@@ -78,6 +78,18 @@ import { H3K27ME3 } from "./h3k27me3";
 import { BRACHYURY } from "./brachyury";
 import { ARG1 } from "./arginase-1";
 import { MAMMAGLOBIN } from "./mammaglobin";
+import { CK18 } from "./ck18";
+import { CK8 } from "./ck8";
+import { NSE } from "./nse";
+import { NEUROFILAMENT } from "./neurofilament";
+import { TIA1 } from "./tia-1";
+import { LYSOZYME } from "./lysozyme";
+import { CALCITONIN } from "./calcitonin";
+import { CAIX } from "./caix";
+import { HER2 } from "./her2";
+import { PDL1 } from "./pd-l1";
+import { GLUT1 } from "./glut1";
+import { FACTORXIIIA } from "./factor-xiiia";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -164,6 +176,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   BRACHYURY,
   ARG1,
   MAMMAGLOBIN,
+  CK18,
+  CK8,
+  NSE,
+  NEUROFILAMENT,
+  TIA1,
+  LYSOZYME,
+  CALCITONIN,
+  CAIX,
+  HER2,
+  PDL1,
+  GLUT1,
+  FACTORXIIIA,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
