@@ -18,6 +18,18 @@ import { S100 } from "./s100";
 import { SMA } from "./sma";
 import { SYNAPTOPHYSIN } from "./synaptophysin";
 import { VIMENTIN } from "./vimentin";
+import { CALRETININ } from "./calretinin";
+import { CD3 } from "./cd3";
+import { CD30 } from "./cd30";
+import { CD31 } from "./cd31";
+import { CEA } from "./cea";
+import { CK56 } from "./ck5-6";
+import { D240 } from "./d2-40";
+import { HMB45 } from "./hmb-45";
+import { MELANA } from "./melan-a";
+import { P16 } from "./p16";
+import { P40 } from "./p40";
+import { TTF1 } from "./ttf-1";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -44,6 +56,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   CK20,
   PR,
   CD56,
+  CK56,
+  P40,
+  MELANA,
+  HMB45,
+  CD31,
+  TTF1,
+  CD3,
+  CD30,
+  CALRETININ,
+  D240,
+  CEA,
+  P16,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
