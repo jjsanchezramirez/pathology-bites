@@ -63,7 +63,7 @@ Alexander disease is a leukodystrophy with abundant Rosenthal fibres, astrocytic
 - GFAP does not separate infiltrating glioma from reactive gliosis. In 21 grade 2 diffuse astrocytomas and 20 reactive conditions, p53 and IDH1 R132H staining together identified 71.4% of astrocytomas, and adding FISH for chromosome 7 gain raised sensitivity to 95%.{21343879} See IDH1 R132H and p53.
 - Reactive and neoplastic gemistocytes are both strongly positive. Even spacing, stellate processes and the absence of atypia and clustering favour reactive astrocytes; reactive astrocytes in demyelination can be atypical and mitotically active.
 - AE1/AE3 stains some gliomas, which is attributed to cross-reaction with GFAP (see pankeratin). A keratin-positive brain tumour is not automatically a carcinoma.
-- Staining is uneven in glioblastoma, and small cell or poorly differentiated areas can be weak. A negative small biopsy does not exclude glioma; OLIG2 and SOX2 stain more uniformly.
+- Staining is uneven in glioblastoma, and small cell or poorly differentiated areas can be weak. A negative small biopsy does not exclude glioma; OLIG2 often stains more of the tumour cells.
 - Outside the CNS, GFAP is expressed by myoepithelial, cartilaginous and nerve sheath tumours.{19668151}{2478442} It is not evidence of a glial tumour in soft tissue.
 
 ## Synonyms
