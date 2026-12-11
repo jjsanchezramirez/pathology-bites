@@ -66,6 +66,18 @@ import { HMWCK } from "./hmwck";
 import { CK14 } from "./ck14";
 import { BEREP4 } from "./berep4";
 import { MSA } from "./msa";
+import { CD21 } from "./cd21";
+import { CD57 } from "./cd57";
+import { CD25 } from "./cd25";
+import { CD123 } from "./cd123";
+import { GRANZYMEB } from "./granzyme-b";
+import { PERFORIN } from "./perforin";
+import { ALK1 } from "./alk1";
+import { LANGERIN } from "./langerin";
+import { H3K27ME3 } from "./h3k27me3";
+import { BRACHYURY } from "./brachyury";
+import { ARG1 } from "./arginase-1";
+import { MAMMAGLOBIN } from "./mammaglobin";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -140,6 +152,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   CK14,
   BEREP4,
   MSA,
+  CD21,
+  CD57,
+  CD25,
+  CD123,
+  GRANZYMEB,
+  PERFORIN,
+  ALK1,
+  LANGERIN,
+  H3K27ME3,
+  BRACHYURY,
+  ARG1,
+  MAMMAGLOBIN,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
