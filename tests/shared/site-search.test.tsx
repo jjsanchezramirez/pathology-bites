@@ -62,7 +62,6 @@ import {
   slideSearchHref,
 } from "@/shared/utils/domain/site-search";
 import { useSiteSearch } from "@/shared/hooks/use-site-search";
-import { SiteSearchSuggestions } from "@/shared/components/common/site-search-results";
 import { VirtualSlideSearchTeaser } from "@/shared/components/common/virtual-slide-search-teaser";
 
 const INDEX: KnowledgeIndex = {
@@ -145,35 +144,6 @@ describe("useSiteSearch", () => {
     await waitFor(() => expect(result.current.slides).toHaveLength(2));
     expect(fetched).toEqual([]);
     expect(result.current.knowledgeHits).toEqual([]);
-  });
-});
-
-describe("SiteSearchSuggestions", () => {
-  it("lists knowledge pages as links and opens a slide in the viewer", () => {
-    render(
-      <SiteSearchSuggestions
-        query="follicular"
-        results={{ knowledgeHits: HITS, slides: [SLIDES[0]], searching: false, loading: false }}
-      />
-    );
-    expect(screen.getByRole("link", { name: /Follicular lymphoma/ }).getAttribute("href")).toBe(
-      "/e/follicular-lymphoma"
-    );
-    expect(screen.getByRole("link", { name: "See all" }).getAttribute("href")).toBe(
-      "/tools/virtual-slides?search=follicular"
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Follicular lymphoma/ }));
-    expect(screen.getByTestId("viewer").textContent).toBe("Follicular lymphoma");
-  });
-
-  it("renders nothing without results", () => {
-    const { container } = render(
-      <SiteSearchSuggestions
-        query="zzz"
-        results={{ knowledgeHits: [], slides: [], searching: false, loading: false }}
-      />
-    );
-    expect(container.textContent).toBe("");
   });
 });
 

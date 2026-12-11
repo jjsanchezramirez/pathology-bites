@@ -13,8 +13,6 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Search, Filter, Loader2, Eye, EyeOff, Shuffle, Info, GraduationCap } from "lucide-react";
-import { SiteSearchSuggestions } from "@/shared/components/common/site-search-results";
-import { useSiteSearch } from "@/shared/hooks/use-site-search";
 
 interface SearchFilterCardProps {
   mode: "search" | "study";
@@ -22,8 +20,6 @@ interface SearchFilterCardProps {
   onStudyQuestionCountChange: (n: number) => void;
   searchInputRef: React.Ref<HTMLInputElement>;
   initialSearchValue: string;
-  /** The search as last run (debounced), for the knowledge pages offered under the bar. */
-  searchTerm: string;
   onSearchInput: (value: string) => void;
   onImmediateSearch: () => void;
   onGenerateQuestions: () => void;
@@ -52,7 +48,6 @@ export function SearchFilterCard({
   onStudyQuestionCountChange,
   searchInputRef,
   initialSearchValue,
-  searchTerm,
   onSearchInput,
   onImmediateSearch,
   onGenerateQuestions,
@@ -74,13 +69,6 @@ export function SearchFilterCard({
   onToggleDiagnoses,
   onClearFilters,
 }: SearchFilterCardProps) {
-  // Knowledge pages for the same search, from the site search every bar shares. Slides are left
-  // out (maxSlides 0): they are this page's own results. The index loads once there is a search.
-  const knowledge = useSiteSearch(searchTerm, {
-    enabled: mode === "search" && !!searchTerm.trim(),
-    maxSlides: 0,
-  });
-
   const filterSummary =
     mode === "study" ? (
       <>
@@ -186,8 +174,6 @@ export function SearchFilterCard({
                 Search
               </Button>
             </div>
-
-            <SiteSearchSuggestions results={knowledge} query={searchTerm} />
 
             {/* Expanded Search Terms Display */}
             {expandedSearchTerms && expandedSearchTerms.length > 0 && (
