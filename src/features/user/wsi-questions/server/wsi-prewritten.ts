@@ -39,6 +39,8 @@ export function slideFingerprint(diagnosis: string, tileSource: string): string 
 
 export interface PrewrittenServing extends AssembledWsiQuestion {
   id: string;
+  /** The set the slide maps to; typed-answer keys are stored per set. */
+  setKey: string;
   writerModel: string;
   checkerModel: string | null;
 }
@@ -83,6 +85,7 @@ export async function findPrewrittenQuestion(
     return {
       ...assembleQuestion(row.parts as WsiQuestionParts),
       id: row.id as string,
+      setKey: mapped.set_key as string,
       writerModel: row.writer_model as string,
       checkerModel: (row.checker_model as string | null) ?? null,
     };
@@ -102,10 +105,14 @@ const PAGE = 1000;
  *
  * Both tables are paged in key order -- an unordered range read drops rows.
  */
-export async function listPrewrittenCoverage(): Promise<Record<string, WsiQuestionKind[]>> {
+export async function listPrewrittenCoverage(): Promise<{
+  coverage: Record<string, WsiQuestionKind[]>;
+  /** The set each covered slide maps to. */
+  setKeys: Record<string, string>;
+}> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return {};
+  if (!url || !key) return { coverage: {}, setKeys: {} };
   const db = createServiceClient(url, key, { auth: { persistSession: false } });
 
   const kindsBySet = new Map<string, Set<WsiQuestionKind>>();
@@ -126,6 +133,7 @@ export async function listPrewrittenCoverage(): Promise<Record<string, WsiQuesti
   }
 
   const coverage: Record<string, WsiQuestionKind[]> = {};
+  const setKeys: Record<string, string> = {};
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from("wsi_prewritten_slides")
@@ -135,9 +143,12 @@ export async function listPrewrittenCoverage(): Promise<Record<string, WsiQuesti
     if (error) throw error;
     for (const r of data ?? []) {
       const kinds = kindsBySet.get(r.set_key as string);
-      if (kinds && kinds.size > 0) coverage[r.slide_id as string] = [...kinds];
+      if (kinds && kinds.size > 0) {
+        coverage[r.slide_id as string] = [...kinds];
+        setKeys[r.slide_id as string] = r.set_key as string;
+      }
     }
     if (!data || data.length < PAGE) break;
   }
-  return coverage;
+  return { coverage, setKeys };
 }

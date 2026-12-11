@@ -252,7 +252,9 @@ async function run(c) {
 /** "p800 s1200x1 k300 f2100" — plan, search (count), knowledge base, first token ms (server). */
 const stages = (t) =>
   t
-    ? `p${t.plan} s${t.search}x${t.searches} k${t.profile} f${t.firstToken}${t.fast ? " fast" : ""}`.padEnd(35)
+    ? `p${t.plan} s${t.search}x${t.searches} k${t.profile} f${t.firstToken}${t.fast ? " fast" : ""}`.padEnd(
+        35
+      )
     : "".padEnd(30);
 
 const results = [];

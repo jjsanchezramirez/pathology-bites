@@ -20,6 +20,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { gradeTypedEvent, TYPED_TEXT_MAX } from "@/features/user/wsi-questions/server/wsi-typed";
 import { parseBody } from "@/shared/utils/api/parse-body";
 import { log } from "@/shared/utils/logging";
 
@@ -33,15 +34,32 @@ import { log } from "@/shared/utils/logging";
  * Without this signal those orphans are indistinguishable from questions that
  * were read and skipped.
  */
-const answerSchema = z
+const choiceSchema = z
   .object({
     event_id: z.string().uuid(),
     delivered: z.literal(true).optional(),
     was_correct: z.boolean().optional(),
   })
+  .strict()
   .refine((b) => b.delivered !== undefined || b.was_correct !== undefined, {
     message: "report delivered, was_correct, or both",
   });
+
+/**
+ * A typed answer is graded HERE, never by the client: the client was never sent
+ * the answer. An empty typed_text is "show me the answer" and counts as wrong.
+ * `confirmed` means the learner already saw the did-you-mean names and chose to
+ * keep what they typed.
+ */
+const typedSchema = z
+  .object({
+    event_id: z.string().uuid(),
+    typed_text: z.string().max(TYPED_TEXT_MAX),
+    confirmed: z.boolean().optional(),
+  })
+  .strict();
+
+const answerSchema = z.union([typedSchema, choiceSchema]);
 
 /**
  * @swagger
@@ -73,6 +91,16 @@ const answerSchema = z
  *               was_correct:
  *                 type: boolean
  *                 description: Whether the learner answered correctly
+ *               typed_text:
+ *                 type: string
+ *                 maxLength: 200
+ *                 description: >
+ *                   Typed-answer questions only. The server grades it and returns the verdict
+ *                   and the answer, or did-you-mean suggestions (status "suggest", nothing
+ *                   recorded) when the text names nothing it knows. Empty means "show answer".
+ *               confirmed:
+ *                 type: boolean
+ *                 description: Keep the typed text even though suggestions were offered
  *     responses:
  *       200:
  *         description: Outcome recorded (recorded=false if already answered / not found)
@@ -98,6 +126,51 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Not configured" }, { status: 500 });
   }
 
+  if ("typed_text" in body) {
+    try {
+      const result = await gradeTypedEvent({
+        eventId: body.event_id,
+        userId,
+        typedText: body.typed_text,
+        confirmed: body.confirmed === true,
+      });
+      if (result.status === "not_found") {
+        return NextResponse.json(
+          { success: false, error: "No typed question with that id" },
+          { status: 404 }
+        );
+      }
+      if (result.status === "unavailable") {
+        return NextResponse.json(
+          { success: false, error: "Typed answers are not available right now" },
+          { status: 503 }
+        );
+      }
+      if (result.status === "suggest") {
+        return NextResponse.json({
+          success: true,
+          status: "suggest",
+          suggestions: result.suggestions,
+        });
+      }
+      return NextResponse.json({
+        success: true,
+        status: "graded",
+        recorded: result.recorded,
+        verdict: result.grade.verdict,
+        was_correct: result.grade.verdict === "correct",
+        matched_name: result.grade.matchedName,
+        answer: result.answer,
+      });
+    } catch (e) {
+      log.error("[WSI Answer] typed grading threw:", e instanceof Error ? e.message : String(e));
+      return NextResponse.json({ success: false, error: "Could not record" }, { status: 500 });
+    }
+  }
+
+  // Not a typed answer, so the multiple-choice report.
+  const choice = body as z.infer<typeof choiceSchema>;
+
   try {
     const db = createServiceClient(url, key, { auth: { persistSession: false } });
     const now = new Date().toISOString();
@@ -106,20 +179,23 @@ export async function POST(request: NextRequest) {
     // the first report we get if the delivery POST was lost. Stamping delivery
     // here too keeps the CHECK (answered => delivered) satisfiable without a
     // second round trip.
-    if (body.delivered || body.was_correct !== undefined) patch.delivered_at = now;
-    if (body.was_correct !== undefined) {
+    if (choice.delivered || choice.was_correct !== undefined) patch.delivered_at = now;
+    if (choice.was_correct !== undefined) {
       patch.answered_at = now;
-      patch.was_correct = body.was_correct;
+      patch.was_correct = choice.was_correct;
     }
 
     let q = db
       .from("wsi_question_events")
       .update(patch)
-      .eq("id", body.event_id)
+      .eq("id", choice.event_id)
       .eq("user_id", userId);
     // Guards live in the WHERE clause, never in a prior SELECT. Delivery may be
     // re-reported harmlessly (first stamp wins); an answer may not be rewritten.
-    q = body.was_correct !== undefined ? q.is("answered_at", null) : q.is("delivered_at", null);
+    q = choice.was_correct !== undefined ? q.is("answered_at", null) : q.is("delivered_at", null);
+    // A typed question is graded by the server only: a client-reported outcome
+    // must not land on one.
+    if (choice.was_correct !== undefined) q = q.eq("answer_mode", "choice");
     const { data, error } = await q.select("id");
 
     if (error) {

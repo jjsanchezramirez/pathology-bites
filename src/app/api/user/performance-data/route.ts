@@ -336,7 +336,10 @@ export async function GET(request: NextRequest) {
         .eq("user_id", userId)
         .eq("outcome", "generated")
         .not("answered_at", "is", null)
-        .not("was_correct", "is", null);
+        .not("was_correct", "is", null)
+        // Typed answers are graded on a harder scale and kept out of the score,
+        // as get_user_percentile keeps them out of the percentile.
+        .eq("answer_mode", "choice");
     const [wsiAnsweredResult, wsiCorrectResult] = await Promise.all([
       wsiAnswered(),
       wsiAnswered().eq("was_correct", true),

@@ -3402,6 +3402,14 @@ export type Database = {
       wsi_question_events: {
         Row: {
           answered_at: string | null;
+          answer_mode: string;
+          distractor_picks: number[] | null;
+          match_method: string | null;
+          matched_concept_id: string | null;
+          prewritten_id: string | null;
+          source: string;
+          stem_index: number | null;
+          typed_text: string | null;
           category: string | null;
           completion_tokens: number | null;
           created_at: string;
@@ -3424,6 +3432,14 @@ export type Database = {
         };
         Insert: {
           answered_at?: string | null;
+          answer_mode?: string;
+          distractor_picks?: number[] | null;
+          match_method?: string | null;
+          matched_concept_id?: string | null;
+          prewritten_id?: string | null;
+          source?: string;
+          stem_index?: number | null;
+          typed_text?: string | null;
           category?: string | null;
           completion_tokens?: number | null;
           created_at?: string;
@@ -3446,6 +3462,14 @@ export type Database = {
         };
         Update: {
           answered_at?: string | null;
+          answer_mode?: string;
+          distractor_picks?: number[] | null;
+          match_method?: string | null;
+          matched_concept_id?: string | null;
+          prewritten_id?: string | null;
+          source?: string;
+          stem_index?: number | null;
+          typed_text?: string | null;
           category?: string | null;
           completion_tokens?: number | null;
           created_at?: string;
