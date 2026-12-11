@@ -20,6 +20,7 @@ import { hasLongLines, inlineLinks, parseAnswerBlocks, streamingText } from "../
 import type { AskVisual } from "../lib/visuals";
 import { MAX_QUESTION_CHARS, normalizeQuestion } from "../lib/router";
 import { getAskAlbrightTopic } from "../lib/page-topic";
+import { SAY } from "../lib/narration";
 import { AlbrightAvatar } from "./albright-avatar";
 import { ALBRIGHT_EDGE, useAlbrightPlace } from "./use-albright-place";
 
@@ -662,14 +663,19 @@ function SignUpCard() {
  * gets the member experience.
  */
 /**
- * Where the answer will go, while there is nothing to read yet. Wordless on
- * purpose: on a slow minute the first word can be 20-30 s away, and an empty
- * card over a list of sources reads as broken.
+ * Where the answer will go, while there is nothing to read yet: on a slow
+ * minute the first word can be 20-30 s away, and an empty card over a list of
+ * sources reads as broken. `says` is set only when Dr. Albright himself is off
+ * screen (the keyboard hides him), so his line isn't shown twice.
  */
-function ThinkingDots() {
+function ThinkingDots({ says }: { says?: string | null }) {
   return (
-    <div role="status" className="flex h-6 items-center gap-1.5 px-1">
-      <span className="sr-only">Dr. Albright is thinking</span>
+    <div role="status" className="flex min-h-6 items-center gap-1.5 px-1">
+      {says ? (
+        <span className="mr-1 text-xs text-muted-foreground">{says}</span>
+      ) : (
+        <span className="sr-only">Dr. Albright is thinking</span>
+      )}
       {[0, 1, 2].map((i) => (
         <span
           key={i}
@@ -694,6 +700,8 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What Dr. Albright says he is doing, while an answer is on its way. */
+  const [says, setSays] = useState<string | null>(null);
   const [result, setResult] = useState<AskResponse | null>(null);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -822,6 +830,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
     const live = () => inFlight.current === ctl;
     setQuestion(q);
     setLoading(true);
+    setSays(SAY.start);
     setJustAnswered(false);
     setError(null);
     setResult(null);
@@ -876,7 +885,9 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
       let ended = false;
       for await (const ev of ndjson(res)) {
         if (!live()) return;
-        if (ev.type === "meta") {
+        if (ev.type === "say") {
+          setSays(ev.text as string);
+        } else if (ev.type === "meta") {
           raw = "";
           setLoading(false);
           setResult({
@@ -1021,6 +1032,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
             hovered={hovered}
             // On the left edge he talks on his right, toward the page.
             bubbleRight={left}
+            says={waiting ? says : null}
           />
         </span>
       </button>
@@ -1192,7 +1204,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                 />
               )}
 
-              {waiting && !result && <ThinkingDots />}
+              {waiting && !result && <ThinkingDots says={keyboardUp ? says : null} />}
 
               {result && (
                 <div className="space-y-2.5">
@@ -1202,7 +1214,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
                     </p>
                   )}
                   {waiting ? (
-                    <ThinkingDots />
+                    <ThinkingDots says={keyboardUp ? says : null} />
                   ) : (
                     <AnswerText
                       text={result.answer}
