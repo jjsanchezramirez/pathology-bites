@@ -9,7 +9,7 @@ import { PAGE_FIGURES } from "@/features/public/flow-sim/page-figures";
 
 import { entityImages } from "../lib/queries";
 import type { EntityPageData, ReviewData } from "../lib/types";
-import { numberRefs } from "./markdown";
+import { dataChangedNote, numberRefs } from "./markdown";
 import { entityQuestions } from "./questions";
 import { ReviewPage } from "./review-page";
 
@@ -50,6 +50,7 @@ export async function ReviewEntity({ d, review }: { d: EntityPageData; review: R
   const icdo = names.find((n) => /^ICD-?O/i.test(n.code_system ?? "") || /^\d{4}\/\d$/.test(n.name))?.name;
   const meta = [abbreviations[0], icdo && `ICD-O ${icdo}`].filter(Boolean).join(" · ") || null;
   const bare = concept.name.replace(/,?\s+NOS$/i, "");
+  const changed = dataChangedNote(review);
 
   return (
     <div className={`${serif.variable} ${inter.variable} bg-white pt-14 md:pt-16`}>
@@ -58,6 +59,13 @@ export async function ReviewEntity({ d, review }: { d: EntityPageData; review: R
         crumbs={crumbs}
         meta={meta}
         review={review}
+        notice={
+          changed && (
+            <>
+              <b>Data updated since review.</b> {changed}
+            </>
+          )
+        }
         facts={d.facts}
         images={images.filter((i) => i.kind !== "slide")}
         volumes={volumes}

@@ -181,10 +181,27 @@ export const anchor = (s: string) =>
     .replace(/^-|-$/g, "");
 
 /** "Juan Jose Sanchez Ramirez, Dec 2026". */
-export function reviewedLine(r: Pick<ReviewData, "source" | "reviewed">): string {
+export function reviewedLine(r: Pick<ReviewData, "source" | "reviewed" | "reviewed_by" | "versions">): string {
   const d = new Date(`${r.reviewed}T00:00:00Z`);
   const when = isNaN(d.getTime())
     ? String(r.source.year ?? "")
     : d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-  return [(r.source.authors ?? []).map(displayName).join(", "), when].filter(Boolean).join(", ");
+  const who = r.reviewed_by?.length ? r.reviewed_by : (r.source.authors ?? []);
+  const version = (r.versions?.length ?? 0) > 1 ? `version ${r.versions!.length}` : "";
+  return [who.map(displayName).join(", "), when, version].filter(Boolean).join(", ");
+}
+
+/**
+ * The text of the boxed note on a reviewed page whose knowledge-base rows changed after approval
+ * (after its bold lead, "Data updated since review."), or null when nothing changed.
+ */
+export function dataChangedNote(r: Pick<ReviewData, "reviewed" | "data_changed" | "changes">): string | null {
+  if (!r.data_changed) return null;
+  const n = r.changes?.length ?? 0;
+  const d = new Date(`${r.reviewed}T00:00:00Z`);
+  const when = isNaN(d.getTime())
+    ? ""
+    : ` on ${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}`;
+  const rows = n === 1 ? "One row" : n > 1 ? `${n} rows` : "Some rows";
+  return `${rows} in the tables below changed in the knowledge base after this review was approved${when}. The written text has not been rechecked against them yet.`;
 }

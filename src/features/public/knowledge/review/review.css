@@ -58,6 +58,7 @@
 .ck tr.ck-src td{border-bottom:0;padding-top:0;color:#64748b;font-size:12px}
 .ck tr.ck-src ul{list-style:none;margin:0 0 .4rem;padding:0}.ck tr.ck-src li+li{margin-top:.1rem}
 .ck .ck-table-wrap{overflow-x:auto}
+.ck .ck-live{margin:.35rem 0 0;font-size:12px}
 /* slides, image gallery, lightbox, diagrams */
 .mk-sans{font-family:var(--font-inter),system-ui,sans-serif}
 .mk-t10{font-size:10px}.mk-t11{font-size:11px}.mk-t12{font-size:12px}.mk-t13{font-size:13px}

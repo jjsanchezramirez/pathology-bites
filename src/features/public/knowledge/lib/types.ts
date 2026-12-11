@@ -244,10 +244,24 @@ export interface ReviewBlock {
   refs: ReviewRef[];
 }
 
+/** A knowledge-base table row that changed after a review was approved (kb_review_changes). */
+export interface ReviewChange {
+  name: string;
+  kind: string;
+  change: "added" | "removed" | "result" | "percentage";
+}
+
 export interface ReviewData {
   source: { id: string; title: string; authors: string[] | null; year: number | null };
-  /** Date of the current version (YYYY-MM-DD). */
+  /** Date of the current version (YYYY-MM-DD): the day it was approved. */
   reviewed: string;
+  /** Who approved the current version; falls back to the source's authors. */
+  reviewed_by?: string[] | null;
+  /** True when a table row the review shows changed after approval (see `changes`). */
+  data_changed?: boolean;
+  changes?: ReviewChange[];
+  /** Every approved version, newest first. */
+  versions?: { approved: string; reviewed_by: string[] | null }[];
   blocks: ReviewBlock[];
   /** Every cited source, by id. */
   sources: Record<string, SourceRef>;

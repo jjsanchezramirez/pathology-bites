@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchor, numberRefs, parseBody, parseCell, parseFactsSpec, parseInline, parseTable, reviewedLine } from "./markdown";
+import { anchor, numberRefs, parseBody, parseCell, parseFactsSpec, parseInline, parseTable, reviewedLine, dataChangedNote } from "./markdown";
 
 describe("review markdown", () => {
   it("parses bold, italic and links, nested", () => {
@@ -79,6 +79,35 @@ describe("review markdown", () => {
     expect(anchor("Gross and histology › Virtual slides")).toBe("gross-and-histology-virtual-slides");
     expect(reviewedLine({ source: { id: "", title: "", authors: ["A B"], year: 2026 }, reviewed: "2026-12-08" })).toBe(
       "A B, Dec 2026"
+    );
+  });
+
+  it("names the approver and the version, and notes data changed since review", () => {
+    const source = { id: "", title: "", authors: ["A B"], year: 2026 };
+    expect(
+      reviewedLine({
+        source,
+        reviewed: "2026-12-11",
+        reviewed_by: ["C D"],
+        versions: [
+          { approved: "2026-12-11", reviewed_by: ["C D"] },
+          { approved: "2026-12-08", reviewed_by: ["A B"] },
+        ],
+      })
+    ).toBe("C D, Dec 2026, version 2");
+    expect(reviewedLine({ source, reviewed: "2026-12-11", reviewed_by: [], versions: [] })).toBe("A B, Dec 2026");
+    expect(dataChangedNote({ reviewed: "2026-12-11", data_changed: false, changes: [] })).toBeNull();
+    expect(
+      dataChangedNote({
+        reviewed: "2026-12-11",
+        data_changed: true,
+        changes: [
+          { name: "CD20", kind: "test_result", change: "percentage" },
+          { name: "MYC", kind: "carries", change: "added" },
+        ],
+      })
+    ).toBe(
+      "2 rows in the tables below changed in the knowledge base after this review was approved on December 11, 2026. The written text has not been rechecked against them yet."
     );
   });
 });
