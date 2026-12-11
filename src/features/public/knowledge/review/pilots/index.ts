@@ -1,13 +1,19 @@
 import { CD10 } from "./cd10";
+import { CD117 } from "./cd117";
 import { CD20 } from "./cd20";
+import { CD56 } from "./cd56";
+import { CHROMOGRANIN } from "./chromogranin";
+import { CK20 } from "./ck20";
 import { CK7 } from "./ck7";
 import { DESMIN } from "./desmin";
 import { EMA } from "./ema";
 import { ER } from "./er";
 import { KI67 } from "./ki-67";
 import { MYC } from "./myc";
+import { P53 } from "./p53";
 import { P63 } from "./p63";
 import { PANKERATIN } from "./pankeratin";
+import { PR } from "./pr";
 import { S100 } from "./s100";
 import { SMA } from "./sma";
 import { SYNAPTOPHYSIN } from "./synaptophysin";
@@ -32,6 +38,12 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   KI67,
   CD10,
   ER,
+  CD117,
+  CHROMOGRANIN,
+  P53,
+  CK20,
+  PR,
+  CD56,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
