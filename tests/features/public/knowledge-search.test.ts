@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/shared/services/kb-client", () => ({ createKbClient: vi.fn() }));
-vi.mock("@/features/public/knowledge/lib/queries", () => ({ sitemapSlugs: vi.fn() }));
+vi.mock("@/features/public/knowledge/lib/queries", () => ({ indexableSlugs: vi.fn() }));
 
 import {
   normalizeForSearch,

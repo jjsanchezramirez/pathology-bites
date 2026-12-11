@@ -57,8 +57,10 @@ export interface ReviewPageProps {
   flow?: FigureConfig | null;
   /** The printed masthead's journal line; "Diagnosis review" by default. */
   journal?: string;
-  /** Shown in place of "Reviewed by …" when the review has no reviewed date, e.g. "Draft, not yet reviewed". */
+  /** Shown in place of "Reviewed by …" when the review has no reviewed date, e.g. "Not reviewed". */
   status?: string | null;
+  /** A boxed note under the masthead, e.g. that the page is AI-assisted and not reviewed. */
+  notice?: ReactNode;
   /**
    * What an [[x-<name>]] block draws, rendered by the server half of the page (a marker's
    * diagnoses, a gene's markers). A block whose name has no entry drops out, like an empty one.
@@ -379,6 +381,11 @@ export function ReviewPage(p: ReviewPageProps) {
           />
         </div>
         </header>
+        {p.notice && (
+          <p role="note" className="ck-notice">
+            {p.notice}
+          </p>
+        )}
         <div className="ck-overview">{renderBlocks(overview.blocks, true)}</div>
 
         <div className="ck-body">

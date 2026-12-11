@@ -29,7 +29,7 @@ import { PageToc, type PageTocItem } from "@/features/public/knowledge/component
 import { WhoBookChip, WhoSentences } from "@/features/public/knowledge/components/who-sentences";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { sharePreview } from "@/shared/utils/seo";
-import { entityHasContent, noindexUnless } from "@/features/public/knowledge/lib/indexing";
+import { noindexUnless } from "@/features/public/knowledge/lib/indexing";
 
 /* The reading column and the hero are set in Source Serif 4; UI chrome stays sans. The variable
  * feeds Tailwind's `font-serif` (globals.css maps it to --font-serif) inside this page only. */
@@ -65,7 +65,7 @@ const LEDE_MAX = 240;
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!KNOWLEDGE_PAGES_ENABLED) return { title: "Not found" };
   const { slug } = await params;
-  const d = await entityPage(slug);
+  const [d, review] = await Promise.all([entityPage(slug), entityReview(slug)]);
   if (!d) return { title: "Not found" };
   const def =
     d.concept.definition ?? d.excerpts.find((x) => x.topic === "definition")?.excerpt ?? null;
@@ -88,7 +88,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       path,
       image: { path: `/api/public/share-card/e/${d.concept.slug}`, alt: d.concept.name },
     }),
-    ...noindexUnless(entityHasContent(d)),
+    // Only a reviewed diagnosis is offered to search engines (lib/indexing.ts); the page renders
+    // the same review below, and both calls are cached for the request.
+    ...noindexUnless(review !== null),
   };
 }
 

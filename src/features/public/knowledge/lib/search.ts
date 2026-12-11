@@ -3,8 +3,8 @@
  * server once a day (./search-index.ts, served by /api/public/knowledge-index from the CDN) and
  * every keystroke is matched here, in the browser, so a search costs no server work.
  *
- * The index holds exactly the pages the sitemap lists (kb_pages_sitemap: /e with a shown fact or
- * WHO text, /m and /g with a shown fact), so a result never lands on an empty shell.
+ * The index holds exactly the pages the sitemap lists (/m and /g with a shown fact, /e once it has
+ * a hand-written review; lib/indexing.ts), so a result never lands on an empty shell.
  */
 
 /** [slug, preferred name, other names (abbreviations, acceptable and common names)] */

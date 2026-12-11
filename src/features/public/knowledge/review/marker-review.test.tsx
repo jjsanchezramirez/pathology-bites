@@ -50,7 +50,8 @@ const marker = (slug: string, name: string): MarkerPageData => ({
 describe("MarkerReview", () => {
   it("renders the written CD20 review around the counted table", () => {
     const html = renderToStaticMarkup(<MarkerReview d={marker("cd20", "CD20")} pilot={MARKER_PILOTS.cd20} />);
-    expect(html).toContain("Draft, not yet reviewed");
+    expect(html).toContain("Not reviewed");
+    expect(html).toContain("written with AI assistance");
     expect(html).toContain("Made by MS4A1");
     expect(html).toContain("Negative or weak staining");
     expect(html).toContain("/e/ex-lymphoma");
@@ -61,6 +62,7 @@ describe("MarkerReview", () => {
     const html = renderToStaticMarkup(<MarkerReview d={marker("protein-ex1", "EX1 protein")} pilot={null} />);
     expect(html).toContain("Example carcinoma");
     expect(html).not.toContain("References");
+    expect(html).toContain("written with AI assistance");
   });
 });
 
@@ -81,11 +83,13 @@ describe("GeneReview", () => {
     expect(html).toContain("Rearrangement");
     expect(html).toContain("/m/myc-rearrangement");
     expect(html).not.toContain("/m/myc-unused");
+    expect(html).toContain("Not reviewed");
   });
 
   it("renders a gene with no written text", () => {
     const html = renderToStaticMarkup(<GeneReview d={gene("EX1")} pilot={null} />);
     expect(html).toContain("MYC rearrangement");
+    expect(html).toContain("written with AI assistance");
   });
 });
 

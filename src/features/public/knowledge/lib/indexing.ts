@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import type { EntityPageData, GenePageData, MarkerPageData } from "./types";
+import type { EntityPageData, GenePageData, KnowledgeSitemapSlugs, MarkerPageData } from "./types";
 
 /*
  * Which knowledge pages have something to show. A diagnosis with nothing yet (no verified finding
@@ -10,10 +10,27 @@ import type { EntityPageData, GenePageData, MarkerPageData } from "./types";
  * one a server render (Dec 2026, Vercel CPU limit).
  *
  * Keep these in step with kb_pages_sitemap() (docs/database/kb-migrations/kb_pages_readers.sql):
- * the sitemap lists exactly the pages they pass, so none of its URLs answers noindex.
+ * the sitemap lists the pages they pass (diagnoses only once reviewed, see below), so none of its
+ * URLs answers noindex.
  */
 export const entityHasContent = (d: EntityPageData): boolean =>
   d.facts.length > 0 || d.excerpts.length > 0;
+
+/*
+ * What search engines and the site's search bar are offered (owner, 2026-12-11): "IHC pages and
+ * molecular pages can be found in search, entity pages only those that have been reviewed". Every
+ * /m and /g page with content is put forward, each labelled not reviewed and AI-assisted
+ * (review/marker-review.tsx); a diagnosis page only once it has a hand-written review (a
+ * `pathology_bites` source, as DLBCL has). The other diagnosis pages are still served, answer
+ * `noindex, follow`, and are left out of the sitemap and the search bar.
+ */
+export function withReviewedEntitiesOnly(
+  lists: Partial<KnowledgeSitemapSlugs>,
+  reviewed: string[]
+): Partial<KnowledgeSitemapSlugs> {
+  const keep = new Set(reviewed);
+  return { ...lists, entities: (lists.entities ?? []).filter((s) => keep.has(s)) };
+}
 
 export const markerHasContent = (d: MarkerPageData): boolean => d.facts.length > 0;
 

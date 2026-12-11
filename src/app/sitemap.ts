@@ -2,7 +2,7 @@
 import { MetadataRoute } from "next";
 
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
-import { sitemapSlugs } from "@/features/public/knowledge/lib/queries";
+import { indexableSlugs } from "@/features/public/knowledge/lib/queries";
 import { knowledgeSitemap } from "@/features/public/knowledge/lib/sitemap-entries";
 
 /* Rebuilt daily: the knowledge pages change whenever the knowledge base is re-shipped. */
@@ -148,6 +148,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // the knowledge pages with content; none when they are off (a failed read: see sitemap-entries.ts)
-  return [...fixed, ...(await knowledgeSitemap(baseUrl, sitemapSlugs, KNOWLEDGE_PAGES_ENABLED))];
+  // the marker and gene pages with content and the reviewed diagnosis pages (lib/indexing.ts);
+  // none when they are off (a failed read: see sitemap-entries.ts)
+  return [...fixed, ...(await knowledgeSitemap(baseUrl, indexableSlugs, KNOWLEDGE_PAGES_ENABLED))];
 }
