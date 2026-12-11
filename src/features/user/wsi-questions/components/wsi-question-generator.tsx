@@ -17,6 +17,7 @@ import { useAllVirtualSlides } from "@/shared/hooks/use-client-virtual-slides";
 import {
   useWSIQuestionGenerator,
   type GeneratedQuestion,
+  type WsiAnswerMode,
 } from "@/shared/hooks/use-wsi-question-generator";
 
 // Import the canonical VirtualSlide interface
@@ -34,6 +35,7 @@ import { WSIGeneratorControls } from "./wsi-generator-controls";
 import { WSISlideCredits } from "./wsi-slide-credits";
 import { WSIAnswerOptions } from "./wsi-answer-options";
 import { WSIExplanation } from "./wsi-explanation";
+import { WSITypedAnswer, type TypedAnswerResult } from "./wsi-typed-answer";
 import {
   DEFAULT_WSI_KINDS,
   WSI_QUESTION_KINDS,
@@ -46,10 +48,20 @@ import {
   useWsiLayout,
 } from "@/features/user/wsi-questions/utils/wsi-layout";
 
+const WSI_ANSWER_MODE_STORAGE_KEY = "wsi-answer-mode";
+/** Typed answers come in rounds of this many slides, with a score at the end. */
+export const TYPED_ROUND_SIZE = 10;
+const TYPED_KINDS: WsiQuestionKind[] = ["diagnosis"];
+
 interface WSIQuestionGeneratorProps {
   className?: string;
   showCategoryFilter?: boolean;
   compact?: boolean;
+}
+
+/** One string per prefetch scope; sorted so toggle ORDER never counts as a change. */
+function scopeKey(category: string, kinds: WsiQuestionKind[], mode: WsiAnswerMode): string {
+  return `${mode}|${category}|${[...kinds].sort().join(",")}`;
 }
 
 export function WSIQuestionGenerator({
@@ -98,6 +110,27 @@ export function WSIQuestionGenerator({
       // Bad JSON or no storage — the default set is fine.
     }
   }, []);
+  // Multiple choice, or the slide alone with a typed diagnosis. Persisted like
+  // the kinds, for the same reason.
+  const [answerMode, setAnswerMode] = useState<WsiAnswerMode>("choice");
+  // The first question waits for this, so a reader who left typed answers on
+  // does not open on a multiple-choice question.
+  const [answerModeHydrated, setAnswerModeHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(WSI_ANSWER_MODE_STORAGE_KEY) === "typed") {
+        setAnswerMode("typed");
+      }
+    } catch {
+      // No storage — multiple choice it is.
+    }
+    setAnswerModeHydrated(true);
+  }, []);
+  // Typed answers are diagnosis only, whatever the kind chips say.
+  const effectiveKinds = answerMode === "typed" ? TYPED_KINDS : questionKinds;
+  // Graded typed answers in the current round. Client-side only: the score is
+  // for the reader, and each answer is already recorded on its own event.
+  const [typedRound, setTypedRound] = useState({ answered: 0, correct: 0 });
   const changeKinds = useCallback((next: WsiQuestionKind[]) => {
     setQuestionKinds(next);
     try {
@@ -176,15 +209,15 @@ export function WSIQuestionGenerator({
   const unavailableCategories = useMemo(
     () =>
       wsiData
-        ? categoriesWithoutKinds(wsiData, questionKinds, (slide) =>
+        ? categoriesWithoutKinds(wsiData, effectiveKinds, (slide) =>
             Boolean(slide.tileSourceUrl || isViewerSupported(slide.repository || ""))
           )
         : [],
-    [wsiData, questionKinds]
+    [wsiData, effectiveKinds]
   );
 
   const generateNewQuestion = useCallback(
-    async (categoryOverride?: string) => {
+    async (categoryOverride?: string, modeOverride?: WsiAnswerMode) => {
       setSlideUnavailable(null);
       setSlideRetry(0);
       // Scroll to the main content section (bottom of hero) immediately when button is clicked
@@ -203,12 +236,14 @@ export function WSIQuestionGenerator({
       // category the reader JUST picked: setState has not committed yet when the
       // handler runs, so reading state here would use the previous one.
       const category = categoryOverride ?? selectedCategory;
+      const mode = modeOverride ?? answerMode;
       const token = ++requestToken.current;
 
       try {
         const question = await generateQuestion(
           category === "all" ? undefined : category,
-          questionKinds
+          mode === "typed" ? TYPED_KINDS : questionKinds,
+          mode
         );
 
         // Ensure the WSI has the repository field (in case the API response doesn't include it)
@@ -230,7 +265,7 @@ export function WSIQuestionGenerator({
         // Error state is managed by the hook
       }
     },
-    [generateQuestion, selectedCategory, questionKinds, clearError]
+    [generateQuestion, selectedCategory, questionKinds, answerMode, clearError]
   );
 
   const prefetchedCategory = useRef<string | null>(null);
@@ -281,8 +316,26 @@ export function WSIQuestionGenerator({
   // one: drop any pending settle and go now.
   const newQuestion = useCallback(() => {
     cancelPendingScopeChange();
+    // Past the end of a typed round, the next slide starts the next round.
+    if (answerMode === "typed") {
+      setTypedRound((r) => (r.answered >= TYPED_ROUND_SIZE ? { answered: 0, correct: 0 } : r));
+    }
+    return generateNewQuestion();
+  }, [generateNewQuestion, cancelPendingScopeChange, answerMode]);
+
+  const newTypedRound = useCallback(() => {
+    cancelPendingScopeChange();
+    setTypedRound({ answered: 0, correct: 0 });
     return generateNewQuestion();
   }, [generateNewQuestion, cancelPendingScopeChange]);
+
+  const handleTypedGraded = useCallback((result: TypedAnswerResult) => {
+    setIsAnswered(true);
+    setTypedRound((r) => ({
+      answered: r.answered + 1,
+      correct: r.correct + (result.wasCorrect ? 1 : 0),
+    }));
+  }, []);
 
   // Changing the category should show a question from it right away — asking the
   // reader to then press New question is a second step for something they have
@@ -298,13 +351,38 @@ export function WSIQuestionGenerator({
       if (next === "all") return;
       // Claim the prefetch scope so the effect below sees no change and stays
       // quiet: this generation already warms the next one.
-      prefetchedCategory.current = `${next}|${[...questionKinds].sort().join(",")}`;
+      prefetchedCategory.current = scopeKey(next, effectiveKinds, answerMode);
       settleTimer.current = setTimeout(() => {
         settleTimer.current = null;
         void generateNewQuestion(next);
       }, SCOPE_SETTLE_MS);
     },
-    [generateNewQuestion, questionKinds, cancelPendingScopeChange]
+    [generateNewQuestion, effectiveKinds, answerMode, cancelPendingScopeChange]
+  );
+
+  // Switching between choices and typed answers always wants a question in the
+  // new mode: the one on screen was built for the other.
+  const changeAnswerMode = useCallback(
+    (next: WsiAnswerMode) => {
+      setAnswerMode(next);
+      try {
+        window.localStorage.setItem(WSI_ANSWER_MODE_STORAGE_KEY, next);
+      } catch {
+        // Private browsing — the preference just won't persist.
+      }
+      setTypedRound({ answered: 0, correct: 0 });
+      cancelPendingScopeChange();
+      prefetchedCategory.current = scopeKey(
+        selectedCategory,
+        next === "typed" ? TYPED_KINDS : questionKinds,
+        next
+      );
+      settleTimer.current = setTimeout(() => {
+        settleTimer.current = null;
+        void generateNewQuestion(undefined, next);
+      }, SCOPE_SETTLE_MS);
+    },
+    [generateNewQuestion, selectedCategory, questionKinds, cancelPendingScopeChange]
   );
 
   // Auto-generate first question on component mount - use ref to prevent infinite loops
@@ -320,7 +398,7 @@ export function WSIQuestionGenerator({
   // concurrent generations, doubling the opening burst against a 5 RPM limit.
 
   // Sorted so the effect doesn't refire when only the toggle ORDER changed.
-  const prefetchScope = `${selectedCategory}|${[...questionKinds].sort().join(",")}`;
+  const prefetchScope = scopeKey(selectedCategory, effectiveKinds, answerMode);
   useEffect(() => {
     if (!isReady || isWSIDataLoading) return;
     if (prefetchedCategory.current === null) {
@@ -334,11 +412,24 @@ export function WSIQuestionGenerator({
     // the chain through here, and three toggles in a row are three generations
     // for the two scopes nobody stayed on.
     const t = setTimeout(
-      () => startPrefetch(selectedCategory === "all" ? undefined : selectedCategory, questionKinds),
+      () =>
+        startPrefetch(
+          selectedCategory === "all" ? undefined : selectedCategory,
+          effectiveKinds,
+          answerMode
+        ),
       SCOPE_SETTLE_MS
     );
     return () => clearTimeout(t);
-  }, [prefetchScope, selectedCategory, questionKinds, isReady, isWSIDataLoading, startPrefetch]);
+  }, [
+    prefetchScope,
+    selectedCategory,
+    effectiveKinds,
+    answerMode,
+    isReady,
+    isWSIDataLoading,
+    startPrefetch,
+  ]);
 
   useEffect(() => {
     // Only auto-generate if:
@@ -348,6 +439,7 @@ export function WSIQuestionGenerator({
     // 4. No error state
     // 5. WSI data is ready (not loading and has data)
     if (
+      answerModeHydrated &&
       !hasAutoGenerated.current &&
       !currentQuestion &&
       !isGenerating &&
@@ -358,7 +450,15 @@ export function WSIQuestionGenerator({
       hasAutoGenerated.current = true;
       generateNewQuestion();
     }
-  }, [currentQuestion, isGenerating, error, isReady, isWSIDataLoading, generateNewQuestion]); // Include all dependencies
+  }, [
+    answerModeHydrated,
+    currentQuestion,
+    isGenerating,
+    error,
+    isReady,
+    isWSIDataLoading,
+    generateNewQuestion,
+  ]);
 
   // Cycle through loading messages while generating
   useEffect(() => {
@@ -453,6 +553,8 @@ export function WSIQuestionGenerator({
       onCategoryChange={changeCategory}
       questionKinds={questionKinds}
       onQuestionKindsChange={changeKinds}
+      answerMode={answerMode}
+      onAnswerModeChange={changeAnswerMode}
       layout={layout}
       onLayoutChange={setWsiLayout}
       isGenerating={isGenerating}
@@ -541,7 +643,26 @@ export function WSIQuestionGenerator({
     </FakeSelectionHighlight>
   );
 
-  const options = !currentQuestion ? null : (
+  const typedQuestion = currentQuestion?.metadata?.answer_mode === "typed";
+
+  const options = !currentQuestion ? null : typedQuestion ? (
+    <WSITypedAnswer
+      // A fresh box per question, so nothing typed carries over.
+      key={currentQuestion.id}
+      eventId={currentQuestion.metadata.event_id}
+      onGraded={handleTypedGraded}
+      onNext={newQuestion}
+      onNewRound={newTypedRound}
+      round={{
+        position: isAnswered ? typedRound.answered : typedRound.answered + 1,
+        size: TYPED_ROUND_SIZE,
+        correct: typedRound.correct,
+      }}
+      isGenerating={isGenerating}
+      allSlides={allSlides}
+      onViewSlide={setLookupSlide}
+    />
+  ) : (
     <WSIAnswerOptions
       options={currentQuestion.question.options}
       selectedOption={selectedOption}
@@ -552,7 +673,8 @@ export function WSIQuestionGenerator({
     />
   );
 
-  const explanation = isAnswered && currentQuestion && (
+  // Typed questions carry their own reveal inside the answer box.
+  const explanation = isAnswered && currentQuestion && !typedQuestion && (
     <WSIExplanation
       question={currentQuestion.question}
       metadata={currentQuestion.metadata}

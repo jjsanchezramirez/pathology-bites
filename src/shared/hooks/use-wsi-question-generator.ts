@@ -19,9 +19,20 @@ const KIND_LABELS: Record<WsiQuestionKind, string> = Object.fromEntries(
  * Cache key for a prefetch. Sorted, so enabling {diagnosis, ihc} and
  * {ihc, diagnosis} share one entry instead of each starting its own request.
  */
-function prefetchKey(category: string | undefined, kinds: WsiQuestionKind[]): string {
-  return `${category || "all"}|${[...kinds].sort().join(",")}`;
+function prefetchKey(
+  category: string | undefined,
+  kinds: WsiQuestionKind[],
+  mode: WsiAnswerMode = "choice"
+): string {
+  return `${mode}|${category || "all"}|${[...kinds].sort().join(",")}`;
 }
+
+/**
+ * How the reader answers. "typed" shows the slide with no options and grades a
+ * typed diagnosis on the server; it draws only from slides with a reviewed
+ * answer key, and only diagnosis questions.
+ */
+export type WsiAnswerMode = "choice" | "typed";
 import { log } from "@/shared/utils/logging";
 
 /**
@@ -29,8 +40,13 @@ import { log } from "@/shared/utils/logging";
  * are no longer written on demand, so the pool is exactly this set. Loaded once
  * per page load; a failed load is not cached, so the next request retries.
  */
-let coveragePromise: Promise<Record<string, WsiQuestionKind[]>> | null = null;
-function loadCoverage(): Promise<Record<string, WsiQuestionKind[]>> {
+interface Coverage {
+  coverage: Record<string, WsiQuestionKind[]>;
+  /** Slides that can be served as typed-answer questions. */
+  typed: Set<string>;
+}
+let coveragePromise: Promise<Coverage> | null = null;
+function loadCoverage(): Promise<Coverage> {
   if (!coveragePromise) {
     coveragePromise = fetch("/api/user/wsi-questions/coverage")
       .then(async (res) => {
@@ -39,7 +55,10 @@ function loadCoverage(): Promise<Record<string, WsiQuestionKind[]>> {
         }
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success) throw new Error("Could not load the question list.");
-        return data.coverage as Record<string, WsiQuestionKind[]>;
+        return {
+          coverage: data.coverage as Record<string, WsiQuestionKind[]>,
+          typed: new Set(Array.isArray(data.typed) ? (data.typed as string[]) : []),
+        };
       })
       .catch((e) => {
         coveragePromise = null;
@@ -96,6 +115,8 @@ export interface GeneratedQuestion {
     /** Row id in wsi_question_events, so the answer can be reported against
      *  this exact generation. Null when the event could not be written. */
     event_id?: string | null;
+    /** "typed" when the question has no options and is graded from a typed answer. */
+    answer_mode?: WsiAnswerMode;
   };
   debug?: {
     prompt: string;
@@ -111,12 +132,17 @@ interface QuestionGenerationResponse {
     model?: string;
     token_usage?: unknown;
     event_id?: string | null;
+    answer_mode?: WsiAnswerMode;
   };
   debug?: unknown;
 }
 
 interface UseWSIQuestionGeneratorReturn {
-  generateQuestion: (category?: string, kinds?: WsiQuestionKind[]) => Promise<GeneratedQuestion>;
+  generateQuestion: (
+    category?: string,
+    kinds?: WsiQuestionKind[],
+    mode?: WsiAnswerMode
+  ) => Promise<GeneratedQuestion>;
   isGenerating: boolean;
   error: string | null;
   clearError: () => void;
@@ -139,7 +165,7 @@ interface UseWSIQuestionGeneratorReturn {
    * changes category: the pending prefetch is keyed by category, so switching
    * otherwise throws it away and the next question pays full latency.
    */
-  startPrefetch: (category?: string, kinds?: WsiQuestionKind[]) => void;
+  startPrefetch: (category?: string, kinds?: WsiQuestionKind[], mode?: WsiAnswerMode) => void;
 }
 
 /**
@@ -164,11 +190,15 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
    * re-request forever against an expired session).
    */
   const requestQuestion = useCallback(
-    async (wsi: VirtualSlide, kind: WsiQuestionKind): Promise<QuestionGenerationResponse> => {
+    async (
+      wsi: VirtualSlide,
+      kind: WsiQuestionKind,
+      mode: WsiAnswerMode = "choice"
+    ): Promise<QuestionGenerationResponse> => {
       const response = await fetch("/api/user/wsi-questions/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wsi, kind }),
+        body: JSON.stringify(mode === "typed" ? { wsi, kind, mode } : { wsi, kind }),
       });
 
       if (!response.ok) {
@@ -202,7 +232,8 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
     async (
       category?: string,
       onSlideSelected?: (wsi: VirtualSlide) => void,
-      kinds: WsiQuestionKind[] = DEFAULT_WSI_KINDS
+      kinds: WsiQuestionKind[] = DEFAULT_WSI_KINDS,
+      mode: WsiAnswerMode = "choice"
     ): Promise<GeneratedQuestion> => {
       const startTime = Date.now();
 
@@ -261,17 +292,29 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
         // Only slides with a stored question for at least ONE enabled kind. Nothing
         // is written on demand, so a slide without a stored set cannot be asked.
         // Which kind a given slide gets is decided after it is picked.
-        const active = kinds.length > 0 ? kinds : DEFAULT_WSI_KINDS;
-        const coverage = await loadCoverage();
-        const kindsFor = (slide: VirtualSlide) =>
-          (coverage[slide.id] ?? []).filter((k) => active.includes(k));
+        // Typed answers are diagnosis only, and only for slides with an answer key.
+        const typedMode = mode === "typed";
+        const active: WsiQuestionKind[] = typedMode
+          ? ["diagnosis"]
+          : kinds.length > 0
+            ? kinds
+            : DEFAULT_WSI_KINDS;
+        const { coverage, typed } = await loadCoverage();
+        const kindsFor = (slide: VirtualSlide): WsiQuestionKind[] =>
+          typedMode
+            ? typed.has(slide.id)
+              ? ["diagnosis"]
+              : []
+            : (coverage[slide.id] ?? []).filter((k) => active.includes(k));
         {
           const eligible = finalWSIData.filter((slide) => kindsFor(slide).length > 0);
           if (eligible.length === 0) {
             throw new Error(
-              active.length === 1 && active[0] !== "diagnosis"
-                ? `No slides have ${active[0] === "ihc" ? "immunohistochemistry" : "molecular"} questions yet. Switch Diagnosis on to include more.`
-                : "No slides have questions for these question types yet."
+              typedMode
+                ? "No slides have typed-answer questions yet."
+                : active.length === 1 && active[0] !== "diagnosis"
+                  ? `No slides have ${active[0] === "ihc" ? "immunohistochemistry" : "molecular"} questions yet. Switch Diagnosis on to include more.`
+                  : "No slides have questions for these question types yet."
             );
           }
           finalWSIData = eligible;
@@ -393,7 +436,7 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
             // Molecular distractors are drawn from other entities in the same
             // chapter rather than invented: supplying the material is what keeps a
             // breast question from offering leukaemia translocations.
-            questionData = await requestQuestion(selectedWSI, kind);
+            questionData = await requestQuestion(selectedWSI, kind, mode);
             if (!questionData.success || !questionData.question) {
               throw new Error("Failed to generate question");
             }
@@ -446,6 +489,7 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
               | null
               | undefined,
             event_id: (questionData.metadata?.event_id as string | null | undefined) ?? null,
+            answer_mode: mode,
           },
           debug: questionData.debug as { prompt: string; instructions: string } | null | undefined,
         };
@@ -487,12 +531,17 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
   );
 
   const startPrefetch = useCallback(
-    (category?: string, kinds: WsiQuestionKind[] = DEFAULT_WSI_KINDS) => {
-      // Keyed on category AND the enabled kinds: a prefetched diagnosis question is not a
-      // valid answer to a request for an IHC one.
-      const key = prefetchKey(category, kinds);
+    (
+      category?: string,
+      kinds: WsiQuestionKind[] = DEFAULT_WSI_KINDS,
+      mode: WsiAnswerMode = "choice"
+    ) => {
+      // Keyed on category, the enabled kinds AND the answer mode: a prefetched
+      // diagnosis question is not a valid answer to a request for an IHC one, and
+      // a multiple-choice question is not a typed one.
+      const key = prefetchKey(category, kinds, mode);
       if (prefetchRef.current?.category === key) return;
-      const promise = produceQuestion(category, undefined, kinds);
+      const promise = produceQuestion(category, undefined, kinds, mode);
       // A failed prefetch must stay invisible — the user never asked for it.
       // Drop it so the next real request generates fresh instead of replaying
       // the failure.
@@ -507,9 +556,10 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
   const generateQuestion = useCallback(
     async (
       category?: string,
-      kinds: WsiQuestionKind[] = DEFAULT_WSI_KINDS
+      kinds: WsiQuestionKind[] = DEFAULT_WSI_KINDS,
+      mode: WsiAnswerMode = "choice"
     ): Promise<GeneratedQuestion> => {
-      const key = prefetchKey(category, kinds);
+      const key = prefetchKey(category, kinds, mode);
       const ready = prefetchRef.current?.category === key ? prefetchRef.current : null;
       // A prefetch for a different category is now useless — drop it so the
       // next prefetch targets what the user is actually looking at.
@@ -525,10 +575,10 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
             question = await ready.promise;
             log.debug("[WSI Generator] Served from prefetch");
           } catch {
-            question = await produceQuestion(category, setPendingSlide, kinds);
+            question = await produceQuestion(category, setPendingSlide, kinds, mode);
           }
         } else {
-          question = await produceQuestion(category, setPendingSlide, kinds);
+          question = await produceQuestion(category, setPendingSlide, kinds, mode);
         }
         // Recorded now, because now is when the reader sees it — a question
         // generated by a prefetch and then discarded never reaches this line.
@@ -550,7 +600,7 @@ export function useWSIQuestionGenerator(): UseWSIQuestionGeneratorReturn {
         }
 
         // Line up the next one while the reader works through this one.
-        startPrefetch(category, kinds);
+        startPrefetch(category, kinds, mode);
         return question;
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Unknown error occurred";
