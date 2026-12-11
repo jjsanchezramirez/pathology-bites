@@ -38,8 +38,6 @@ const state = vi.hoisted(() => {
 
 vi.mock("@/shared/hooks/use-client-virtual-slides", () => ({
   useClientVirtualSlides: () => state.client,
-  // The search card's knowledge suggestions (useSiteSearch) ask for the corpus with slides off.
-  useAllVirtualSlides: () => null,
   getRelatedSlides: () => [],
 }));
 vi.mock("@/shared/hooks/use-lottie-animation", () => ({
