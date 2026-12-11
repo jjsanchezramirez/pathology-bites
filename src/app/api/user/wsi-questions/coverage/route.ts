@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 
 import { listPrewrittenCoverage } from "@/features/user/wsi-questions/server/wsi-prewritten";
+import { listTypedSetKeys } from "@/features/user/wsi-questions/server/wsi-typed";
 import { log } from "@/shared/utils/logging";
 
 /**
@@ -20,15 +21,19 @@ import { log } from "@/shared/utils/logging";
  *       - BearerAuth: []
  *     responses:
  *       200:
- *         description: Map of slide id to available kinds (diagnosis, ihc, molecular)
+ *         description: Map of slide id to available kinds (diagnosis, ihc, molecular), and the slide ids that can be served as typed-answer questions
  *       500:
  *         description: Coverage could not be loaded
  */
 export async function GET() {
   try {
-    const coverage = await listPrewrittenCoverage();
+    const typedSets = await listTypedSetKeys();
+    const { coverage, setKeys } = await listPrewrittenCoverage();
+    const typed = Object.keys(coverage).filter(
+      (id) => coverage[id].includes("diagnosis") && typedSets.has(setKeys[id])
+    );
     return NextResponse.json(
-      { success: true, coverage },
+      { success: true, coverage, typed },
       { headers: { "Cache-Control": "private, max-age=300" } }
     );
   } catch (error) {

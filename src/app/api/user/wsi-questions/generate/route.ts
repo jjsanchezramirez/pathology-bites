@@ -3,14 +3,22 @@ import { z } from "zod";
 import { VirtualSlide } from "@/shared/types/virtual-slides";
 import { parseBody } from "@/shared/utils/api/parse-body";
 import { findPrewrittenQuestion } from "@/features/user/wsi-questions/server/wsi-prewritten";
+import { findTypedKey } from "@/features/user/wsi-questions/server/wsi-typed";
 import { log } from "@/shared/utils/logging";
 import { recordWsiQuestionEvent } from "./wsi-question-events";
 
 // wsi is a loosely-structured VirtualSlide-ish blob (normalized by normalizeWSI).
-const generateQuestionSchema = z.object({
-  wsi: z.record(z.unknown()),
-  kind: z.enum(["diagnosis", "ihc", "molecular"]),
-});
+const generateQuestionSchema = z
+  .object({
+    wsi: z.record(z.unknown()),
+    kind: z.enum(["diagnosis", "ihc", "molecular"]),
+    // "typed": serve the stem only; the learner types the diagnosis and
+    // /answer grades it. Only diagnosis sets have typed-answer keys.
+    mode: z.enum(["choice", "typed"]).optional(),
+  })
+  .refine((b) => b.mode !== "typed" || b.kind === "diagnosis", {
+    message: "typed mode is diagnosis only",
+  });
 
 /**
  * @swagger
@@ -35,11 +43,15 @@ const generateQuestionSchema = z.object({
  *               kind:
  *                 type: string
  *                 enum: [diagnosis, ihc, molecular]
+ *               mode:
+ *                 type: string
+ *                 enum: [choice, typed]
+ *                 description: typed returns the stem only (diagnosis kind); the answer is graded by /answer
  *     responses:
  *       200:
  *         description: Stored question with writer and checker model metadata
  *       404:
- *         description: No stored question for this slide and kind
+ *         description: No stored question (or, in typed mode, no reviewed answer key) for this slide and kind
  *       500:
  *         description: Lookup failed
  */
@@ -56,6 +68,7 @@ export async function POST(request: NextRequest) {
     const body = await parseBody(request, generateQuestionSchema);
     if (body instanceof NextResponse) return body;
     const { kind } = body;
+    const typed = body.mode === "typed";
     const raw = body.wsi as unknown as VirtualSlide;
     const wsi: VirtualSlide = {
       ...raw,
@@ -71,6 +84,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (typed && !(await findTypedKey(prewritten.setKey))) {
+      return NextResponse.json(
+        { success: false, error: "No typed-answer question for this slide." },
+        { status: 404 }
+      );
+    }
+
     const eventId = await recordWsiQuestionEvent(request, {
       outcome: "generated",
       wsi,
@@ -80,20 +100,34 @@ export async function POST(request: NextRequest) {
       prewritten: {
         id: prewritten.id,
         stem: prewritten.picks.stem,
-        distractors: prewritten.picks.distractors,
+        distractors: typed ? [] : prewritten.picks.distractors,
       },
+      answerMode: typed ? "typed" : "choice",
     });
+    const { question } = prewritten;
     return NextResponse.json(
       {
         success: true,
-        question: prewritten.question,
+        // Typed: nothing that holds the answer (options, explanation, teaching
+        // point) leaves the server until /answer has graded the learner's text.
+        question: typed
+          ? {
+              title: question.title,
+              stem: question.stem,
+              difficulty: question.difficulty,
+              teaching_point: "",
+              references: [],
+              options: [],
+            }
+          : question,
         metadata: {
           generated_at: new Date().toISOString(),
           generation_time_ms: Date.now() - startTime,
           model: `prewritten:${prewritten.writerModel}`,
           checker_model: prewritten.checkerModel,
-          diagnosis: wsi.diagnosis,
+          diagnosis: typed ? undefined : wsi.diagnosis,
           event_id: eventId,
+          answer_mode: typed ? "typed" : "choice",
         },
       },
       { status: 200, headers: { "Cache-Control": "no-cache, no-store, must-revalidate" } }

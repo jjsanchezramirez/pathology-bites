@@ -38,6 +38,8 @@ export interface WsiEventInput {
   errorDetail?: string | null;
   /** Set when the question was served from the pre-written store. */
   prewritten?: { id: string; stem: number; distractors: number[] } | null;
+  /** Set for a typed-answer serving (no options shown). */
+  answerMode?: "choice" | "typed";
 }
 
 /** Truncated so one pathological error string cannot bloat the table. */
@@ -120,6 +122,8 @@ export async function recordWsiQuestionEvent(
               distractor_picks: input.prewritten.distractors,
             }
           : {}),
+        // Only sent for typed servings, for the same reason as above.
+        ...(input.answerMode === "typed" ? { answer_mode: "typed" } : {}),
       })
       .select("id")
       .single();
