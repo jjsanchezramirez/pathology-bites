@@ -94,6 +94,7 @@ import {
   warmEntityIndex,
   whoChapterPassages,
 } from "./kb-entity";
+import { geneProfile } from "./kb-gene";
 import { checkTables } from "./table-check";
 import {
   FALLBACK_COST_CAP_USD,
@@ -648,6 +649,10 @@ function missesSubject(candidates: Candidate[], subjects: string[][]): boolean {
   return subjects.some((sub) => !names(text, sub));
 }
 
+/** Our reviewed article (kb-entity.ts), which travels with the WHO passages but is not WHO's text. */
+const isOwnPage = (p: { href: string }) => p.href.startsWith("/e/");
+const pageLabel = (p: Page) => (isOwnPage(p) ? "Pathology Bites" : SOURCE_LABEL[p.source]);
+
 interface Passage {
   title: string;
   text: string;
@@ -1105,10 +1110,12 @@ export async function* askAlbrightStream(
         ? planProfiles()
         : earlyProfiles.then((early) => (early.length ? early : planProfiles()));
   const visualPromise = lookupVisual(plan, question);
-  const profilesPromise = Promise.all([markerPromise, entityPromise]).then(([m, e]) => {
-    timings.profile = Date.now() - profileStart;
-    return [...(m ? [m] : []), ...e];
-  });
+  const profilesPromise = Promise.all([markerPromise, entityPromise, geneProfile(question)]).then(
+    ([m, e, g]) => {
+      timings.profile = Date.now() - profileStart;
+      return [...(m ? [m] : []), ...e, ...(g ? [g] : [])];
+    }
+  );
 
   // Marker synonyms from the knowledge base (CD117 = KIT…): added to the
   // search, matched when ranking and excerpting, and stated to the model.
@@ -1251,7 +1258,8 @@ export async function* askAlbrightStream(
   const whoCriteria =
     plan.format === "criteria"
       ? pickCriteriaPage(
-          candidates.map((c) => c.page),
+          // Quoted as WHO's words, so never from our own reviewed article.
+          candidates.map((c) => c.page).filter((p) => !isOwnPage(p)),
           `${question} ${plan.query}`
         )
       : null;
@@ -1318,7 +1326,7 @@ export async function* askAlbrightStream(
       n: i + 1,
       title: c.page.title,
       href: c.page.href,
-      sourceLabel: SOURCE_LABEL[c.page.source],
+      sourceLabel: pageLabel(c.page),
     })),
     ...usedProfiles.map((p, i) => ({
       n: usedPages.length + i + 1,
@@ -1334,7 +1342,9 @@ export async function* askAlbrightStream(
     ];
     tables = [];
   }
-  const top = whoCriteria?.page.source ?? usedPages[0]?.page.source ?? plan.source;
+  const topPage = whoCriteria?.page ?? usedPages[0]?.page;
+  const top = topPage?.source ?? plan.source;
+  const topLabel = topPage ? pageLabel(topPage) : SOURCE_LABEL[top];
 
   // 4. Answer in the planned format, streamed. Its worst case (this prompt
   // plus its full output cap) is held against the budget before it starts.
@@ -1357,7 +1367,7 @@ export async function* askAlbrightStream(
   yield {
     type: "meta",
     source: top,
-    sourceLabel: SOURCE_LABEL[top],
+    sourceLabel: topLabel,
     citations,
     tables,
     format,
@@ -1587,7 +1597,7 @@ export async function* askAlbrightStream(
         followUps.length || finalFormat !== "table" ? followUps : comparisonFollowUps(question),
     }))(splitFollowUps(tidyAnswer(answerText))),
     source: top,
-    sourceLabel: SOURCE_LABEL[top],
+    sourceLabel: topLabel,
     // Links come from retrieval, never from the model, so they cannot be invented.
     citations,
     tables,

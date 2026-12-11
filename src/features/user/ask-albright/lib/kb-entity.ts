@@ -29,6 +29,7 @@ import {
   markerKind,
   organOfBook,
 } from "./kb-rows";
+import { REVIEWED_ONLY } from "./kb-scope";
 import { SOURCE_LABEL } from "./router";
 
 /**
@@ -191,9 +192,75 @@ let index: { at: number; value: Promise<EntityIndex> } | null = null;
 /** Each concept's own WHO chapters, filled with the index (and replaced when it reloads). */
 let chaptersOf = new Map<string, Chapter[]>();
 
+/** The reviewed articles: one `pathology_bites` source per /e page, found by its url. */
+async function reviewSources(): Promise<Map<string, string>> {
+  const rows = await allRows<{ id: string; url: string | null }>("sources", "id, url", (q) =>
+    q.eq("kind", "pathology_bites")
+  );
+  return new Map(
+    rows.flatMap((r) => {
+      const slug = /^https:\/\/pathologybites\.com\/e\/([^/?#]+)$/.exec(r.url ?? "")?.[1];
+      return slug ? [[slug, r.id] as const] : [];
+    })
+  );
+}
+
+/**
+ * The index of the reviewed diagnoses only (kb-scope.ts): a few small reads.
+ * Each one's "chapter" is its own article, so whoChapterPassages quotes that.
+ */
+async function loadReviewedIndex(): Promise<EntityIndex> {
+  const kinds = [...ENTITY_CONCEPT_KINDS];
+  const reviews = await reviewSources();
+  const entities = await allRows<EntityRow>("concepts", "id, slug, name", (q) =>
+    q
+      .in("slug", [...reviews.keys()])
+      .in("kind", kinds)
+      .eq("status", "active")
+  );
+  const names = await allRows<NameRow>(
+    "names",
+    "id, concept_id, name, name_type, shared_name",
+    (q) =>
+      q
+        .in(
+          "concept_id",
+          entities.map((e) => e.id)
+        )
+        .in("name_type", [...NAME_TYPES])
+  );
+  for (const e of entities) e.organs = [];
+  chaptersOf = new Map(
+    entities.map((e) => [
+      e.id,
+      [{ id: reviews.get(e.slug)!, title: e.name, url: `/e/${e.slug}`, book: null }],
+    ])
+  );
+  // No "which one?": a name shared with an unreviewed diagnosis has no second page to offer.
+  return buildEntityIndex(entities, synonymRows(names), []);
+}
+
+function synonymRows(names: NameRow[]): SynonymRow[] {
+  return names.map((n) => ({
+    entity_id: n.concept_id,
+    term: n.name,
+    kind: n.name_type === "abbreviation" ? "abbreviation" : "alias",
+  }));
+}
+
 function loadIndex(): Promise<EntityIndex> {
   if (index && Date.now() - index.at < INDEX_TTL_MS) return index.value;
-  const value = (async () => {
+  const value = REVIEWED_ONLY ? loadReviewedIndex() : loadFullIndex();
+  index = { at: Date.now(), value };
+  // A failed load is retried on the next question, not cached for six hours.
+  value.catch(() => {
+    if (index?.value === value) index = null;
+  });
+  return value;
+}
+
+function loadFullIndex(): Promise<EntityIndex> {
+  return (async () => {
     const kinds = [...ENTITY_CONCEPT_KINDS];
     const [entities, names, { organs, siteOf, chapters }] = await Promise.all([
       allRows<EntityRow>("concepts", "id, slug, name", (q) =>
@@ -212,22 +279,11 @@ function loadIndex(): Promise<EntityIndex> {
       e.siteOf = siteOf.get(e.id);
     }
     chaptersOf = chapters;
-    const synonyms: SynonymRow[] = names.map((n) => ({
-      entity_id: n.concept_id,
-      term: n.name,
-      kind: n.name_type === "abbreviation" ? "abbreviation" : "alias",
-    }));
     // A name flagged as shared is one different diseases answer to: the
     // knowledge base's homonyms (Oncocytoma: salivary, renal, adrenal).
     const homonyms = [...new Set(names.filter((n) => n.shared_name).map((n) => n.name))];
-    return buildEntityIndex(entities, synonyms, homonyms);
+    return buildEntityIndex(entities, synonymRows(names), homonyms);
   })();
-  index = { at: Date.now(), value };
-  // A failed load is retried on the next question, not cached for six hours.
-  value.catch(() => {
-    if (index?.value === value) index = null;
-  });
-  return value;
 }
 
 /** Test hook: forget the instance's index. */
@@ -552,7 +608,8 @@ export async function entityProfiles(
 
     const [rows, excerpts] = await Promise.all([
       profileRows(found.flatMap((f) => f.entities.map((e) => e.id))),
-      whoChapters && found.length >= 2
+      // WHO chapter quotes are not reviewed pages (kb-scope.ts).
+      !REVIEWED_ONLY && whoChapters && found.length >= 2
         ? whoExcerpts(found.map((f) => ({ name: f.name, ids: f.entities.map((e) => e.id) })))
         : Promise.resolve([]),
     ]);
@@ -630,8 +687,32 @@ export interface ChapterPassage {
   body: string;
 }
 
+/** A reviewed article's block without its markdown, citation marks and [[figure]] placeholders. */
+function plainText(body: string): string {
+  return body
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/\[\[[^\]]*\]\]/g, "")
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*/g, "")
+    .replace(/^> /gm, "")
+    .trim();
+}
+
+/** The articles file immunohistochemistry, differential and staging under their own topics. */
+function reviewTopics(question: string): string[] {
+  const topics = chapterTopics(question);
+  if (/\b(ihc|immuno\w*|stain\w*|markers?|positive|negative|express\w*|profile)\b/i.test(question))
+    topics.push("ihc");
+  if (/\b(differential|distinguish\w*|mimic\w*|versus|vs)\b/i.test(question))
+    topics.push("differential");
+  if (topics.includes("prognosis")) topics.push("staging");
+  return topics;
+}
+
 /**
- * The knowledge base's own copy of the WHO chapter for the one diagnosis a
+ * With REVIEWED_ONLY, the sections of the diagnosis's reviewed article. Otherwise
+ * the knowledge base's own copy of the WHO chapter for the one diagnosis a
  * question names, cut to the sections it asks about (chapterTopics), as one
  * passage: read by id, no search, no PathTalk. Empty when the question names
  * no diagnosis, names two or more (comparisons have whoExcerpts), uses a
@@ -672,8 +753,8 @@ export async function whoChapterPassages(question: string): Promise<ChapterPassa
         "copy_id",
         copyRows.map((c) => c.id)
       )
-      .in("topic", chapterTopics(question))
-      .eq("kind", "paragraph")
+      .in("topic", REVIEWED_ONLY ? reviewTopics(question) : chapterTopics(question))
+      .in("kind", REVIEWED_ONLY ? ["paragraph", "list_item", "table"] : ["paragraph"])
       .eq("says_not_applicable", false)
       .order("position")
       .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS));
@@ -690,10 +771,11 @@ export async function whoChapterPassages(question: string): Promise<ChapterPassa
       let body = "";
       let last: string | null = null;
       for (const r of rows) {
-        if (!mine.has(r.copy_id) || !r.body.trim()) continue;
+        const text = REVIEWED_ONLY ? plainText(r.body) : r.body.trim();
+        if (!mine.has(r.copy_id) || !text) continue;
         // Each section once by name, then its paragraphs: "Histopathology: … Immunohistochemistry: …".
         const heading = r.heading?.split(" > ").pop() ?? null;
-        const piece = heading && heading !== last ? `${heading}: ${r.body.trim()}` : r.body.trim();
+        const piece = heading && heading !== last ? `${heading}: ${text}` : text;
         last = heading;
         if (body.length + piece.length > CHAPTER_CHARS) break;
         body += (body ? " " : "") + piece;

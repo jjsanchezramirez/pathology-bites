@@ -10,8 +10,23 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {};
 
+/** The scope switch (kb-scope.ts): off for the full-knowledge-base readers, on in "reviewed pages only". */
+const scope = vi.hoisted(() => ({ reviewedOnly: false }));
+vi.mock("@/features/user/ask-albright/lib/kb-scope", () => ({
+  get REVIEWED_ONLY() {
+    return scope.reviewedOnly;
+  },
+}));
+
+/** kb_pages_gene answers, by symbol. */
+const genes: Record<string, unknown> = {};
+
 function fakeClient() {
   return {
+    rpc(_fn: string, { p_symbol }: { p_symbol: string }) {
+      const res = { data: genes[p_symbol] ?? null, error: null };
+      return { abortSignal: () => Promise.resolve(res) };
+    },
     from(table: string) {
       const filters: Array<(r: Row) => boolean> = [];
       let range: [number, number] | null = null;
@@ -62,9 +77,11 @@ import {
   entityProfiles,
   namesakeQuestion,
   resetEntityIndexForTests,
+  whoChapterPassages,
 } from "@/features/user/ask-albright/lib/kb-entity";
 import { markerProfile } from "@/features/user/ask-albright/lib/kb-marker";
 import { lookupMarkerAliases } from "@/features/user/ask-albright/lib/marker-aliases";
+import { geneProfile } from "@/features/user/ask-albright/lib/kb-gene";
 import { randomKbFact, resetFactPoolForTests } from "@/features/user/ask-albright/lib/kb-fact";
 
 const BODY =
@@ -96,6 +113,7 @@ const fact = (
 });
 
 beforeEach(() => {
+  scope.reviewedOnly = false;
   resetEntityIndexForTests();
   resetFactPoolForTests();
   Object.assign(tables, {
@@ -362,5 +380,70 @@ describe("randomKbFact", () => {
     });
     expect(f?.citations[1]).toMatchObject({ href: "/e/synovial-sarcoma" });
     expect(f?.followUps[0]).toBe("Which tumours are TLE1 positive?");
+  });
+});
+
+describe("reviewed pages only", () => {
+  beforeEach(() => {
+    scope.reviewedOnly = true;
+    tables.sources = [
+      ...(tables.sources ?? []),
+      { id: "rev", kind: "pathology_bites", url: "https://pathologybites.com/e/synovial-sarcoma" },
+      { id: "wsi", kind: "pathology_bites", url: null },
+    ];
+    tables.source_copies = [{ id: "revcopy", source_id: "rev", is_current: true }];
+    const block = (position: number, kind: string, topic: string, body: string) => ({
+      copy_id: "revcopy",
+      position,
+      kind,
+      topic,
+      heading: "Immunohistochemistry",
+      body,
+      says_not_applicable: false,
+    });
+    tables.source_text = [
+      block(1, "paragraph", "ihc", "Most cases are [*TLE1*](/m/tle1) positive.{WHO}{12345}"),
+      block(2, "table", "ihc", "[[slides]]"),
+      block(3, "paragraph", "clinical", "Young adults."),
+    ];
+  });
+
+  it("matches a diagnosis that has a revised page, and no other", async () => {
+    const found = await entityProfiles("immunoprofile of synovial sarcoma", 2);
+    expect(found.map((p) => p.href)).toEqual(["/e/synovial-sarcoma"]);
+    expect(await entityProfiles("immunoprofile of adrenal cortical adenoma", 2)).toEqual([]);
+  });
+
+  it("reads the revised page's own text, without citation marks or placeholders", async () => {
+    const passages = await whoChapterPassages("IHC of synovial sarcoma");
+    expect(passages).toEqual([
+      {
+        title: "Synovial sarcoma",
+        href: "/e/synovial-sarcoma",
+        body: "Immunohistochemistry: Most cases are TLE1 positive.",
+      },
+    ]);
+  });
+});
+
+describe("geneProfile", () => {
+  beforeEach(() => {
+    genes.SS18 = {
+      gene: { id: "g", slug: "gene-ss18", symbol: "SS18" },
+      markers: [
+        { marker: { id: "fus", name: "SS18::SSX1 fusion", kind: "alteration" }, n_diagnoses: 1 },
+      ],
+    };
+    tables.facts = [fact("ss", "fus", "carries", "present")];
+  });
+
+  it("lists the diagnoses with each of the gene's alterations, citing its /g page", async () => {
+    const p = await geneProfile("Which tumors have SS18 fusions?");
+    expect(p?.href).toBe("/g/SS18");
+    expect(p?.text).toContain("SS18::SSX1 fusion: Synovial sarcoma");
+  });
+
+  it("stays out of questions that are not about genetics", async () => {
+    expect(await geneProfile("Histology of SS18 tumors")).toBeNull();
   });
 });
