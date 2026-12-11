@@ -28,7 +28,7 @@ export function UnifiedHeader({ onToggleSidebar }: UnifiedHeaderProps) {
         <Menu className="h-5 w-5" />
       </Button>
 
-      {/* Virtual-slide search — left, next to the sidebar toggle */}
+      {/* Site search (knowledge pages + virtual slides) — left, next to the sidebar toggle */}
       <HeaderWsiSearch />
 
       {/* Spacer */}

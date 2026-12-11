@@ -21,6 +21,8 @@ import { PublicHero } from "@/shared/components/common/public-hero";
 import { JoinCommunitySection } from "@/shared/components/common/join-community-section";
 import { ImageViewerModal } from "@/shared/components/ui/image-viewer-modal";
 import { ImageGridSkeleton } from "@/features/public/tools/images/components/image-grid-skeleton";
+import { SiteSearchSuggestions } from "@/shared/components/common/site-search-results";
+import { useSiteSearch } from "@/shared/hooks/use-site-search";
 import { log } from "@/shared/utils/logging";
 
 type CategoryFilterType = "all" | "microscopic" | "gross";
@@ -223,6 +225,10 @@ function ImagesPageContent() {
     // Removed cachedCount and previousFilters from dependencies to prevent circular updates
   }, [page, debouncedSearchTerm, categoryFilter, urlParamsProcessed]);
 
+  // The same search across the site: knowledge pages and virtual slides, offered under the bar
+  // while the gallery below shows images. Matched in the browser; loads once there is a search.
+  const siteSearch = useSiteSearch(debouncedSearchTerm, { enabled: !!debouncedSearchTerm.trim() });
+
   const handleSearch = useCallback((e: React.FormEvent) => {
     e.preventDefault();
     // Debounce handles the actual search
@@ -274,6 +280,8 @@ function ImagesPageContent() {
                     </SelectContent>
                   </Select>
                 </div>
+
+                <SiteSearchSuggestions results={siteSearch} query={debouncedSearchTerm} />
 
                 {/* Loading State with Skeleton */}
                 {loading && <ImageGridSkeleton />}

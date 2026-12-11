@@ -393,6 +393,7 @@ function VirtualSlidesContent() {
             onStudyQuestionCountChange={setStudyQuestionCount}
             searchInputRef={searchInputRef}
             initialSearchValue={searchParams.get("search") || ""}
+            searchTerm={debouncedSearchTerm}
             onSearchInput={handleSearchInput}
             onImmediateSearch={runImmediateSearch}
             onGenerateQuestions={runGenerateQuestions}
