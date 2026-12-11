@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
@@ -16,6 +16,12 @@ import {
 import { rankSlidesWithExpansion } from "@/shared/utils/domain/virtual-slide-search";
 import { isViewerSupported } from "@/shared/utils/domain/repository";
 import { SlideViewerModal } from "@/shared/components/common/slide-viewer-modal";
+import {
+  SiteSearchDropdown,
+  useCloseOnOutsideClick,
+} from "@/shared/components/common/site-search-results";
+import { useSiteSearch } from "@/shared/hooks/use-site-search";
+import { siteSearchTarget, slideSearchHref } from "@/shared/utils/domain/site-search";
 import type { VirtualSlide } from "@/shared/types/virtual-slides";
 import { log } from "@/shared/utils/logging";
 
@@ -63,6 +69,15 @@ export function VirtualSlideSearchTeaser() {
   const [pendingAction, setPendingAction] = useState<"random" | "lucky" | null>(null);
   const [viewerSlide, setViewerSlide] = useState<VirtualSlide | null>(null);
 
+  // Live suggestions under the bar: knowledge pages and slides, the same site search as the
+  // header. The knowledge index (one CDN-cached request) loads on the bar's first focus only.
+  const [suggestArmed, setSuggestArmed] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const suggestions = useSiteSearch(searchQuery, { enabled: suggestArmed });
+  const barRef = useRef<HTMLDivElement>(null);
+  const closeSuggestions = useCallback(() => setSuggestOpen(false), []);
+  useCloseOnOutsideClick(barRef, suggestOpen, closeSuggestions);
+
   // Live slide count from the corpus manifest (auto-updates with each rebuild). Falls
   // back to a floored figure until the tiny manifest resolves.
   const slideCount = useVirtualSlideCount();
@@ -93,13 +108,12 @@ export function VirtualSlideSearchTeaser() {
     }
   };
 
+  // A knowledge page named exactly what was typed, else the full slide search (all slides when
+  // the bar is empty).
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) {
-      router.push(`/tools/virtual-slides?search=${encodeURIComponent(searchQuery.trim())}`);
-    } else {
-      router.push("/tools/virtual-slides");
-    }
+    setSuggestOpen(false);
+    router.push(siteSearchTarget(suggestions.knowledgeHits, searchQuery) ?? slideSearchHref(""));
   };
 
   const handleFeelingLucky = async (e?: React.MouseEvent) => {
@@ -191,13 +205,24 @@ export function VirtualSlideSearchTeaser() {
         onFocus={() => setSlidesEnabled(true)}
         className="space-y-4"
       >
-        <div className="relative">
+        <div ref={barRef} className="relative">
           <Search className="absolute left-5 top-1/2 transform -translate-y-1/2 h-6 w-6 text-muted-foreground" />
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search ${slideCountLabel} virtual slides...`}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSuggestOpen(true);
+            }}
+            onFocus={() => {
+              setSuggestArmed(true);
+              setSuggestOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSuggestOpen(false);
+            }}
+            aria-label="Search Pathology Bites"
+            placeholder={`Search diagnoses and ${slideCountLabel} virtual slides...`}
             className="w-full pl-14 pr-28 py-5 rounded-xl border-2 border-input bg-background/50 backdrop-blur-sm text-base sm:text-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all hover:bg-background shadow-lg hover:shadow-xl"
           />
           <Button
@@ -207,6 +232,12 @@ export function VirtualSlideSearchTeaser() {
           >
             Search
           </Button>
+          <SiteSearchDropdown
+            results={suggestions}
+            query={searchQuery}
+            open={suggestOpen}
+            onClose={closeSuggestions}
+          />
         </div>
 
         {/* Google-style button row */}

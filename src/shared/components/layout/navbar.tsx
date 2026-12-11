@@ -8,10 +8,10 @@ import { Button } from "@/shared/components/ui/button";
 import Link from "next/link";
 import { MicroscopeIcon, Search, X } from "lucide-react";
 
-// The dashboard header's in-browser search, plus knowledge pages (diagnoses, markers, genes).
-// No server calls per keystroke: on first focus it loads the slide corpus (R2) and the knowledge
-// index (one CDN-cached request, /api/public/knowledge-index), then matches in the browser. Its
-// code (~25 KB gzipped) is split out of the public layout so pages like /about and /e/... don't
+// The site search shared with the dashboard header: knowledge pages (diagnoses, markers, genes)
+// and virtual slides. No server calls per keystroke: on first focus it loads the slide corpus
+// (R2) and the knowledge index (one CDN-cached request, /api/public/knowledge-index), then matches
+// in the browser. Its code is split out of the public layout so pages like /about and /e/... don't
 // pay for it up front; the placeholder below looks the same until it arrives.
 const HeaderWsiSearch = dynamic(
   () => import("@/shared/components/layout/header-wsi-search").then((m) => m.HeaderWsiSearch),
@@ -58,7 +58,7 @@ export function Navbar() {
             </span>
           </Link>
           <div className="hidden md:block md:w-64 lg:w-80">
-            <HeaderWsiSearch className="w-full" knowledge />
+            <HeaderWsiSearch className="w-full" />
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
@@ -92,7 +92,6 @@ export function Navbar() {
           <HeaderWsiSearch
             className="w-full"
             autoFocus
-            knowledge
             onNavigate={() => setMobileSearchOpen(false)}
           />
         </div>
