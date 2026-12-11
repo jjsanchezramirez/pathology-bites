@@ -114,6 +114,18 @@ import { NEUN } from "./neun";
 import { TYROSINEHYDROXYLASE } from "./tyrosine-hydroxylase";
 import { TCR } from "./tcr";
 import { CD11C } from "./cd11c";
+import { CD34 } from "./cd34";
+import { ERG } from "./erg";
+import { PAX8 } from "./pax8";
+import { GATA3 } from "./gata3";
+import { PAX5 } from "./pax5";
+import { CD79A } from "./cd79a";
+import { BCL2 } from "./bcl2";
+import { BCL6 } from "./bcl6";
+import { SOX10 } from "./sox10";
+import { WT1 } from "./wt1";
+import { CD68 } from "./cd68";
+import { CD163 } from "./cd163";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -236,6 +248,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   TYROSINEHYDROXYLASE,
   TCR,
   CD11C,
+  CD34,
+  ERG,
+  PAX8,
+  GATA3,
+  PAX5,
+  CD79A,
+  BCL2,
+  BCL6,
+  SOX10,
+  WT1,
+  CD68,
+  CD163,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
