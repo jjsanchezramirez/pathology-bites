@@ -162,6 +162,18 @@ import { CD235A } from "./cd235a";
 import { GATA1 } from "./gata1";
 import { SOX9 } from "./sox9";
 import { ATRX } from "./atrx";
+import { IGD } from "./igd";
+import { IGM } from "./igm";
+import { CD64 } from "./cd64";
+import { CD16 } from "./cd16";
+import { CD11b } from "./cd11b";
+import { CD65 } from "./cd65";
+import { IGG4 } from "./igg4";
+import { UROPLAKIN } from "./uroplakin";
+import { P57 } from "./p57";
+import { CA125 } from "./ca125";
+import { VWF } from "./von-willebrand-factor";
+import { COLLAGEN_IV } from "./collagen-iv";
 import type { Pilot } from "./types";
 
 const byslug = (...pilots: Pilot[]): Record<string, Pilot> =>
@@ -332,6 +344,18 @@ export const MARKER_PILOTS: Record<string, Pilot> = byslug(
   GATA1,
   SOX9,
   ATRX,
+  IGD,
+  IGM,
+  CD64,
+  CD16,
+  CD11b,
+  CD65,
+  IGG4,
+  UROPLAKIN,
+  P57,
+  CA125,
+  VWF,
+  COLLAGEN_IV,
 );
 /** Drafted reviews of gene pages (/g/<symbol>). */
 export const GENE_PILOTS: Record<string, Pilot> = byslug(MYC);
