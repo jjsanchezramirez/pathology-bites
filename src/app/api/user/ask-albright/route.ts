@@ -14,6 +14,7 @@ import { findInHistory, saveHistory } from "@/features/user/ask-albright/lib/his
 import { MAX_QUESTION_CHARS } from "@/features/user/ask-albright/lib/router";
 import { COST_CAP_USD } from "@/features/user/ask-albright/lib/cost";
 import { NDJSON, limited, streamResponse } from "@/features/user/ask-albright/lib/http";
+import { warmUp } from "@/features/user/ask-albright/lib/warm";
 import { requireUser } from "@/shared/utils/api/api-guard";
 import { APIRateLimiter } from "@/shared/utils/api/api-rate-limiter";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
@@ -32,6 +33,25 @@ const bodySchema = z.object({
 // daily (lib/usage.ts): per user, and a global budget; each answer is capped
 // at 0.20¢ (lib/cost.ts).
 const perMinute = new APIRateLimiter({ windowMs: 60_000, maxRequests: 10 });
+
+/**
+ * @swagger
+ * /api/user/ask-albright:
+ *   get:
+ *     summary: Get Dr. Albright ready before a question is sent
+ *     description: Called when the panel opens. Does no AI call and returns nothing.
+ *     tags:
+ *       - User - Ask Dr. Albright
+ *     responses:
+ *       204: { description: Warming }
+ *       401: { description: Not signed in }
+ */
+export async function GET(request: NextRequest) {
+  const auth = requireUser(request);
+  if (auth instanceof NextResponse) return auth;
+  if (isAskAlbrightAvailable()) warmUp();
+  return new NextResponse(null, { status: 204 });
+}
 
 /**
  * @swagger

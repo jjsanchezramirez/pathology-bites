@@ -171,7 +171,12 @@ function ask(
 }
 
 /** The NDJSON events of a streamed response. */
+/** The stream's events, without Dr. Albright's running commentary. */
 async function events(res: Response): Promise<Array<Record<string, unknown>>> {
+  return (await allEvents(res)).filter((e) => e.type !== "say");
+}
+
+async function allEvents(res: Response): Promise<Array<Record<string, unknown>>> {
   return (await res.text())
     .split("\n")
     .filter(Boolean)
@@ -195,7 +200,10 @@ describe("POST /api/user/ask-albright", () => {
     vi.mocked(reserveQuestion).mockResolvedValue({ allowed: true });
     vi.mocked(entityProfiles).mockResolvedValue([]);
     vi.mocked(whoChapterPassages).mockResolvedValue([]);
-    delete process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST;
+    // Most tests were written around Workers AI planning first; the Groq tests switch it.
+    process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST = "false";
+    // …and around always waiting for the plan; the fast path has its own test.
+    process.env.ASK_ALBRIGHT_FAST_PATH = "false";
     vi.mocked(searchPathTalkFigures).mockResolvedValue([]);
     vi.mocked(searchImagesForDiagnosis).mockResolvedValue([]);
     vi.mocked(streamOpenAICompatText).mockImplementation(async function* (...args) {
@@ -400,7 +408,7 @@ describe("POST /api/user/ask-albright", () => {
     expect(answerCall()![3]).toContain("> 75% of ChRCCs");
   });
 
-  it("plans on Groq first only when switched on and a Groq key is set", async () => {
+  it("plans on Groq first when a Groq key is set, unless switched off", async () => {
     const { POST } = await loadRoute();
     await getResponseJson(await POST(ask("What stains for oncocytoma?")));
     expect(plannerCalls()[0][0]).toBe("cloudflare");
@@ -408,7 +416,7 @@ describe("POST /api/user/ask-albright", () => {
     vi.clearAllMocks();
     mockAi();
     clearAskCache();
-    process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST = "true";
+    delete process.env.ASK_ALBRIGHT_PLANNER_GROQ_FIRST;
     await getResponseJson(await POST(ask("What stains for chromophobe RCC?")));
     expect(plannerCalls()[0].slice(0, 2)).toEqual(["groq", PLANNER_HEDGE_MODEL.slice(5)]);
 
@@ -956,6 +964,33 @@ describe("POST /api/user/ask-albright", () => {
     // One diagnosis named, not a personal question: the one-diagnosis rule only.
     expect(answerCall()![4]?.system).toBe(answerSystem("sentence", [ONE_DIAGNOSIS_RULE]));
   }, 10_000);
+
+  it("answers a simple question without waiting for a stalled planner", async () => {
+    delete process.env.ASK_ALBRIGHT_FAST_PATH;
+    ai.mockImplementation(async (_provider, _model, _k, _prompt, opts) => {
+      if (!opts?.jsonMode)
+        return {
+          content: "Grade 2 [1].",
+          tokenUsage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 },
+        };
+      return new Promise((_, reject) =>
+        opts.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+      );
+    });
+    const { POST } = await loadRoute();
+    const body = await getResponseJson(await POST(ask("What stains for oncocytoma?")));
+    expect(body.timings.fast).toBe(true);
+  });
+
+  it("says what it is doing before the sources arrive", async () => {
+    const { POST } = await loadRoute();
+    const res = await POST(
+      ask("What stains for oncocytoma?", undefined, { accept: "application/x-ndjson" })
+    );
+    const evs = await allEvents(res);
+    expect(evs.slice(0, 3).map((e) => e.type)).toEqual(["say", "say", "meta"]);
+    expect(evs[0].text).toBe("I'm checking PathologyOutlines.");
+  });
 
   it("falls back to the Workers AI hedge when Groq refuses the call", async () => {
     ai.mockImplementation(async (provider, model, _k, _prompt, opts) => {

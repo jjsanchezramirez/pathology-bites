@@ -29,6 +29,7 @@ import {
 } from "@/features/user/ask-albright/lib/history";
 import { MAX_QUESTION_CHARS } from "@/features/user/ask-albright/lib/router";
 import { COST_CAP_USD } from "@/features/user/ask-albright/lib/cost";
+import { warmUp } from "@/features/user/ask-albright/lib/warm";
 import { createClient } from "@/shared/services/server";
 import { APIRateLimiter } from "@/shared/utils/api/api-rate-limiter";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
@@ -137,6 +138,7 @@ export async function GET(request: NextRequest) {
     // No session machinery available: treat as signed out.
   }
   const enabled = isAskAlbrightAvailable() && anonLimits().global > 0;
+  if (enabled) warmUp();
   const visitor = readVisitor(request) ?? newVisitorId();
   const remaining = enabled ? await anonRemaining(visitor) : 0;
   const res = NextResponse.json(
