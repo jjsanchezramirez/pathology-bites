@@ -1,8 +1,9 @@
 "use client";
-// A diagnosis page written by hand (/e/<slug> when the diagnosis has a review in the knowledge base).
-// The text, tables and diagrams are the review's own blocks (kb_pages_review); the counted tables,
-// slides, images, WHO volume links and practice questions are filled from the data at render time,
-// so the numbers follow the knowledge base. One reading column, contents on the left.
+// A page written by hand: a diagnosis (/e/<slug> when the diagnosis has a review in the knowledge
+// base), and the marker and gene pages (/m, /g) in the same layout. The text, tables and diagrams
+// are the review's own blocks (kb_pages_review, or a drafted review); the counted tables, slides,
+// images, WHO volume links and practice questions are filled from the data at render time, so the
+// numbers follow the knowledge base. One reading column, contents on the left.
 import { MicroscopeIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -40,8 +41,8 @@ const QuestionCard = dynamic(() => import("@/shared/components/common/question-c
 
 export interface ReviewPageProps {
   name: string;
-  /** The WHO groups the diagnosis sits in, e.g. Large B-cell lymphomas. */
-  crumbs: { name: string; slug: string }[];
+  /** The WHO groups the diagnosis sits in, e.g. Large B-cell lymphomas; `href` defaults to /e/<slug>. */
+  crumbs: { name: string; slug: string; href?: string }[];
   /** "DLBCL · ICD-O 9680/3". */
   meta: string | null;
   review: ReviewData;
@@ -54,6 +55,15 @@ export interface ReviewPageProps {
   slideQueries: string[];
   /** The flow cytometry figure a [[flow]] block draws. */
   flow?: FigureConfig | null;
+  /** The printed masthead's journal line; "Diagnosis review" by default. */
+  journal?: string;
+  /** Shown in place of "Reviewed by …" when the review has no reviewed date, e.g. "Draft, not yet reviewed". */
+  status?: string | null;
+  /**
+   * What an [[x-<name>]] block draws, rendered by the server half of the page (a marker's
+   * diagnoses, a gene's markers). A block whose name has no entry drops out, like an empty one.
+   */
+  extra?: Record<string, ReactNode>;
 }
 
 interface Section {
@@ -127,6 +137,7 @@ export function ReviewPage(p: ReviewPageProps) {
     if (c === "images") return p.images.length === 0;
     if (c === "flow") return !p.flow;
     if (c === "who-volumes") return p.volumes.length === 0;
+    if (c?.startsWith("x-")) return !p.extra?.[c];
     if (c === "facts") {
       const spec = parseFactsSpec(b.body);
       return !spec || !p.facts.some((f) => f.kind === spec.kind);
@@ -148,7 +159,7 @@ export function ReviewPage(p: ReviewPageProps) {
   }
   if (!rest.some((s) => s.h2 === "Related pages") && p.questions.length)
     toc.push({ id: "test-yourself", label: "Test yourself" });
-  toc.push({ id: "references", label: "References" });
+  if (order.length) toc.push({ id: "references", label: "References" });
 
   let tableN = 0;
   let figureN = 0;
@@ -246,6 +257,9 @@ export function ReviewPage(p: ReviewPageProps) {
                 ))}
               </p>
             );
+        } else if (computed?.startsWith("x-")) {
+          const node = p.extra?.[computed];
+          if (node) out.push(<Fragment key={b.position}>{node}</Fragment>);
         } else if (computed === "facts") {
           const spec = parseFactsSpec(b.body);
           if (spec) {
@@ -336,7 +350,7 @@ export function ReviewPage(p: ReviewPageProps) {
           <span className="ck-brand">
             <MicroscopeIcon aria-hidden />
             <b>Pathology Bites</b>
-            <i>Diagnosis review</i>
+            <i>{p.journal ?? "Diagnosis review"}</i>
           </span>
           <span>pathologybites.com{path}</span>
         </div>
@@ -345,7 +359,7 @@ export function ReviewPage(p: ReviewPageProps) {
           {p.crumbs.map((c, k) => (
             <Fragment key={c.slug}>
               {k > 0 && " · "}
-              <Link className="ck-quiet" href={`/e/${c.slug}`}>
+              <Link className="ck-quiet" href={c.href ?? `/e/${c.slug}`}>
                 {c.name}
               </Link>
             </Fragment>
@@ -354,7 +368,7 @@ export function ReviewPage(p: ReviewPageProps) {
         <h1 className="mt-1">{p.name}</h1>
         <div className="ck-head">
           <div className="ck-small ck-grey ck-meta">
-            {[p.meta, `Reviewed by ${reviewedLine(review)}`].filter(Boolean).join(" · ")}
+            {[p.meta, review.reviewed ? `Reviewed by ${reviewedLine(review)}` : p.status].filter(Boolean).join(" · ")}
           </div>
           <ReadingTools
             root={root}
@@ -379,6 +393,7 @@ export function ReviewPage(p: ReviewPageProps) {
 
         </div>
 
+        {order.length > 0 && (
         <section className="ck-refsec">
         <h2 id="references">References</h2>
         <ol className="ck-refs ck-small">
@@ -399,6 +414,7 @@ export function ReviewPage(p: ReviewPageProps) {
           })}
         </ol>
         </section>
+        )}
       </article>
       </TooltipProvider>
       </RefLabels.Provider>

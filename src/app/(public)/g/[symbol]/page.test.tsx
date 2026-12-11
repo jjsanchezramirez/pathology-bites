@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { genePage } = vi.hoisted(() => ({ genePage: vi.fn() }));
 vi.mock("@/features/public/knowledge/lib/queries", () => ({ genePage }));
 vi.mock("@/features/public/knowledge/lib/enabled", () => ({ KNOWLEDGE_PAGES_ENABLED: true }));
+// next/font is a build-time transform that Vitest does not run
+vi.mock("next/font/google", () => {
+  const font = () => ({ className: "", variable: "" });
+  return { Source_Serif_4: font, Inter: font };
+});
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
