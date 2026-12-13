@@ -1,77 +1,35 @@
 // src/shared/hooks/use-pending-inquiries-count.ts
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import useSWR from "swr";
 import { createClient } from "@/shared/services/client";
-import { debounce } from "@/shared/utils/ui/debounce";
+import { useAuthContext } from "@/features/auth/components/auth-provider";
 import { log } from "@/shared/utils/logging";
 
+async function fetchPendingCount(): Promise<number> {
+  const { count, error } = await createClient()
+    .from("inquiries")
+    .select("*", { count: "exact", head: true })
+    .eq("status", "pending");
+  if (error) {
+    log.error("Error fetching pending inquiries count:", error);
+    throw error; // keep the last good number rather than showing 0
+  }
+  return count ?? 0;
+}
+
+/**
+ * Unanswered inquiries, one cached copy for the sidebar and the Users page. Refetched
+ * after an admin action (notifyAdminCountsChanged) and on window focus, which is how
+ * a new contact-form message shows up.
+ */
 export function usePendingInquiriesCount() {
-  const [count, setCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuthContext();
+  const { data, isLoading } = useSWR(
+    user ? (["pending-inquiries-count", user.id] as const) : null,
+    fetchPendingCount,
+    { revalidateOnMount: true, revalidateOnFocus: true }
+  );
 
-  const supabase = createClient();
-
-  const fetchPendingCount = useCallback(async () => {
-    try {
-      setLoading(true);
-      const { count: pendingCount, error } = await supabase
-        .from("inquiries")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "pending");
-
-      if (error) {
-        log.error("Error fetching pending inquiries count:", error);
-        return;
-      }
-
-      setCount(pendingCount || 0);
-    } catch (error) {
-      log.error("Unexpected error fetching pending inquiries count:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [supabase]);
-
-  // Keep a ref to the latest fetchPendingCount
-  const fetchPendingCountRef = useRef(fetchPendingCount);
-  useEffect(() => {
-    fetchPendingCountRef.current = fetchPendingCount;
-  }, [fetchPendingCount]);
-
-  // Create a stable debounced function that calls the latest fetchPendingCount via ref
-  const debouncedFetch = useRef(
-    debounce(() => {
-      fetchPendingCountRef.current();
-    }, 500)
-  ).current;
-
-  useEffect(() => {
-    // Fetch counts immediately on mount
-    fetchPendingCount();
-
-    // Subscribe to real-time updates on all inquiry changes
-    // We listen to all events (not just pending) because status can change from pending to resolved
-    const channel = supabase
-      .channel("inquiries-changes")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "inquiries",
-        },
-        () => {
-          // Use debounced version to prevent excessive refetches
-          debouncedFetch();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [fetchPendingCount, supabase, debouncedFetch]);
-
-  return { count, loading };
+  return { count: data ?? 0, loading: isLoading };
 }

@@ -23,6 +23,7 @@ import {
 import { Loader2, UserCheck } from "lucide-react";
 import { toast } from "@/shared/utils/ui/toast";
 import { log } from "@/shared/utils/logging";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 interface Reviewer {
   id: string;
@@ -117,6 +118,7 @@ export function SubmitForReviewDialog({
       toast.success(
         isResubmission ? "Question resubmitted for review" : "Question submitted for review"
       );
+      notifyAdminCountsChanged();
       onSuccess(selectedReviewerId);
       onOpenChange(false);
       setSelectedReviewerId("");

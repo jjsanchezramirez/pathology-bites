@@ -16,6 +16,7 @@ import { toast } from "@/shared/utils/ui/toast";
 import { useNotificationRefresh } from "@/shared/contexts/notification-refresh-context";
 import { log } from "@/shared/utils/logging";
 import type { Inquiry } from "../types/inquiries";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 interface InquiryActionsDropdownProps {
   inquiry: Inquiry;
@@ -58,6 +59,7 @@ export function InquiryActionsDropdown({
       toast.success("Inquiry marked as resolved");
       onStatusUpdate(inquiry.id, "resolved");
       refreshNotifications();
+      notifyAdminCountsChanged();
     } catch (error) {
       log.error("Error updating status:", error);
       toast.error(error instanceof Error ? error.message : "Failed to update status");
@@ -80,6 +82,7 @@ export function InquiryActionsDropdown({
       toast.success("Inquiry deleted successfully");
       onDelete(inquiry.id);
       refreshNotifications();
+      notifyAdminCountsChanged();
     } catch (error) {
       log.error("Error deleting inquiry:", error);
       toast.error(error instanceof Error ? error.message : "Failed to delete inquiry");

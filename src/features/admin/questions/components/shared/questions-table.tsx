@@ -38,6 +38,7 @@ import {
   TablePagination,
   QuestionRow,
 } from "./questions-table-parts";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 interface QuestionsTableProps {
   adminMode?: string;
@@ -156,6 +157,7 @@ export function QuestionsTable({ adminMode = "admin" }: QuestionsTableProps) {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Failed to restore question");
         toast.success("Question restored to draft");
+        notifyAdminCountsChanged();
         refetch();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to restore question");
@@ -382,7 +384,7 @@ export function QuestionsTable({ adminMode = "admin" }: QuestionsTableProps) {
               `Successfully ${action.replace("_", " ")}ed ${data.affectedCount} question(s)`
           );
           refetch();
-          // Refresh to update sidebar counts
+          notifyAdminCountsChanged();
           router.refresh();
         }
 
@@ -419,7 +421,7 @@ export function QuestionsTable({ adminMode = "admin" }: QuestionsTableProps) {
 
       toast.success(data.message || `Archived ${data.affectedCount} question(s)`);
       refetch();
-      // Refresh to update sidebar counts
+      notifyAdminCountsChanged();
       router.refresh();
       setSelectedQuestions([]);
       setShowBulkDeleteConfirm(false);

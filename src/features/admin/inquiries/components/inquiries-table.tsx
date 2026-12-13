@@ -31,6 +31,7 @@ import { InquiryActionsDropdown } from "./inquiry-actions-dropdown";
 import { InquiryStatusBadge } from "./inquiry-status-badge";
 import { InquiryDetailsSheet } from "./inquiry-details-sheet";
 import { type Inquiry, INQUIRY_TYPE_LABELS } from "../types/inquiries";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 type StatusFilter = "pending" | "resolved" | "all";
 type TypeFilter = "all" | "general" | "technical";
@@ -105,6 +106,7 @@ export function InquiriesTable() {
       toast.success(`${selected.length} inquir${selected.length === 1 ? "y" : "ies"} deleted`);
       remove(selected);
       refreshNotifications();
+      notifyAdminCountsChanged();
     } catch (error) {
       log.error("Error deleting inquiries:", error);
       toast.error(error instanceof Error ? error.message : "Failed to delete inquiries");

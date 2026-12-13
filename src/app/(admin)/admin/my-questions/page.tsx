@@ -56,6 +56,7 @@ import { MyQuestionsSkeleton } from "./my-questions-skeleton";
 import { MyQuestionsEmptyState } from "./my-questions-empty-state";
 import { MyQuestionRow } from "./my-question-row";
 import { DeleteQuestionsDialog } from "./my-questions-dialogs";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 export default function MyQuestionsPage() {
   const router = useRouter();
@@ -289,7 +290,7 @@ export default function MyQuestionsPage() {
 
     // Dispatch event to update sidebar immediately
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("questionStatusChanged"));
+      notifyAdminCountsChanged();
     }
 
     // Force refresh to update sidebar counts
@@ -357,7 +358,7 @@ export default function MyQuestionsPage() {
 
       // Dispatch event to update sidebar immediately
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("questionStatusChanged"));
+        notifyAdminCountsChanged();
       }
 
       // Force refresh to update sidebar counts
@@ -409,7 +410,7 @@ export default function MyQuestionsPage() {
       await fetchMyQuestions();
 
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("questionStatusChanged"));
+        notifyAdminCountsChanged();
       }
       router.refresh();
     } catch (error) {

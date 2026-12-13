@@ -12,6 +12,7 @@ import { getNavigationConfig } from "@/shared/config/navigation";
 import { SidebarStateProvider } from "@/shared/contexts/sidebar-state-context";
 import { useDashboardTheme } from "@/shared/contexts/dashboard-theme-context";
 import { ImmersiveModeProvider } from "@/shared/contexts/immersive-mode-context";
+import { useAdminCountsSync } from "@/shared/hooks/use-admin-counts-sync";
 
 // 100svh excludes the mobile address bar; 100vh is the fallback for browsers
 // without svh support.
@@ -24,6 +25,7 @@ export function UnifiedLayoutClient({ children }: { children: React.ReactNode })
   // immersive-mode-context. Held here because both the sidebar and `main` need it.
   const [immersive, setImmersive] = useState(false);
   const sidebar = useSidebarController(immersive);
+  useAdminCountsSync();
 
   // Identity has to be stable: the consumer calls it from an effect keyed on it.
   const setImmersiveMode = useCallback((active: boolean) => setImmersive(active), []);

@@ -40,6 +40,7 @@ import { useUserRole } from "@/shared/hooks/use-user-role";
 import { useDashboardTheme } from "@/shared/contexts/dashboard-theme-context";
 import { usePendingInquiriesCount } from "@/shared/hooks/use-pending-inquiries-count";
 import { usePendingQuestionsCount } from "@/shared/hooks/use-pending-questions-count";
+import { Badge } from "@/shared/components/ui/badge";
 
 // Icon mapping for string identifiers to actual components
 const iconMap: Record<string, LucideIcon> = {
@@ -100,8 +101,13 @@ export function UnifiedSidebar({
   const { canAccess, isAdmin, isLoading } = useUserRole();
   const { adminMode, isTransitioning } = useDashboardTheme();
   const { count: pendingInquiriesCount } = usePendingInquiriesCount();
-  const { revisionQueueCount, reviewQueueCount, draftsCount, myQuestionsCount } =
-    usePendingQuestionsCount();
+  const pending = usePendingQuestionsCount();
+  const questionCounts = {
+    revisionQueue: pending.revisionQueueCount,
+    reviewQueue: pending.reviewQueueCount,
+    drafts: pending.draftsCount,
+    myQuestions: pending.myQuestionsCount,
+  };
   // Always show navigation immediately, but filter based on loading state and admin mode
   const filteredSections = filterNavigationSections(
     navigationSections,
@@ -190,6 +196,13 @@ export function UnifiedSidebar({
                       {section.items.map((item) => {
                         const isActive = pathname === item.href;
                         const IconComponent = iconMap[item.icon] || LayoutDashboard;
+                        // Red for inquiries waiting on a reply, amber for question queues.
+                        const isUsers = item.href === "/admin/users";
+                        const count = isUsers
+                          ? pendingInquiriesCount
+                          : item.showBadge && item.badgeKey
+                            ? questionCounts[item.badgeKey]
+                            : 0;
 
                         return (
                           <Link
@@ -200,7 +213,7 @@ export function UnifiedSidebar({
                             tabIndex={item.isSoon ? -1 : undefined}
                             className={cn(
                               "flex items-center h-10 rounded-md text-sidebar-foreground/90 hover:bg-sidebar-foreground/10 transition-colors",
-                              isOpen ? "pl-2" : "justify-center px-0 w-10",
+                              isOpen ? "px-2" : "justify-center px-0 w-10",
                               isActive && "bg-sidebar-foreground/20 text-sidebar-foreground",
                               isLoading && "pointer-events-none opacity-60",
                               item.isSoon && "pointer-events-none opacity-60 cursor-not-allowed"
@@ -209,45 +222,18 @@ export function UnifiedSidebar({
                           >
                             <IconComponent className="h-5 w-5 shrink-0" />
                             {isOpen && <span className="truncate ml-2.5">{item.name}</span>}
-                            {isOpen &&
-                              item.href === "/admin/users" &&
-                              pendingInquiriesCount > 0 && (
-                                <span className="ml-auto text-xs bg-red-500 text-white px-3 rounded-full font-semibold">
-                                  {pendingInquiriesCount}
-                                </span>
-                              )}
-                            {isOpen &&
-                              item.showBadge &&
-                              item.badgeKey === "revisionQueue" &&
-                              revisionQueueCount > 0 && (
-                                <span className="ml-auto text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full font-semibold">
-                                  {revisionQueueCount}
-                                </span>
-                              )}
-                            {isOpen &&
-                              item.showBadge &&
-                              item.badgeKey === "drafts" &&
-                              draftsCount > 0 && (
-                                <span className="ml-auto text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full font-semibold">
-                                  {draftsCount}
-                                </span>
-                              )}
-                            {isOpen &&
-                              item.showBadge &&
-                              item.badgeKey === "myQuestions" &&
-                              myQuestionsCount > 0 && (
-                                <span className="ml-auto text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full font-semibold">
-                                  {myQuestionsCount}
-                                </span>
-                              )}
-                            {isOpen &&
-                              item.showBadge &&
-                              item.badgeKey === "reviewQueue" &&
-                              reviewQueueCount > 0 && (
-                                <span className="ml-auto text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full font-semibold">
-                                  {reviewQueueCount}
-                                </span>
-                              )}
+                            {isOpen && count > 0 && (
+                              <Badge
+                                variant={isUsers ? "destructive" : "default"}
+                                className={cn(
+                                  "ml-auto h-5 px-1.5",
+                                  !isUsers &&
+                                    "border-transparent bg-amber-500 text-white hover:bg-amber-500"
+                                )}
+                              >
+                                {count}
+                              </Badge>
+                            )}
                             {isOpen && item.isNew && (
                               <span className="ml-auto text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">
                                 New
