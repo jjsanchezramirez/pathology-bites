@@ -23,6 +23,7 @@ import { getContextBanner, getReviewerFeedback, computePatchDisabled } from "./e
 import { EditQuestionSkeleton } from "./edit-question-skeleton";
 import { EditTypeCard } from "./edit-type-card";
 import { ReviewerAssignmentDialog } from "./reviewer-assignment-dialog";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 interface EditQuestionClientProps {
   questionId: string;
@@ -136,7 +137,7 @@ export function EditQuestionClient({ questionId }: EditQuestionClientProps) {
 
       // Dispatch event to update sidebar immediately
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("questionStatusChanged"));
+        notifyAdminCountsChanged();
       }
 
       // If we just assigned a reviewer, wait for sidebar to update before navigating

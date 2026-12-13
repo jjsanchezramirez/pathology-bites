@@ -19,6 +19,7 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { log } from "@/shared/utils/logging";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 export function CreateQuestionClient() {
   const router = useRouter();
@@ -54,6 +55,7 @@ export function CreateQuestionClient() {
       }
 
       toast.success("Question created successfully!");
+      notifyAdminCountsChanged();
       router.push("/admin/my-questions");
       router.refresh();
     } catch (error) {

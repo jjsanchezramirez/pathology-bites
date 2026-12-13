@@ -19,6 +19,7 @@ import { useNotificationRefresh } from "@/shared/contexts/notification-refresh-c
 import { log } from "@/shared/utils/logging";
 import { InquiryStatusBadge } from "./inquiry-status-badge";
 import { type Inquiry, INQUIRY_TYPE_LABELS } from "../types/inquiries";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 interface InquiryDetailsSheetProps {
   inquiry: Inquiry | null;
@@ -56,6 +57,7 @@ export function InquiryDetailsSheet({
       // The respond route marks the inquiry resolved after sending.
       onResolved(inquiry.id);
       refreshNotifications();
+      notifyAdminCountsChanged();
       onOpenChange(false);
     } catch (error) {
       log.error("Error sending response:", error);
@@ -81,6 +83,7 @@ export function InquiryDetailsSheet({
       toast.success("Marked as resolved");
       onResolved(inquiry.id);
       refreshNotifications();
+      notifyAdminCountsChanged();
     } catch (error) {
       log.error("Error updating status:", error);
       toast.error(error instanceof Error ? error.message : "Failed to update status");

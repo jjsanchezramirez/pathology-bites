@@ -7,6 +7,7 @@ import { QuestionUpdate, QuestionWithDetails } from "@/shared/types/questions";
 import { TABLE_NAMES, isDifficultyLevel, isQuestionStatus } from "@/shared/types/database";
 import { apiClient } from "@/shared/utils/api/api-client";
 import { log } from "@/shared/utils/logging";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 export interface UseQuestionsParams {
   page?: number;
@@ -232,6 +233,7 @@ export function useQuestions(params: UseQuestionsParams = {}): UseQuestionsRetur
         }
 
         toast.success(data.message || "Question archived");
+        notifyAdminCountsChanged();
 
         // Refetch questions
         await fetchQuestions();
@@ -281,6 +283,7 @@ export function useQuestions(params: UseQuestionsParams = {}): UseQuestionsRetur
         }
 
         const result = await response.json();
+        notifyAdminCountsChanged();
 
         // Refetch questions to update the list
         await fetchQuestions();

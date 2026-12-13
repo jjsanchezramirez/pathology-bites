@@ -45,6 +45,7 @@ import { formatDistanceToNow } from "date-fns";
 import { QuestionWithDetails } from "@/shared/types/questions";
 import { CategoryBadge } from "@/shared/components/ui/category-badge";
 import { log } from "@/shared/utils/logging";
+import { notifyAdminCountsChanged } from "@/shared/utils/events/admin-counts";
 
 // Extended type for review queue with joined data
 interface ReviewQuestionData {
@@ -290,7 +291,7 @@ export function ReviewQueue() {
 
     // Also dispatch a custom event that the sidebar can listen to
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("questionStatusChanged"));
+      notifyAdminCountsChanged();
     }
   };
 
@@ -345,7 +346,7 @@ export function ReviewQueue() {
       router.refresh();
 
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("questionStatusChanged"));
+        notifyAdminCountsChanged();
       }
     } catch (error) {
       log.error("Error bulk approving:", error);
