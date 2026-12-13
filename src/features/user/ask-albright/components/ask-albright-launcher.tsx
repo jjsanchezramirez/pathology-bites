@@ -987,7 +987,13 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
   return (
     <div
       ref={containerRef}
-      className={cn("group/albright fixed z-40 flex flex-col", left ? "items-start" : "items-end")}
+      // The box is as wide as the card and reaches up beside him, mostly empty:
+      // it takes no presses itself (its children do), so a press there reaches
+      // the page and counts as outside.
+      className={cn(
+        "pointer-events-none fixed z-40 flex flex-col",
+        left ? "items-start" : "items-end"
+      )}
       onMouseEnter={() => {
         setHovered(true);
         void loadHistory();
@@ -1020,7 +1026,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         aria-hidden={mini || undefined}
         tabIndex={mini ? -1 : undefined}
         className={cn(
-          "relative z-0 -mb-[10px] transition-[margin,transform,opacity] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] focus-visible:outline-none motion-reduce:transition-none",
+          "pointer-events-auto relative z-0 -mb-[10px] transition-[margin,transform,opacity] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] focus-visible:outline-none motion-reduce:transition-none",
           // Minimized: he fades out where he sits, and leaves the layout, so
           // the launcher is just the small button: it drags and snaps to the
           // walls like the full one, and the empty space above it doesn't
@@ -1049,22 +1055,19 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         </span>
       </button>
 
-      {/* Minimize: a small arrow on the pill's edge corner, pointing at the
-          edge; on hover or focus it opens out to say "Hide". Shown while
-          the pointer is over him. On touch there is no hover, so it is
-          always there and always says "Hide". */}
+      {/* Minimize: a small "Hide" tab on the pill's edge corner, its arrow
+          pointing at the edge. Always there, on desktop and touch alike. */}
       {!open && !mini && (
         <button
           type="button"
           onClick={() => place.setTucked(true)}
           aria-label="Hide Dr. Albright"
           className={cn(
-            "group/min absolute bottom-[42px] z-20 flex h-6 items-center rounded-full border bg-background px-[5px] text-muted-foreground shadow-sm transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            "opacity-0 group-hover/albright:opacity-100 [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:opacity-100",
+            "pointer-events-auto absolute bottom-[42px] z-20 flex h-6 items-center rounded-full border bg-background px-[5px] text-muted-foreground shadow-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:h-7",
             left ? "-left-2 flex-row-reverse" : "-right-2"
           )}
         >
-          <span className="max-w-0 overflow-hidden whitespace-nowrap text-[11px] font-medium transition-[max-width,padding] duration-200 ease-out group-hover/min:max-w-[40px] group-hover/min:px-1 group-focus-visible/min:max-w-[40px] group-focus-visible/min:px-1 motion-reduce:transition-none [@media(pointer:coarse)]:max-w-[40px] [@media(pointer:coarse)]:px-1 [@media(pointer:coarse)]:text-xs">
+          <span className="px-1 text-[11px] font-medium [@media(pointer:coarse)]:text-xs">
             Hide
           </span>
           {left ? (
@@ -1080,7 +1083,7 @@ export function AskAlbrightLauncher({ variant = "user" }: { variant?: "user" | "
         aria-label="Ask Dr. Albright"
         className={cn(
           // Opens quick with a little spring past full width.
-          "relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
+          "pointer-events-auto relative z-10 overflow-hidden rounded-[28px] border bg-background shadow-xl transition-[width] duration-[260ms] ease-[cubic-bezier(0.34,1.45,0.64,1)] motion-reduce:transition-none",
           // From md up the dashboard sidebar is a fixed 16rem rail (when
           // expanded) on the left: never let the card grow under it.
           mini
