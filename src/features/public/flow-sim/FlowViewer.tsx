@@ -112,7 +112,11 @@ export function FlowViewer({
   const cycleScale = (ch: string) =>
     setScales((s) => ({ ...s, [ch]: SCALES[(SCALES.indexOf(s[ch] ?? "biex") + 1) % SCALES.length] }));
 
+  /** The range each plot opened with. Kept, so that editing and the cleanup gates never move the events. */
+  const held = useRef(new Map<string, Ranges>());
+
   const open = (c: CaseDef) => {
+    held.current.clear();
     setWork(c);
     setShow(perTube(c, (t) => t.show));
     setHighlight(perTube(c, (t) => t.highlight ?? []));
@@ -168,6 +172,8 @@ export function FlowViewer({
 
   const pops = tube.populations;
   const cleanup = tube.cleanup ?? NO_GATES;
+  // The time gate works unseen: it has no row, plot or outline.
+  const listed = useMemo(() => cleanup.filter((p) => !p.gates.some((g) => [g.x, g.y].includes("Time"))), [cleanup]);
   const allPops = useMemo(() => [...pops, ...cleanup], [pops, cleanup]);
   const rows = useMemo(() => treeOrder(pops), [pops]);
   const clean = useMemo(() => (data ? cleanMask(data, cleanup) : null), [data, cleanup]);
@@ -184,40 +190,45 @@ export function FlowViewer({
   );
   /** Events that count: those the cleanup gates leave. */
   const total = useMemo(() => (clean ? count(clean) : (data?.n ?? 0)), [clean, data]);
-  const opened = showCleanup && cleanup.length > 0;
+  const opened = showCleanup && listed.length > 0;
   const counts = useMemo(
     () => Object.fromEntries(Object.entries(masks ?? {}).map(([k, m]) => [k, count(m)])),
     [masks]
   );
   // The case's own plots, then a kappa/lambda plot for each B cell or plasma cell population.
   // While the cleanup gates are shown, each of them has a plot to be seen and edited on.
-  const { panels, automatic } = useMemo(() => {
+  const panels = useMemo(() => {
     const own = [...tube.panels, ...(data ? lightChainPanels(pops, tube.panels, data.channels.map((c) => c.id)) : [])];
     const missing = opened
-      ? cleanup.flatMap((p) => p.gates).filter((g) => !own.some((pl) => !pl.source && samePlot(g, pl)))
+      ? listed.flatMap((p) => p.gates).filter((g) => !own.some((pl) => !pl.source && samePlot(g, pl)))
       : [];
-    return { panels: [...own, ...missing.map(({ x, y }): PanelDef => ({ x, y }))], automatic: own.length };
-  }, [tube.panels, pops, data, opened, cleanup]);
+    return [...own, ...missing.map(({ x, y }): PanelDef => ({ x, y }))];
+  }, [tube.panels, pops, data, opened, listed]);
   // Zoom each plot's axes to the events it shows, plus the gates drawn on it.
-  // Off while editing: gates need room, and axes must hold still.
+  // A range is worked out once and then held; pressing Fit works it out again.
   const ranges = useMemo<(Ranges | null)[]>(() => {
-    if (!data || !masks || !fit || author) return [];
+    if (!data || !masks || !fit) return [];
     return panels.map((saved, i) => {
       const pl = axes[`${tube.id}:${i}`] ?? saved;
+      const key = JSON.stringify([tube.id, pl.x, pl.y, pl.source]);
+      const known = held.current.get(key);
+      if (known) return known;
       const own = pops.filter((p) => p.parent === pl.source).flatMap((p) => p.gates);
-      return Object.fromEntries(
+      const range: Ranges = Object.fromEntries(
         [pl.x, pl.y].flatMap((id) => {
           const ci = data.channels.findIndex((c) => c.id === id);
           if (ci < 0) return [];
           const corners = own.flatMap((g) =>
             g.poly.flatMap(([u, v]) => [...(g.x === id ? [u] : []), ...(g.y === id ? [v] : [])])
           );
-          const mask = pl.source ? (masks[pl.source] ?? null) : opened ? null : clean;
+          const mask = pl.source ? (masks[pl.source] ?? null) : null;
           return [[id, extent(data.a, data.channels.length, ci, corners, mask)]];
         })
       );
+      held.current.set(key, range);
+      return range;
     });
-  }, [data, masks, fit, author, pops, tube.id, panels, axes, clean, opened]);
+  }, [data, masks, fit, pops, tube.id, panels, axes]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
   const tubeBig = useMemo(() => highlight[tube.id] ?? [], [highlight, tube.id]);
   const big = useMemo(
@@ -390,7 +401,7 @@ export function FlowViewer({
   const panelGates = (pl: PanelDef): PlotGate[] => {
     const out: PlotGate[] = [];
     if (opened && !pl.source)
-      for (const pop of cleanup)
+      for (const pop of listed)
         pop.gates.forEach((gate, gi) => {
           if (samePlot(gate, pl)) out.push({ pop, gate, gi, pct: data ? (100 * (counts[pop.id] ?? 0)) / data.n : 0 });
         });
@@ -420,7 +431,7 @@ export function FlowViewer({
               onChange={(e) => editCase({ title: e.target.value })}
               aria-label="Case title"
               maxLength={200}
-              className="w-80 max-w-full rounded border bg-background px-2 py-0.5 text-2xl font-bold tracking-tight"
+              className="w-80 max-w-full rounded border bg-background px-2 text-2xl font-bold tracking-tight"
             />
           ) : (
             picker || <h1 className="text-2xl font-bold tracking-tight">{work.title}</h1>
@@ -455,18 +466,19 @@ export function FlowViewer({
           >
             Gates
           </Button>
-          {!author && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setFit((v) => !v)}
-              aria-pressed={fit}
-              title="Zoom each axis to its events"
-              className={fit ? "border-primary bg-primary/10 text-primary" : ""}
-            >
-              Fit
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              held.current.clear();
+              setFit((v) => !v);
+            }}
+            aria-pressed={fit}
+            title="Zoom each axis to its events"
+            className={fit ? "border-primary bg-primary/10 text-primary" : ""}
+          >
+            Fit
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -521,7 +533,7 @@ export function FlowViewer({
             />
             {cleanup.length > 0 && data && (
               <CleanupList
-                gates={cleanup}
+                gates={listed}
                 counts={counts}
                 total={data.n}
                 hidden={data.n - total}
@@ -588,7 +600,15 @@ export function FlowViewer({
             <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
               {panels.map((saved, i) => {
                 const key = `${tube.id}:${i}`;
-                const pl = author ? saved : (axes[key] ?? saved);
+                const pl = axes[key] ?? saved;
+                // Editing a plot whose axes were only switched for viewing makes it one of the case's own.
+                const keep = (np: PanelDef) => {
+                  setAxes(({ [key]: _, ...rest }) => rest);
+                  edit((t) => ({
+                    ...t,
+                    panels: i < t.panels.length ? t.panels.map((q, k) => (k === i ? np : q)) : [...t.panels, np],
+                  }));
+                };
                 return (
                 <FlowPlot
                   key={key}
@@ -601,7 +621,6 @@ export function FlowViewer({
                   sourcePop={pops.find((p) => p.id === pl.source)}
                   sourceMask={pl.source ? (masks[pl.source] ?? null) : opened ? null : clean}
                   sourceCount={pl.source ? (counts[pl.source] ?? 0) : opened ? data.n : total}
-                  first={i >= automatic}
                   owner={owner}
                   colours={colours}
                   focus={focus}
@@ -617,20 +636,27 @@ export function FlowViewer({
                   onSelect={select}
                   onHover={setHovered}
                   onGatePoly={onGatePoly}
-                  onDrawn={(poly) => setPending({ poly, x: pl.x, y: pl.y, source: pl.source })}
+                  onDrawn={(poly) => {
+                    if (axes[key]) keep(pl);
+                    setPending({ poly, x: pl.x, y: pl.y, source: pl.source });
+                  }}
                   onPanel={(np) => {
                         if (!author) return setAxes((a) => ({ ...a, [key]: np }));
-                        setAxes({});
-                        // Changing an automatic plot keeps it as one of the case's own.
-                        edit((t) => ({
-                          ...t,
-                          panels: i < t.panels.length ? t.panels.map((q, k) => (k === i ? np : q)) : [...t.panels, np],
-                        }));
+                        keep(np);
                       }}
                       onRemove={
                         i < tube.panels.length
                           ? () => {
-                              setAxes({});
+                              // Plots after this one move up a place, and their switched axes with them.
+                              setAxes((a) =>
+                                Object.fromEntries(
+                                  Object.entries(a).flatMap(([k, v]) => {
+                                    const [id, at] = [k.slice(0, k.lastIndexOf(":")), Number(k.slice(k.lastIndexOf(":") + 1))];
+                                    if (id !== tube.id || at < i) return [[k, v]];
+                                    return at === i ? [] : [[`${id}:${at - 1}`, v]];
+                                  })
+                                )
+                              );
                               edit((t) => ({ ...t, panels: t.panels.filter((_, k) => k !== i) }));
                             }
                           : undefined

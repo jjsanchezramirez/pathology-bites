@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronRight, PenLine, Wand2, X } from "lucide-react";
 import { toast } from "@/shared/utils/ui/toast";
 import { gateAround } from "./autogate";
@@ -96,8 +96,6 @@ interface Props {
   onGatePoly: (popId: string, gi: number, poly: Pt[]) => void;
   onDrawn: (poly: Pt[]) => void;
   onPanel: (p: PanelDef) => void;
-  /** Goes before the other plots. */
-  first?: boolean;
   /** Absent for automatic plots, which stay as long as their population does. */
   onRemove?: () => void;
   /** Scale of each marker channel; absent = biexponential. */
@@ -129,6 +127,7 @@ const flip = (pts: Pt[], swap: boolean) => (swap ? pts.map(([u, v]) => [v, u] as
 
 export function FlowPlot(props: Props) {
   const { data, panel, sourcePop, gates, author } = props;
+  const box = useId();
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -316,7 +315,7 @@ export function FlowPlot(props: Props) {
 
   return (
     <div
-      className={`overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs ${props.first ? "order-first" : ""}`}
+      className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs"
       style={sourcePop ? { borderColor: `${sourcePop.color}66` } : undefined}
     >
       {/* Which events this plot shows, tinted with that population's color. */}
@@ -439,6 +438,10 @@ export function FlowPlot(props: Props) {
                 onPointerCancel={endDrag}
                 onPointerLeave={() => setCursor(null)}
               >
+                {/* A gate may reach past a zoomed axis; its outline stops at the plot's edge. */}
+                <clipPath id={box}>
+                  <rect x={M.l - 2} y={M.t - 2} width={Math.max(0, pw + 4)} height={Math.max(0, ph + 4)} />
+                </clipPath>
                 {(props.showGates || author) &&
                   (() => {
                     const active = gates.some((g) => g.pop.id === props.selected || g.pop.id === props.hovered)
@@ -464,6 +467,7 @@ export function FlowPlot(props: Props) {
                       return (
                         <g key={`${pop.id}:${gi}`} opacity={dim ? 0.35 : 1}>
                           <polygon
+                            clipPath={`url(#${box})`}
                             points={path(pts, true)}
                             fill={pop.color}
                             fillOpacity={sel ? 0.12 : hot ? 0.08 : 0.03}
@@ -498,6 +502,7 @@ export function FlowPlot(props: Props) {
 
                           {editable && (
                             <polygon
+                              clipPath={`url(#${box})`}
                               points={path(pts, true)}
                               fill="none"
                               stroke="transparent"
