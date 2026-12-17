@@ -46,7 +46,13 @@ vi.mock("@/shared/services/r2-storage", () => ({
 }));
 
 import { parseCase, saveCaseSchema } from "./case-schema";
-import { deleteFlowCase, listFlowCases, readLibraryFile, saveFlowCase } from "./flow-store";
+import {
+  deleteFlowCase,
+  deleteFlowTube,
+  listFlowCases,
+  readLibraryFile,
+  saveFlowCase,
+} from "./flow-store";
 
 const ID = "case-0123456789ab";
 const LIB = "cases/flow/library/";
@@ -189,6 +195,64 @@ describe("deleting a flow case", () => {
       expect([...files.keys()]).toEqual(before);
     }
   );
+});
+
+describe("deleting a tube", () => {
+  const two = () => raw({ tubes: ["tube1", "tube2"].map((id) => ({ ...raw().tubes[0], id })) });
+  const tubes = async () => (await listFlowCases())[0].tubes.map((t) => t.id);
+  const saved = () => JSON.parse(files.get(`${LIB}${ID}/case.json`)!.body);
+  let version: string;
+  beforeEach(async () => {
+    const [entry] = JSON.parse(files.get(LIB + "index.json")!.body);
+    const body = JSON.stringify([
+      { ...entry, tubes: ["tube1", "tube2"].map((id) => ({ ...entry.tubes[0], id })) },
+    ]);
+    files.set(LIB + "index.json", { body, version: "i" });
+    for (const t of ["tube1", "tube2"])
+      files.set(`${LIB}${ID}/${t}/channels.json`, { body: t, version: t });
+    const first = await saveFlowCase(parseCase(two()), null);
+    version = first.status === "saved" ? first.version : "";
+  });
+
+  it("removes only that tube, and keeps its files, gates and the replaced version", async () => {
+    const r = await deleteFlowTube(ID, "tube1", version);
+    expect(r).toEqual({ status: "deleted", version: files.get(`${LIB}${ID}/case.json`)!.version });
+    expect(await tubes()).toEqual(["tube2"]);
+    expect(saved().tubes.map((t: { id: string }) => t.id)).toEqual(["tube2"]);
+    expect(files.has(`${LIB}${ID}/tube1/channels.json`)).toBe(false);
+    expect(files.has(`${LIB}${ID}/tube2/channels.json`)).toBe(true);
+    expect(files.get(`cases/flow/deleted/${ID}/tube1/channels.json`)!.body).toBe("tube1");
+    const entry = JSON.parse(files.get(`cases/flow/deleted/${ID}/tube1/entry.json`)!.body);
+    expect(entry.saved.populations[0].name).toBe("B cells");
+    expect(entry.listed.channels).toContain("CD5");
+    expect(history()).toHaveLength(1);
+  });
+
+  it("lets the case be saved afterwards", async () => {
+    const r = await deleteFlowTube(ID, "tube1", version);
+    const rest = parseCase(raw({ tubes: [{ ...raw().tubes[0], id: "tube2" }] }));
+    expect((await saveFlowCase(rest, r.status === "deleted" ? r.version : null)).status).toBe(
+      "saved"
+    );
+  });
+
+  it("works on a case never saved", async () => {
+    files.delete(`${LIB}${ID}/case.json`);
+    expect(await deleteFlowTube(ID, "tube2", null)).toEqual({ status: "deleted", version: null });
+    expect(await tubes()).toEqual(["tube1"]);
+  });
+
+  it("refuses the last tube, an older version, and what is not a tube", async () => {
+    const before = [...files.keys()];
+    expect((await deleteFlowTube(ID, "tube1", "older")).status).toBe("conflict");
+    for (const t of ["tube3", "case.json", "..", ""])
+      expect((await deleteFlowTube(ID, t, version)).status).toBe("unknown-tube");
+    expect([...files.keys()]).toEqual(before);
+    const r = await deleteFlowTube(ID, "tube1", version);
+    const now = r.status === "deleted" ? r.version : null;
+    expect((await deleteFlowTube(ID, "tube2", now)).status).toBe("last-tube");
+    expect(await tubes()).toEqual(["tube2"]);
+  });
 });
 
 describe("what may be saved", () => {

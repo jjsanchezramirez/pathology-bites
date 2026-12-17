@@ -4,6 +4,7 @@
 //   library/<case>/case.json                 title, gates and plots, as last saved
 //   history/<case>/<when saved>.json         every version a save replaced
 //   deleted/<case>/...                       a deleted case: its files, and entry.json (its index entry)
+//   deleted/<case>/<tube>/...                a deleted tube: its files, and entry.json ({listed, saved})
 import {
   copyR2Object,
   deleteFromR2,
@@ -14,7 +15,7 @@ import {
 import { readSavedCase } from "@/features/public/flow-sim/saved-case";
 import { caseName, type FlowCase, type LibraryCase } from "@/features/public/flow-sim/library";
 import type { CaseDef } from "@/features/public/flow-sim/types";
-import { CASE_ID } from "./case-schema";
+import { CASE_ID, TUBE_ID } from "./case-schema";
 
 const BUCKET = "pathology-bites-sources";
 const LIBRARY = "cases/flow/library/";
@@ -83,6 +84,17 @@ export type SaveResult =
   | { status: "conflict"; version: string | null }
   | { status: "unknown-case" };
 
+/** Copy the version a write is about to replace to history/. */
+async function keepVersion(
+  id: string,
+  current: NonNullable<Awaited<ReturnType<typeof readLibraryFile>>>
+) {
+  const when = (current.lastModified ?? new Date()).toISOString().replace(/[:.]/g, "-");
+  // Named by version too, so a copy that is already there is this same one.
+  const copy = `${HISTORY}${id}/${when}-${current.version}.json`;
+  await putFileIfVersion(BUCKET, copy, current.body, "application/json", null);
+}
+
 /** Save a case if it is still at `base`, keeping a copy of the version it replaces. */
 export async function saveFlowCase(def: CaseDef, base: string | null): Promise<SaveResult> {
   const path = `${def.id}/case.json`;
@@ -100,12 +112,7 @@ export async function saveFlowCase(def: CaseDef, base: string | null): Promise<S
       .join();
   if (!tubes || ids(tubes) !== ids(def.tubes)) return { status: "unknown-case" };
 
-  if (current) {
-    const when = (current.lastModified ?? new Date()).toISOString().replace(/[:.]/g, "-");
-    // Named by version too, so a copy that is already there is this same one.
-    const copy = `${HISTORY}${def.id}/${when}-${current.version}.json`;
-    await putFileIfVersion(BUCKET, copy, current.body, "application/json", null);
-  }
+  if (current) await keepVersion(def.id, current);
   const version = await putFileIfVersion(
     BUCKET,
     LIBRARY + path,
@@ -140,15 +147,82 @@ export async function deleteFlowCase(id: string): Promise<"deleted" | "unknown-c
   }
   await Promise.all(keys.map((key) => deleteFromR2(key, BUCKET)));
 
-  // Two deletes at once both rewrite the index: whoever loses reads it again.
+  await changeIndex((index) =>
+    index.some((c) => c.id === id) ? index.filter((c) => c.id !== id) : null
+  );
+  return "deleted";
+}
+
+/** Rewrite the case index. Two changes at once: whoever loses reads it again. null = nothing to change. */
+async function changeIndex(change: (index: LibraryCase[]) => LibraryCase[] | null): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const file = await readLibraryFile("index.json");
-    const index: LibraryCase[] = file ? readJson(file.body) : [];
-    if (!file || !index.some((c) => c.id === id)) return "deleted";
-    const rest = JSON.stringify(index.filter((c) => c.id !== id));
+    const next = file && change(readJson(file.body));
+    if (!next) return;
     const key = LIBRARY + "index.json";
-    if (await putFileIfVersion(BUCKET, key, rest, "application/json", file.version))
-      return "deleted";
+    const body = JSON.stringify(next);
+    if (await putFileIfVersion(BUCKET, key, body, "application/json", file.version)) return;
   }
-  throw new Error(`flow case ${id}: the index kept changing`);
+  throw new Error("flow cases: the index kept changing");
+}
+
+export type DeleteTubeResult =
+  | { status: "deleted"; version: string | null }
+  | { status: "conflict" }
+  | { status: "unknown-tube" }
+  | { status: "last-tube" };
+
+/**
+ * Take one tube out of a case that is still at `base`. As with a whole case, its files and what was
+ * saved for it are kept in deleted/ first, and a delete that fails half way can be repeated.
+ */
+export async function deleteFlowTube(
+  id: string,
+  tubeId: string,
+  base: string | null
+): Promise<DeleteTubeResult> {
+  if (!CASE_ID.test(id) || !TUBE_ID.test(tubeId)) return { status: "unknown-tube" };
+  const path = `${id}/case.json`;
+  const [current, index] = await Promise.all([readLibraryFile(path), readIndex()]);
+  const saved: CaseDef | null = current ? readJson(current.body) : null;
+  const listed = index.find((c) => c.id === id);
+  const isIt = (t: { id: string }) => t.id === tubeId;
+  const not = <T extends { id: string }>(tubes: T[]) => tubes.filter((t) => !isIt(t));
+  if (!saved?.tubes.some(isIt) && !listed?.tubes.some(isIt)) return { status: "unknown-tube" };
+  if ((current?.version ?? null) !== base) return { status: "conflict" };
+  if ([saved, listed].some((c) => c && !not<{ id: string }>(c.tubes).length))
+    return { status: "last-tube" };
+
+  const folder = `${id}/${tubeId}/`;
+  const found = await listR2Files({ bucket: BUCKET, prefix: LIBRARY + folder, maxKeys: 1000 });
+  const keys = found.files.map((f) => f.key);
+  await Promise.all(
+    keys.map((key) => copyR2Object(key, DELETED + key.slice(LIBRARY.length), BUCKET, BUCKET))
+  );
+  const entryPath = `${DELETED}${folder}entry.json`;
+  const old = await getVersionedFile(BUCKET, entryPath);
+  const entry = JSON.stringify({
+    ...(old && readJson(old.body)),
+    ...(listed?.tubes.some(isIt) && { listed: listed.tubes.find(isIt) }),
+    ...(saved?.tubes.some(isIt) && { saved: saved.tubes.find(isIt) }),
+  });
+  const kept = old?.version ?? null;
+  if (!(await putFileIfVersion(BUCKET, entryPath, entry, "application/json", kept)))
+    throw new Error(`flow tube ${folder}: could not keep its entry`);
+
+  await changeIndex((all) =>
+    all.some((c) => c.id === id && c.tubes.some(isIt))
+      ? all.map((c) => (c.id === id ? { ...c, tubes: not(c.tubes) } : c))
+      : null
+  );
+  let version: string | null = null;
+  if (current && saved) {
+    await keepVersion(id, current);
+    const body = JSON.stringify({ ...saved, tubes: not(saved.tubes) }, null, 2) + "\n";
+    version = await putFileIfVersion(BUCKET, LIBRARY + path, body, "application/json", base);
+    if (!version) return { status: "conflict" };
+  }
+  // Nothing points at the files any more and copies are kept, so a leftover does no harm.
+  await Promise.allSettled(keys.map((key) => deleteFromR2(key, BUCKET)));
+  return { status: "deleted", version };
 }
