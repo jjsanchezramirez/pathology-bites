@@ -17,6 +17,7 @@ export function formula(c: Combine, name: (id: string) => string): string {
 export function CombineDialog({
   data,
   pops,
+  clean,
   initial,
   color,
   onClose,
@@ -24,6 +25,8 @@ export function CombineDialog({
 }: {
   data: EventData;
   pops: PopDef[];
+  /** Events that pass the cleanup gates; null = all. */
+  clean: Uint8Array | null;
   /** Population that starts out added. */
   initial?: string;
   /** Used when the name does not suggest a lineage color. */
@@ -53,8 +56,8 @@ export function CombineDialog({
   }, [pops, color, terms]);
   const ready = terms.add.length > 0 && terms.add.length + terms.subtract.length > 1;
   const n = useMemo(
-    () => (ready ? count(computeMasks(data, [...pops, draft])[draft.id]) : 0),
-    [ready, data, pops, draft]
+    () => (ready ? count(computeMasks(data, [...pops, draft], clean)[draft.id]) : 0),
+    [ready, data, pops, draft, clean]
   );
   const text = formula(terms, nameOf);
   const create = () => {

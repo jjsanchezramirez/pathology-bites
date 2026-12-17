@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeMasks, count, ownerOf, subtree, treeOrder } from "./gate-math";
+import { cleanMask, computeMasks, count, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { EventData, PopDef } from "./types";
 
 // Four events on two channels, in plot space: (0.1,0.1) (0.9,0.1) (0.9,0.9) (0.1,0.9)
@@ -88,5 +88,18 @@ describe("flow-sim gate math", () => {
 
   it("includes combinations that depend on a deleted population", () => {
     expect([...subtree([...pops, combo("n", ["both"], ["child"])], "r")].sort()).toEqual(["child", "n", "r"]);
+  });
+
+  it("leaves events outside the cleanup gates out of every population", () => {
+    const gate = (id: string, x: string, y: string, poly = top): PopDef => ({ id, name: id, color: "#000", gates: [{ x, y, poly }] });
+    expect(cleanMask(data)).toBeNull();
+    const clean = cleanMask(data, [gate("cells", "A", "B")]);
+    expect(Array.from(clean!)).toEqual([0, 0, 1, 1]);
+    const m = computeMasks(data, pops, clean);
+    expect(Array.from(m.r)).toEqual([0, 0, 1, 0]);
+    expect(Array.from(m.child)).toEqual([0, 0, 1, 0]);
+    // An event must be inside all of them, and a gate on a missing channel hides nothing.
+    expect(Array.from(cleanMask(data, [gate("cells", "A", "B"), gate("right", "A", "B", right)])!)).toEqual([0, 0, 1, 0]);
+    expect(cleanMask(data, [gate("time", "Time", "A")])).toBeNull();
   });
 });

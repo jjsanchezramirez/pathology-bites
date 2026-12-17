@@ -29,6 +29,7 @@ const tube = z.object({
   id: z.string().regex(/^tube\d{1,2}$/),
   label: text(500),
   populations: z.array(population).max(200),
+  cleanup: z.array(population).max(10).optional(),
   panels: z.array(z.object({ x: channel, y: channel, source: id.optional() })).max(200),
   show: z.array(id).max(200),
   highlight: z.array(id).max(200).optional(),
