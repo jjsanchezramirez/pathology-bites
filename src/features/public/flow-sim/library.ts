@@ -25,38 +25,102 @@ export async function deleteFlowCase(id: string): Promise<void> {
   if (!r.ok) throw new Error(`delete flow case: ${r.status}`);
 }
 
-/** Plots worth opening with, in order; a tube gets the ones it has both channels for. */
-const STANDARD: [string, string][] = [
-  ["CD45", "SSC-A"],
-  ["FSC-A", "SSC-A"],
-  ["CD38", "CD319"],
-  ["CD38", "CD138"],
-  ["CD45", "CD38"],
-  ["CD45", "CD138"],
-  ["CD19", "CD56"],
-  ["CD27", "CD81"],
-  ["CD117", "CD56"],
-  ["Kappa", "Lambda"],
-  ["CD19", "CD20"],
-  ["CD5", "CD20"],
-  ["CD10", "CD20"],
-  ["CD3", "CD4"],
-  ["CD4", "CD8"],
-  ["CD34", "CD117"],
-  ["CD13", "CD33"],
-  ["HLA-DR", "CD34"],
-];
+/**
+ * Plots worth opening with, in order, as "Y vs X". A tube gets the ones it has both channels for.
+ * Markers are read against a reference (CD3, CD19, CD64), next to the pairs that contrast.
+ */
+const STANDARD = `
+  FSC-H vs FSC-A
+  SSC-A vs FSC-A
+  SSC-A vs CD45
+  SSC-A vs 7-AAD
+  CD45 vs CD36
+  SSC-A vs CD34
+  SSC-A vs CD117
+
+  CD2 vs CD3
+  CD5 vs CD3
+  CD7 vs CD3
+  CD16 vs CD3
+  CD56 vs CD3
+  CD57 vs CD3
+  CD16+57 vs CD3
+  CD4 vs CD8
+  TRBC1 vs CD3
+  TRBC1 vs CD4
+  TRBC1 vs CD8
+  TCR-γδ vs TCR-αβ
+  CD16 vs CD57
+  CD56 vs CD57
+  CD16+57 vs CD56
+  CD4 vs CD14
+  CD19 vs CD3
+
+  CD19 vs CD20
+  Kappa vs Lambda
+  CD5 vs CD10
+  CD5 vs CD19
+  CD10 vs CD19
+  CD23 vs CD19
+  FMC7 vs CD23
+  CD25 vs CD19
+  CD103 vs CD19
+  CD103 vs CD25
+  CD34 vs CD19
+
+  CD319 vs CD38
+  CD138 vs CD38
+  CD38 vs CD19
+  CD38 vs CD20
+  CD56 vs CD19
+  CD27 vs CD38
+  CD27 vs CD138
+  CD81 vs CD38
+  CD81 vs CD138
+  CD117 vs CD38
+
+  CD14 vs CD64
+  CD33 vs CD64
+  CD36 vs CD64
+  CD15 vs CD64
+  CD123 vs HLA-DR
+  CD117 vs HLA-DR
+  CD117 vs CD34
+  CD38 vs CD34
+  CD7 vs CD34
+  CD56 vs CD34
+  CD13 vs CD16
+  CD11B vs CD16
+  CD71 vs CD45
+
+  FLAER vs CD24
+  FLAER vs CD14
+  FLAER vs CD157
+`
+  .split("\n")
+  .filter((line) => line.trim())
+  .map((line) => line.trim().split(" vs "))
+  .map(([y, x]) => ({ x, y }));
+
+/** What a marker without a plot above is shown against: the first of these the tube has. */
+const REFERENCES = ["CD3", "CD19", "CD20", "CD64"];
 
 const NOT_MARKERS = /^(FSC|SSC)-|^Time$/i;
 export const markersOf = (channels: string[]) => channels.filter((c) => !NOT_MARKERS.test(c));
 
-function defaultPanels(channels: string[]): PanelDef[] {
+export function defaultPanels(channels: string[]): PanelDef[] {
   const has = new Set(channels);
-  const panels = STANDARD.filter(([x, y]) => has.has(x) && has.has(y)).map(([x, y]) => ({ x, y }));
-  // Every marker gets onto at least one plot: leftovers are shown against side scatter.
+  const panels = STANDARD.filter(({ x, y }) => has.has(x) && has.has(y));
+  // Every marker gets onto at least one plot. In a PNH tube (FLAER) the lineage markers only
+  // pick out granulocytes and monocytes, so they go against side scatter, as in a tube without a reference.
   const plotted = new Set(panels.flatMap((p) => [p.x, p.y]));
-  const rest = channels.filter((c) => !NOT_MARKERS.test(c) && !plotted.has(c));
-  return [...panels, ...rest.map((x) => ({ x, y: has.has("SSC-A") ? "SSC-A" : channels[0] }))];
+  const rest = markersOf(channels).filter((c) => !plotted.has(c));
+  const reference = has.has("FLAER") ? undefined : REFERENCES.find((r) => has.has(r));
+  const scatter = has.has("SSC-A") ? "SSC-A" : channels[0];
+  return [
+    ...panels.map((p) => ({ ...p })),
+    ...rest.map((c) => (reference && c !== reference ? { x: reference, y: c } : { x: c, y: scatter })),
+  ];
 }
 
 /** "case-6e2717996666" -> "Case 6E2717". */
