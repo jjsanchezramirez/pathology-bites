@@ -2,7 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Loader2, Trash2 } from "lucide-react";
 import { TableControlBar } from "@/shared/components/data-table/table-control-bar";
+import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import { EmptyState } from "@/shared/components/ui/empty-state";
 import { SectionCard, TableShell } from "@/shared/components/ui/page-layout";
 import { Skeleton } from "@/shared/components/ui/skeleton";
@@ -14,7 +24,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/components/ui/table";
-import { fetchFlowCases, markersOf, type FlowCase } from "@/features/public/flow-sim/library";
+import {
+  deleteFlowCase,
+  fetchFlowCases,
+  markersOf,
+  type FlowCase,
+} from "@/features/public/flow-sim/library";
+import { toast } from "@/shared/utils/ui/toast";
 
 const markers = (c: FlowCase) => [...new Set(c.tubes.flatMap((t) => markersOf(t.channels)))];
 
@@ -22,10 +38,27 @@ export function FlowTab() {
   const [cases, setCases] = useState<FlowCase[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
+  const [toDelete, setToDelete] = useState<FlowCase | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchFlowCases().then(setCases, () => setFailed(true));
   }, []);
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      await deleteFlowCase(toDelete.id);
+      setCases((all) => all!.filter((c) => c.id !== toDelete.id));
+      toast.success(`Deleted "${toDelete.title}"`);
+      setToDelete(null);
+    } catch {
+      toast.error("The case could not be deleted. Try again.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const q = search.trim().toLowerCase();
   const rows = (cases ?? []).filter((c) =>
@@ -62,6 +95,9 @@ export function FlowTab() {
                   <TableHead className="text-right">Tubes</TableHead>
                   <TableHead className="text-right">Populations</TableHead>
                   <TableHead>Last saved</TableHead>
+                  <TableHead className="w-12">
+                    <span className="sr-only">Delete</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -82,6 +118,18 @@ export function FlowTab() {
                         ? new Date(c.savedAt).toLocaleDateString("en-US", { dateStyle: "medium" })
                         : "–"}
                     </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Delete ${c.title}`}
+                        title="Delete case"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => setToDelete(c)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -89,6 +137,27 @@ export function FlowTab() {
           </TableShell>
         )}
       </div>
+
+      <Dialog open={!!toDelete} onOpenChange={(open) => !open && !deleting && setToDelete(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete this flow case?</DialogTitle>
+            <DialogDescription>
+              &ldquo;{toDelete?.title}&rdquo; will leave the library, with its gates and notes. The
+              files stay in private storage, but the site has no button to bring a case back.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setToDelete(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
+              {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
+              Delete case
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </SectionCard>
   );
 }

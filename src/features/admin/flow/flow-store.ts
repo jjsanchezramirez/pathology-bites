@@ -3,7 +3,14 @@
 //   library/<case>/<tube>/{channels.json,events.p12.br or events.u16}
 //   library/<case>/case.json                 title, gates and plots, as last saved
 //   history/<case>/<when saved>.json         every version a save replaced
-import { listR2Files, getVersionedFile, putFileIfVersion } from "@/shared/services/r2-storage";
+//   deleted/<case>/...                       a deleted case: its files, and entry.json (its index entry)
+import {
+  copyR2Object,
+  deleteFromR2,
+  getVersionedFile,
+  listR2Files,
+  putFileIfVersion,
+} from "@/shared/services/r2-storage";
 import { readSavedCase } from "@/features/public/flow-sim/saved-case";
 import { caseName, type FlowCase, type LibraryCase } from "@/features/public/flow-sim/library";
 import type { CaseDef } from "@/features/public/flow-sim/types";
@@ -12,6 +19,7 @@ import { CASE_ID } from "./case-schema";
 const BUCKET = "pathology-bites-sources";
 const LIBRARY = "cases/flow/library/";
 const HISTORY = "cases/flow/history/";
+const DELETED = "cases/flow/deleted/";
 const FILE = new RegExp(
   `^(index\\.json|(lbcl|case-[0-9a-f]{12})/(case\\.json|tube\\d{1,2}/(channels\\.json|events\\.(u16|p12\\.br))))$`
 );
@@ -107,4 +115,40 @@ export async function saveFlowCase(def: CaseDef, base: string | null): Promise<S
   );
   if (version) return { status: "saved", version };
   return { status: "conflict", version: (await readLibraryFile(path))?.version ?? null };
+}
+
+/**
+ * Take a case out of the library. Its files move to deleted/, so it can be put back.
+ * Everything is copied before anything is removed, and the index goes last: a delete that
+ * fails half way leaves the case listed, and deleting it again finishes the job.
+ */
+export async function deleteFlowCase(id: string): Promise<"deleted" | "unknown-case"> {
+  if (!CASE_ID.test(id)) return "unknown-case";
+  const listed = await listR2Files({ bucket: BUCKET, prefix: `${LIBRARY}${id}/`, maxKeys: 1000 });
+  const keys = listed.files.map((f) => f.key);
+  const entry = (await readIndex()).find((c) => c.id === id);
+  if (!entry && keys.length === 0) return "unknown-case";
+
+  const aside = (key: string) => DELETED + key.slice(LIBRARY.length);
+  await Promise.all(keys.map((key) => copyR2Object(key, aside(key), BUCKET, BUCKET)));
+  if (entry) {
+    const path = `${DELETED}${id}/entry.json`;
+    const old = await getVersionedFile(BUCKET, path);
+    const body = JSON.stringify(entry);
+    if (!(await putFileIfVersion(BUCKET, path, body, "application/json", old?.version ?? null)))
+      throw new Error(`flow case ${id}: could not keep its index entry`);
+  }
+  await Promise.all(keys.map((key) => deleteFromR2(key, BUCKET)));
+
+  // Two deletes at once both rewrite the index: whoever loses reads it again.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const file = await readLibraryFile("index.json");
+    const index: LibraryCase[] = file ? readJson(file.body) : [];
+    if (!file || !index.some((c) => c.id === id)) return "deleted";
+    const rest = JSON.stringify(index.filter((c) => c.id !== id));
+    const key = LIBRARY + "index.json";
+    if (await putFileIfVersion(BUCKET, key, rest, "application/json", file.version))
+      return "deleted";
+  }
+  throw new Error(`flow case ${id}: the index kept changing`);
 }
