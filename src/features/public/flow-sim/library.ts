@@ -2,8 +2,22 @@ import type { CaseDef, PanelDef } from "./types";
 
 export interface LibraryCase {
   id: string;
-  set: string;
-  tubes: { id: string; events: number; channels: string[] }[];
+  tubes: { id: string; channels: string[] }[];
+}
+
+/** A case as /api/admin/flow lists it. */
+export interface FlowCase extends LibraryCase {
+  title: string;
+  /** Gated populations, over all tubes. */
+  populations: number;
+  /** ISO time of the last save; null when nothing was saved yet. */
+  savedAt: string | null;
+}
+
+export async function fetchFlowCases(): Promise<FlowCase[]> {
+  const r = await fetch("/api/admin/flow", { cache: "no-store" });
+  if (!r.ok) throw new Error(`flow cases: ${r.status}`);
+  return r.json();
 }
 
 /** Plots worth opening with, in order; a tube gets the ones it has both channels for. */
@@ -29,6 +43,7 @@ const STANDARD: [string, string][] = [
 ];
 
 const NOT_MARKERS = /^(FSC|SSC)-|^Time$/i;
+export const markersOf = (channels: string[]) => channels.filter((c) => !NOT_MARKERS.test(c));
 
 function defaultPanels(channels: string[]): PanelDef[] {
   const has = new Set(channels);
@@ -42,13 +57,13 @@ function defaultPanels(channels: string[]): PanelDef[] {
 /** "case-6e2717996666" -> "Case 6E2717". */
 export const caseName = (id: string) => `Case ${id.replace(/^case-/, "").slice(0, 6).toUpperCase()}`;
 
-/** An exported case with no gates yet: every event, standard plots. */
-export function caseFromEntry(c: LibraryCase): CaseDef {
+/** A case before anything was saved for it: every event, standard plots, no gates. */
+export function caseFromEntry(c: LibraryCase & { title?: string }): CaseDef {
   return {
     id: c.id,
-    title: caseName(c.id),
+    title: c.title ?? caseName(c.id),
     tubes: c.tubes.map((t, i) => {
-      const markers = t.channels.filter((m) => !NOT_MARKERS.test(m));
+      const markers = markersOf(t.channels);
       return {
         id: t.id,
         label: `Tube ${i + 1} · ${markers.join(", ")}`,

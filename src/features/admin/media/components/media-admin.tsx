@@ -8,6 +8,7 @@ import { PageContainer } from "@/shared/components/ui/page-layout";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { Badge } from "@/shared/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
+import { fetchFlowCases } from "@/features/public/flow-sim/library";
 import { createClient } from "@/shared/services/client";
 import { DEFAULT_MEDIA_TAB } from "../constants";
 
@@ -22,6 +23,10 @@ const AudioTab = dynamic(() => import("./audio-tab").then((m) => m.AudioTab), {
   ssr: false,
   loading,
 });
+const FlowTab = dynamic(() => import("./flow-tab").then((m) => m.FlowTab), {
+  ssr: false,
+  loading,
+});
 const SvgTab = dynamic(() => import("./svg-tab").then((m) => m.SvgTab), {
   ssr: false,
   loading,
@@ -31,19 +36,28 @@ interface MediaCategory {
   /** URL value: /admin/media?tab=<id> */
   id: string;
   label: string;
-  /** Table whose row count is shown on the tab. */
-  table: "images" | "audio" | "svg_assets";
+  /** Number shown on the tab. */
+  count: () => Promise<number | null>;
   Component: ComponentType;
 }
+
+const rowsIn = (table: "images" | "audio" | "svg_assets") => async () =>
+  (await createClient().from(table).select("*", { count: "exact", head: true })).count;
 
 /**
  * Every media library lives here. To add a category, add one entry (and its tab component);
  * the URL and tab follow from it. The whole page is admin-only (ADMIN_ONLY_PAGES in middleware).
  */
 export const MEDIA_CATEGORIES: MediaCategory[] = [
-  { id: "images", label: "Images", table: "images", Component: ImagesTab },
-  { id: "audio", label: "Audio", table: "audio", Component: AudioTab },
-  { id: "svg", label: "SVG", table: "svg_assets", Component: SvgTab },
+  { id: "images", label: "Images", count: rowsIn("images"), Component: ImagesTab },
+  { id: "audio", label: "Audio", count: rowsIn("audio"), Component: AudioTab },
+  { id: "svg", label: "SVG", count: rowsIn("svg_assets"), Component: SvgTab },
+  {
+    id: "flow",
+    label: "Flow",
+    count: () => fetchFlowCases().then((c) => c.length),
+    Component: FlowTab,
+  },
 ];
 
 export function MediaAdmin({ initialTab }: { initialTab: string }) {
@@ -52,13 +66,12 @@ export function MediaAdmin({ initialTab }: { initialTab: string }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    const supabase = createClient();
-    Promise.all(
-      MEDIA_CATEGORIES.map(async (c) => {
-        const { count } = await supabase.from(c.table).select("*", { count: "exact", head: true });
-        return [c.id, count] as const;
-      })
-    ).then((rows) => setCounts(Object.fromEntries(rows.filter(([, n]) => typeof n === "number"))));
+    // Each tab's number appears when it is ready; one that fails just stays off.
+    for (const c of MEDIA_CATEGORIES)
+      c.count().then(
+        (n) => typeof n === "number" && setCounts((all) => ({ ...all, [c.id]: n })),
+        () => {}
+      );
   }, []);
 
   // An unknown ?tab= falls back to the first tab.
@@ -75,7 +88,7 @@ export function MediaAdmin({ initialTab }: { initialTab: string }) {
     <PageContainer>
       <PageHeader
         title="Media"
-        description="Images, audio and vector graphics used across the site."
+        description="Images, audio, vector graphics and flow cytometry cases."
       />
 
       <Tabs value={active} onValueChange={changeTab} className="space-y-6">

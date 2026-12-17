@@ -1,20 +1,18 @@
 import { NextResponse } from "next/server";
-import { getFileContent } from "@/shared/services/r2-storage";
+import { saveCaseSchema } from "@/features/admin/flow/case-schema";
+import { readLibraryFile, saveFlowCase } from "@/features/admin/flow/flow-store";
+import type { CaseDef } from "@/features/public/flow-sim/types";
 import { requireAdmin } from "@/shared/utils/api/api-guard";
+import { apiError, parseBody } from "@/shared/utils/api/parse-body";
 
-// The flow viewer's cases live in the private bucket (no domain, no r2.dev URL), so their bytes
-// pass through here, behind the admin check. Files are about 1 MB at most.
-const BUCKET = "pathology-bites-sources";
-const PREFIX = "cases/flow/library/";
-const FILE =
-  /^(index\.json|(lbcl|case-[0-9a-f]{12})\/(case\.json|tube\d{1,2}\/(channels\.json|events\.u16)))$/;
+type Context = { params: Promise<{ path: string[] }> };
 
 /**
  * @swagger
  * /api/admin/flow/{path}:
  *   get:
  *     summary: Get a flow cytometry case file
- *     description: Returns one file of the de-identified flow cytometry library (case index, saved gates, channel list or event data). Admins only.
+ *     description: Returns one file of the de-identified flow cytometry library (case index, saved gates, channel list or event data). The X-Flow-Version header carries the file's version, to send back when saving. Admins only.
  *     tags:
  *       - Admin - Flow
  *     parameters:
@@ -34,18 +32,81 @@ const FILE =
  *       404:
  *         description: No such file
  */
-export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
+export async function GET(request: Request, { params }: Context) {
   const auth = requireAdmin(request);
   if (auth instanceof NextResponse) return auth;
 
+  // The bucket is private, so the bytes pass through here. Files are about 1 MB at most.
   const path = (await params).path.join("/");
-  const body = FILE.test(path) ? await getFileContent(BUCKET, PREFIX + path) : null;
-  if (!body) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const file = await readLibraryFile(path);
+  if (!file) return apiError("Not found", 404);
 
-  return new NextResponse(Buffer.from(body), {
+  return new NextResponse(Buffer.from(file.body), {
     headers: {
       "Content-Type": path.endsWith(".json") ? "application/json" : "application/octet-stream",
       "Cache-Control": "private, no-store",
+      "X-Flow-Version": file.version,
     },
   });
+}
+
+/**
+ * @swagger
+ * /api/admin/flow/{path}:
+ *   put:
+ *     summary: Save a flow cytometry case
+ *     description: Saves a case's title, notes, gates and plots ({case id}/case.json). The version it replaces is kept. Refused with 409 if the case was saved since the version the edit started from. Admins only.
+ *     tags:
+ *       - Admin - Flow
+ *     parameters:
+ *       - in: path
+ *         name: path
+ *         required: true
+ *         schema:
+ *           type: string
+ *         example: lbcl/case.json
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               base:
+ *                 type: string
+ *                 nullable: true
+ *                 description: Version the edit started from; null for a case never saved
+ *               case:
+ *                 type: object
+ *     responses:
+ *       200:
+ *         description: Saved; returns the new version
+ *       400:
+ *         description: Not a valid case
+ *       403:
+ *         description: Not an admin
+ *       404:
+ *         description: No such case
+ *       409:
+ *         description: Saved by someone else in the meantime; returns the current version
+ */
+export async function PUT(request: Request, { params }: Context) {
+  const auth = requireAdmin(request);
+  if (auth instanceof NextResponse) return auth;
+
+  const body = await parseBody(request, saveCaseSchema);
+  if (body instanceof NextResponse) return body;
+  const def = body.case as CaseDef;
+  if ((await params).path.join("/") !== `${def.id}/case.json`) return apiError("Not found", 404);
+
+  const result = await saveFlowCase(def, body.base ?? null);
+  if (result.status === "unknown-case")
+    return apiError("No such case, or its tubes do not match", 404);
+  if (result.status === "conflict") {
+    return NextResponse.json(
+      { error: "This case was saved somewhere else", version: result.version },
+      { status: 409 }
+    );
+  }
+  return NextResponse.json({ version: result.version });
 }

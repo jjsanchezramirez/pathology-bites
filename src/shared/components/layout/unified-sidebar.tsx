@@ -29,7 +29,6 @@ import {
   Library,
   Trophy,
   Clapperboard,
-  ChartScatter,
   CalendarDays,
   Calculator,
   type LucideIcon,
@@ -69,7 +68,6 @@ const iconMap: Record<string, LucideIcon> = {
   FileText,
   Trophy,
   Clapperboard,
-  ChartScatter,
   CalendarDays,
   Calculator,
 };
