@@ -17,11 +17,11 @@ import { caseFromEntry, fetchFlowCases, type FlowCase } from "./library";
 export function FlowLibrary() {
   const [cases, setCases] = useState<FlowCase[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [sel, setSel] = useState<{ id: string | null; tube: number } | null>(null);
+  const [sel, setSel] = useState<{ id: string | null; tube: string | null } | null>(null);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    setSel({ id: q.get("case"), tube: Math.max(0, Number(q.get("tube") ?? 1) - 1) || 0 });
+    setSel({ id: q.get("case"), tube: q.get("tube") });
     fetchFlowCases().then(setCases, () => setFailed(true));
   }, []);
 
@@ -32,14 +32,19 @@ export function FlowLibrary() {
   const entry = cases.find((c) => c.id === sel.id) ?? cases[0];
   const choose = (id: string) => {
     window.history.replaceState(null, "", `?case=${id}`);
-    setSel({ id, tube: 0 });
+    setSel({ id, tube: null });
   };
 
   return (
     <FlowViewer
       key={entry.id}
       def={caseFromEntry(entry)}
-      initialTube={sel.tube}
+      initialTube={Math.max(0, entry.tubes.findIndex((t) => t.id === `tube${sel.tube}`))}
+      onTubeDeleted={(tube) =>
+        setCases((all) =>
+          all!.map((c) => (c.id === entry.id ? { ...c, tubes: c.tubes.filter((t) => t.id !== tube) } : c))
+        )
+      }
       onTitle={(title) => setCases((all) => all!.map((c) => (c.id === entry.id ? { ...c, title } : c)))}
       back={
         <Link

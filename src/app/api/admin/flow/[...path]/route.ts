@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { saveCaseSchema } from "@/features/admin/flow/case-schema";
-import { deleteFlowCase, readLibraryFile, saveFlowCase } from "@/features/admin/flow/flow-store";
+import {
+  deleteFlowCase,
+  deleteFlowTube,
+  readLibraryFile,
+  saveFlowCase,
+} from "@/features/admin/flow/flow-store";
 import type { CaseDef } from "@/features/public/flow-sim/types";
 import { requireAdmin } from "@/shared/utils/api/api-guard";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
@@ -117,33 +122,54 @@ export async function PUT(request: Request, { params }: Context) {
  * @swagger
  * /api/admin/flow/{path}:
  *   delete:
- *     summary: Delete a flow cytometry case
- *     description: Takes a case out of the library. Its files are kept in a private "deleted" folder. Admins only.
+ *     summary: Delete a flow cytometry case, or one of its tubes
+ *     description: Takes a case ({case id}) or a single tube ({case id}/{tube id}) out of the library. The files are kept in a private "deleted" folder. A case's last tube cannot be deleted. Admins only.
  *     tags:
  *       - Admin - Flow
  *     parameters:
  *       - in: path
  *         name: path
  *         required: true
- *         description: The case id
+ *         description: The case id, or case id/tube id
  *         schema:
  *           type: string
- *         example: case-0123456789ab
+ *         example: case-0123456789ab/tube2
+ *       - in: query
+ *         name: base
+ *         schema:
+ *           type: string
+ *         description: For a tube, the saved version on screen; left out when the case was never saved
  *     responses:
  *       200:
- *         description: Deleted
+ *         description: Deleted; for a tube, returns the case's new version
+ *       400:
+ *         description: It is the case's only tube
  *       401:
  *         description: Not signed in
  *       403:
  *         description: Not an admin
  *       404:
- *         description: No such case
+ *         description: No such case or tube
+ *       409:
+ *         description: For a tube, the case was saved since that version
  */
 export async function DELETE(request: Request, { params }: Context) {
   const auth = requireAdmin(request);
   if (auth instanceof NextResponse) return auth;
 
-  const result = await deleteFlowCase((await params).path.join("/"));
+  const { path } = await params;
+  if (path.length === 2) {
+    const tube = await deleteFlowTube(
+      path[0],
+      path[1],
+      new URL(request.url).searchParams.get("base")
+    );
+    if (tube.status === "unknown-tube") return apiError("No such tube", 404);
+    if (tube.status === "last-tube") return apiError("A case needs at least one tube", 400);
+    if (tube.status === "conflict") return apiError("This case was saved somewhere else", 409);
+    return NextResponse.json({ version: tube.version });
+  }
+  const result = await deleteFlowCase(path.join("/"));
   if (result === "unknown-case") return apiError("No such case", 404);
   return NextResponse.json({ deleted: true });
 }

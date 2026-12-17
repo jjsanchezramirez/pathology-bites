@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CaseDef } from "@/features/public/flow-sim/types";
 
 export const CASE_ID = /^(lbcl|case-[0-9a-f]{12})$/;
+export const TUBE_ID = /^tube\d{1,2}$/;
 
 const id = z.string().regex(/^[a-z0-9-]{1,100}$/);
 const channel = z.string().min(1).max(60);
@@ -26,7 +27,7 @@ const population = z.object({
   note: text(5000).optional(),
 });
 const tube = z.object({
-  id: z.string().regex(/^tube\d{1,2}$/),
+  id: z.string().regex(TUBE_ID),
   label: text(500),
   populations: z.array(population).max(200),
   cleanup: z.array(population).max(10).optional(),

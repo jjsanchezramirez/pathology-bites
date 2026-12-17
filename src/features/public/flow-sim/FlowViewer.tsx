@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Combine, Layers, Plus, X } from "lucide-react";
+import { Combine, Layers, Plus, Trash2, X } from "lucide-react";
 import { Card } from "@/shared/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { Button } from "@/shared/components/ui/button";
@@ -20,6 +20,7 @@ import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
 import { suggestNames } from "./gate-names";
+import { deleteFlowTube, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
 import { lineageColor, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
@@ -62,6 +63,7 @@ export function FlowViewer({
   picker,
   back,
   onTitle,
+  onTubeDeleted,
 }: {
   def: CaseDef;
   initialTube?: number;
@@ -71,6 +73,7 @@ export function FlowViewer({
   back?: ReactNode;
   /** Called with the title after a save. */
   onTitle?: (title: string) => void;
+  onTubeDeleted?: (tube: string) => void;
 }) {
   const [base, setBase] = useState<CaseDef>(() => withLineageColors(def));
   const [work, setWork] = useState<CaseDef>(() => withLineageColors(def));
@@ -106,6 +109,9 @@ export function FlowViewer({
   const [author, setAuthor] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [combining, setCombining] = useState(false);
+  /** Asking whether to delete the tube on screen. */
+  const [dropping, setDropping] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // Viewing choices, never saved with the case: what each channel's axes show, and channels a student has switched.
   const [views, setViews] = useState<Record<string, AxisView>>({});
   const [axes, setAxes] = useState<Record<string, PanelDef>>({});
@@ -119,6 +125,7 @@ export function FlowViewer({
   const open = (c: CaseDef) => {
     held.current.clear();
     setWork(c);
+    setTi((i) => Math.min(i, c.tubes.length - 1));
     setShow(perTube(c, (t) => t.show));
     setHighlight(perTube(c, (t) => t.highlight ?? []));
   };
@@ -376,7 +383,7 @@ export function FlowViewer({
       used: pops.map((p) => p.name),
     });
   };
-  const dialogOpen = combining || pending !== null || conflict !== null;
+  const dialogOpen = combining || dropping || pending !== null || conflict !== null;
   useEffect(() => {
     if (!author || !gateSel || dialogOpen) return;
     const key = (e: KeyboardEvent) => {
@@ -437,6 +444,31 @@ export function FlowViewer({
       setSaving(false);
     }
   };
+  /** Deletes at once, apart from Save: unsaved edits to the other tubes stay unsaved edits. */
+  const deleteTube = async () => {
+    if (version === undefined) return;
+    const gone = tube.id;
+    setDeleting(true);
+    try {
+      const next = await deleteFlowTube(def.id, gone, version);
+      // An Undo finds its tube by position, which is about to change.
+      if (undoToast.current !== null) toast.dismiss(undoToast.current);
+      undoToast.current = null;
+      const without = (c: CaseDef) => ({ ...c, tubes: c.tubes.filter((t) => t.id !== gone) });
+      setVersion(next);
+      setBase(without);
+      setWork(without);
+      setTi((i) => Math.max(0, Math.min(i, work.tubes.length - 2)));
+      select(null);
+      setDropping(false);
+      onTubeDeleted?.(gone);
+      toast.success(`Deleted tube ${tubeNumber(gone)}`);
+    } catch (e) {
+      toast.error(`Not deleted: ${e instanceof Error ? e.message : e}. Reload the page and try again.`);
+    } finally {
+      setDeleting(false);
+    }
+  };
   const editCase = (patch: Partial<CaseDef>) => {
     setWork((w) => ({ ...w, ...patch }));
     setDirty(true);
@@ -494,12 +526,25 @@ export function FlowViewer({
             }}>
             <TabsList className="h-9">
               {work.tubes.map((t, i) => (
-                <TabsTrigger key={t.id} value={String(i)} title={t.label} className="py-1">
-                  Tube {i + 1}
+                <TabsTrigger key={t.id} value={String(i)} title={tubeMarkers(t)} className="py-1">
+                  Tube {tubeNumber(t.id)}
                 </TabsTrigger>
               ))}
             </TabsList>
           </Tabs>
+        )}
+        {author && work.tubes.length > 1 && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete tube ${tubeNumber(tube.id)}`}
+            title="Delete this tube"
+            disabled={saving || version === undefined}
+            onClick={() => setDropping(true)}
+            className="-ml-4 h-8 w-8 text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
           {dirty && (
@@ -731,6 +776,25 @@ export function FlowViewer({
           }}
         />
       )}
+      <Dialog open={dropping} onOpenChange={(o) => !o && !deleting && setDropping(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete tube {tubeNumber(tube.id)}?</DialogTitle>
+            <DialogDescription>
+              {tubeMarkers(tube)}. Its {pops.length ? `${pops.length} population${pops.length > 1 ? "s" : ""} and ` : ""}plots
+              go with it, right away. The files stay in private storage, but the site has no button to bring a tube back.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDropping(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={deleteTube} disabled={deleting}>
+              <Trash2 /> {deleting ? "Deleting…" : "Delete tube"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={conflict !== null} onOpenChange={(o) => !o && setConflict(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -780,6 +844,9 @@ export function FlowViewer({
     </div>
   );
 }
+
+/** A tube's label without its number: "Tube 2 · CD3, CD4" -> "CD3, CD4". */
+const tubeMarkers = (t: TubeDef) => t.label.replace(/^Tube \d+\s*·\s*/, "");
 
 /** A gate and a plot on the same two channels, either way round. */
 const samePlot = (g: { x: string; y: string }, pl: PanelDef) =>

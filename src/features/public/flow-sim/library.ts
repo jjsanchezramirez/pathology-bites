@@ -25,6 +25,18 @@ export async function deleteFlowCase(id: string): Promise<void> {
   if (!r.ok) throw new Error(`delete flow case: ${r.status}`);
 }
 
+/** Delete one tube of a case still at saved version `base`. Returns the case's new version. */
+export async function deleteFlowTube(id: string, tube: string, base: string | null): Promise<string | null> {
+  const query = base === null ? "" : `?base=${encodeURIComponent(base)}`;
+  const r = await fetch(`/api/admin/flow/${id}/${tube}${query}`, { method: "DELETE" });
+  const reply = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(reply?.error ?? `delete flow tube: ${r.status}`);
+  return reply.version;
+}
+
+/** "tube3" -> 3. A tube keeps its number when another one is deleted. */
+export const tubeNumber = (id: string) => Number(id.replace(/^tube/, ""));
+
 /**
  * Plots worth opening with, in order, as "Y vs X". A tube gets the ones it has both channels for.
  * Markers are read against a reference (CD3, CD19, CD64), next to the pairs that contrast.
@@ -131,11 +143,11 @@ export function caseFromEntry(c: LibraryCase & { title?: string }): CaseDef {
   return {
     id: c.id,
     title: c.title ?? caseName(c.id),
-    tubes: c.tubes.map((t, i) => {
+    tubes: c.tubes.map((t) => {
       const markers = markersOf(t.channels);
       return {
         id: t.id,
-        label: `Tube ${i + 1} · ${markers.join(", ")}`,
+        label: `Tube ${tubeNumber(t.id)} · ${markers.join(", ")}`,
         dataUrl: `/data/flow-sim/${c.id}/${t.id}`,
         populations: [],
         panels: defaultPanels(t.channels),
