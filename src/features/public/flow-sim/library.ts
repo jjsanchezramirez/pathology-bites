@@ -20,6 +20,11 @@ export async function fetchFlowCases(): Promise<FlowCase[]> {
   return r.json();
 }
 
+export async function deleteFlowCase(id: string): Promise<void> {
+  const r = await fetch(`/api/admin/flow/${id}`, { method: "DELETE" });
+  if (!r.ok) throw new Error(`delete flow case: ${r.status}`);
+}
+
 /** Plots worth opening with, in order; a tube gets the ones it has both channels for. */
 const STANDARD: [string, string][] = [
   ["CD45", "SSC-A"],

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { saveCaseSchema } from "@/features/admin/flow/case-schema";
-import { readLibraryFile, saveFlowCase } from "@/features/admin/flow/flow-store";
+import { deleteFlowCase, readLibraryFile, saveFlowCase } from "@/features/admin/flow/flow-store";
 import type { CaseDef } from "@/features/public/flow-sim/types";
 import { requireAdmin } from "@/shared/utils/api/api-guard";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
@@ -111,4 +111,39 @@ export async function PUT(request: Request, { params }: Context) {
     );
   }
   return NextResponse.json({ version: result.version });
+}
+
+/**
+ * @swagger
+ * /api/admin/flow/{path}:
+ *   delete:
+ *     summary: Delete a flow cytometry case
+ *     description: Takes a case out of the library. Its files are kept in a private "deleted" folder. Admins only.
+ *     tags:
+ *       - Admin - Flow
+ *     parameters:
+ *       - in: path
+ *         name: path
+ *         required: true
+ *         description: The case id
+ *         schema:
+ *           type: string
+ *         example: case-0123456789ab
+ *     responses:
+ *       200:
+ *         description: Deleted
+ *       401:
+ *         description: Not signed in
+ *       403:
+ *         description: Not an admin
+ *       404:
+ *         description: No such case
+ */
+export async function DELETE(request: Request, { params }: Context) {
+  const auth = requireAdmin(request);
+  if (auth instanceof NextResponse) return auth;
+
+  const result = await deleteFlowCase((await params).path.join("/"));
+  if (result === "unknown-case") return apiError("No such case", 404);
+  return NextResponse.json({ deleted: true });
 }

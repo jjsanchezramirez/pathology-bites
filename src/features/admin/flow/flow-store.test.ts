@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // A tiny bucket with R2's conditional writes.
 const files = new Map<string, { body: string; version: string }>();
 let n = 0;
+let failOn: string | null = null;
 vi.mock("@/shared/services/r2-storage", () => ({
   getVersionedFile: async (_b: string, key: string) => {
     const f = files.get(key);
@@ -33,10 +34,19 @@ vi.mock("@/shared/services/r2-storage", () => ({
   listR2Files: async ({ prefix }: { prefix: string }) => ({
     files: [...files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })),
   }),
+  copyR2Object: async (from: string, to: string, b1: string, b2: string) => {
+    expect([b1, b2]).toEqual(["pathology-bites-sources", "pathology-bites-sources"]);
+    files.set(to, { ...files.get(from)! });
+  },
+  deleteFromR2: async (key: string, bucket: string) => {
+    expect(bucket).toBe("pathology-bites-sources");
+    if (key === failOn) throw new Error("R2 is down");
+    files.delete(key);
+  },
 }));
 
 import { parseCase, saveCaseSchema } from "./case-schema";
-import { listFlowCases, readLibraryFile, saveFlowCase } from "./flow-store";
+import { deleteFlowCase, listFlowCases, readLibraryFile, saveFlowCase } from "./flow-store";
 
 const ID = "case-0123456789ab";
 const LIB = "cases/flow/library/";
@@ -76,6 +86,7 @@ const history = () => [...files.keys()].filter((k) => k.startsWith("cases/flow/h
 
 beforeEach(() => {
   files.clear();
+  failOn = null;
   files.set(LIB + "index.json", {
     body: JSON.stringify([
       {
@@ -133,6 +144,51 @@ describe("saving a flow case", () => {
       "unknown-case"
     );
   });
+});
+
+describe("deleting a flow case", () => {
+  const TUBE = `${ID}/tube1/channels.json`;
+  const OTHER = "case-ffffffffffff";
+  const inLibrary = () => [...files.keys()].filter((k) => k.startsWith(LIB)).sort();
+  beforeEach(async () => {
+    files.set(LIB + TUBE, { body: "events", version: "t" });
+    const index = JSON.parse(files.get(LIB + "index.json")!.body);
+    files.set(LIB + "index.json", {
+      body: JSON.stringify([...index, { ...index[0], id: OTHER }]),
+      version: "i",
+    });
+    files.set(`${LIB}${OTHER}/tube1/channels.json`, { body: "other", version: "o" });
+    await saveFlowCase(parseCase(raw()), null);
+  });
+
+  it("takes the case off the list and keeps all its files aside", async () => {
+    expect(await deleteFlowCase(ID)).toBe("deleted");
+    expect((await listFlowCases()).map((c) => c.id)).toEqual([OTHER]);
+    expect(inLibrary()).toEqual([`${LIB}${OTHER}/tube1/channels.json`, `${LIB}index.json`]);
+    expect(files.get(`cases/flow/deleted/${TUBE}`)!.body).toBe("events");
+    const kept = files.get(`cases/flow/deleted/${ID}/case.json`)!.body;
+    expect(JSON.parse(kept).title).toBe("Mantle cell lymphoma");
+    expect(JSON.parse(files.get(`cases/flow/deleted/${ID}/entry.json`)!.body).id).toBe(ID);
+  });
+
+  it("can be repeated after it was interrupted", async () => {
+    failOn = LIB + TUBE;
+    await expect(deleteFlowCase(ID)).rejects.toThrow("R2 is down");
+    expect((await listFlowCases()).map((c) => c.id)).toContain(ID);
+    failOn = null;
+    expect(await deleteFlowCase(ID)).toBe("deleted");
+    expect((await listFlowCases()).map((c) => c.id)).toEqual([OTHER]);
+    expect(files.get(`cases/flow/deleted/${TUBE}`)!.body).toBe("events");
+  });
+
+  it.each(["case-000000000000", "index.json", "..", "", "case-"])(
+    "touches nothing for %j",
+    async (id) => {
+      const before = [...files.keys()];
+      expect(await deleteFlowCase(id)).toBe("unknown-case");
+      expect([...files.keys()]).toEqual(before);
+    }
+  );
 });
 
 describe("what may be saved", () => {
