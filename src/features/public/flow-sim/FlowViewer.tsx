@@ -16,10 +16,12 @@ import {
 import { toast } from "@/shared/utils/ui/toast";
 import { ColorField } from "./ColorField";
 import { CombineDialog, formula } from "./CombineDialog";
+import { flowDataUrl } from "./data-url";
 import { lightChainPanels } from "./light-chains";
 import { lineageColor, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type PlotGate, type Ranges } from "./FlowPlot";
 import { PopulationTree } from "./PopulationTree";
+import { readSavedCase } from "./saved-case";
 import { extent, SCALES, type ScaleMode } from "./scale";
 import { computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { CaseDef, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
@@ -33,7 +35,7 @@ interface Pending {
 
 const draftKey = (id: string) => `flow-sim:draft:${id}`;
 /** The saved case lives next to its event data (written by Save JSON); cases.ts is the fallback. */
-const savedUrl = (id: string) => `/data/flow-sim/${id}/case.json`;
+const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
 
 export function FlowViewer({
@@ -88,13 +90,13 @@ export function FlowViewer({
       .then((saved: CaseDef | null) => {
         if (!live) return;
         if (saved) {
-          setBase(withLineageColors(saved));
-          open(withLineageColors(saved));
+          setBase(readSavedCase(saved));
+          open(readSavedCase(saved));
         }
         try {
           const raw = localStorage.getItem(draftKey(def.id));
           if (raw) {
-            open(withLineageColors(JSON.parse(raw)));
+            open(readSavedCase(JSON.parse(raw)));
             setDirty(true);
           }
         } catch {
@@ -111,10 +113,14 @@ export function FlowViewer({
 
   const tube = work.tubes[ti];
   const data = cache[tube.id];
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (cache[tube.id]) return;
     let live = true;
-    loadEvents(tube.dataUrl).then((d) => live && setCache((c) => ({ ...c, [tube.id]: d })));
+    setFailed(false);
+    loadEvents(tube.dataUrl)
+      .then((d) => live && setCache((c) => ({ ...c, [tube.id]: d })))
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
@@ -398,7 +404,9 @@ export function FlowViewer({
 
         <main className="min-w-0">
           {!data || !masks || !owner ? (
-            <div className="p-6 text-sm text-muted-foreground">Loading events…</div>
+            <div className="p-6 text-sm text-muted-foreground">
+              {failed ? "This tube's data could not be loaded. Reload the page to try again." : "Loading events…"}
+            </div>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
               {panels.map((saved, i) => {
