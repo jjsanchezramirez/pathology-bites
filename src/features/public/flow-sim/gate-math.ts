@@ -1,4 +1,5 @@
 import { flowDataUrl } from "./data-url";
+import { unpackEvents } from "./packed-events";
 import type { EventData, Gate, PopDef, Pt } from "./types";
 
 export function inPoly(p: Pt[], x: number, y: number): boolean {
@@ -126,9 +127,11 @@ export async function loadEvents(dataUrl: string): Promise<EventData> {
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
     return r;
   };
-  const [meta, buf] = await Promise.all([
-    get("channels.json").then((r) => r.json()),
-    get("events.u16").then((r) => r.arrayBuffer()),
-  ]);
-  return { n: meta.events, channels: meta.channels, a: new Uint16Array(buf) };
+  const meta = await get("channels.json").then((r) => r.json());
+  const packed = meta.format === "p12";
+  const buf = await get(packed ? "events.p12.br" : "events.u16").then((r) => r.arrayBuffer());
+  const a = packed
+    ? unpackEvents(new Uint8Array(buf), meta.events, meta.channels.length)
+    : new Uint16Array(buf);
+  return { n: meta.events, channels: meta.channels, a };
 }
