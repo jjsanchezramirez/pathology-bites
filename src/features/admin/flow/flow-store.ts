@@ -1,6 +1,6 @@
 // The flow cytometry library in the private bucket (no domain, no r2.dev URL):
 //   library/index.json                       every exported case and its tubes
-//   library/<case>/<tube>/{channels.json,events.u16}
+//   library/<case>/<tube>/{channels.json,events.p12.br or events.u16}
 //   library/<case>/case.json                 title, gates and plots, as last saved
 //   history/<case>/<when saved>.json         every version a save replaced
 import { listR2Files, getVersionedFile, putFileIfVersion } from "@/shared/services/r2-storage";
@@ -13,7 +13,7 @@ const BUCKET = "pathology-bites-sources";
 const LIBRARY = "cases/flow/library/";
 const HISTORY = "cases/flow/history/";
 const FILE = new RegExp(
-  `^(index\\.json|(lbcl|case-[0-9a-f]{12})/(case\\.json|tube\\d{1,2}/(channels\\.json|events\\.u16)))$`
+  `^(index\\.json|(lbcl|case-[0-9a-f]{12})/(case\\.json|tube\\d{1,2}/(channels\\.json|events\\.(u16|p12\\.br))))$`
 );
 
 export const readLibraryFile = async (path: string) =>

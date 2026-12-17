@@ -24,7 +24,7 @@ type Context = { params: Promise<{ path: string[] }> };
  *         example: lbcl/tube1/channels.json
  *     responses:
  *       200:
- *         description: The file (JSON, or little-endian uint16 event data)
+ *         description: The file (JSON, or event data)
  *       401:
  *         description: Not signed in
  *       403:
@@ -46,6 +46,8 @@ export async function GET(request: Request, { params }: Context) {
       "Content-Type": path.endsWith(".json") ? "application/json" : "application/octet-stream",
       "Cache-Control": "private, no-store",
       "X-Flow-Version": file.version,
+      // Stored compressed; the browser unpacks it.
+      ...(path.endsWith(".br") && { "Content-Encoding": "br" }),
     },
   });
 }
