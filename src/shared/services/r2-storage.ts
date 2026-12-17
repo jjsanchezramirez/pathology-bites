@@ -330,6 +330,61 @@ export async function getFileContent(bucket: string, key: string): Promise<Uint8
   }
 }
 
+/** A stored file and the version it is at (its ETag), for edits that must not overwrite each other. */
+export interface VersionedFile {
+  body: Uint8Array;
+  version: string;
+  lastModified: Date | null;
+}
+
+const bareEtag = (etag: string | undefined) => (etag ?? "").replace(/^W\/|"/g, "");
+const httpStatus = (error: unknown) =>
+  (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+
+/** Read a file with its version; null when there is no such file. */
+export async function getVersionedFile(bucket: string, key: string): Promise<VersionedFile | null> {
+  try {
+    const r = await createR2Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    return {
+      body: await r.Body!.transformToByteArray(),
+      version: bareEtag(r.ETag),
+      lastModified: r.LastModified ?? null,
+    };
+  } catch (error) {
+    if (httpStatus(error) === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Write a private file only if it is still at `expected` (null = only if it does not exist yet).
+ * R2 checks and writes in one step. Returns the new version, or null when someone else got there first.
+ */
+export async function putFileIfVersion(
+  bucket: string,
+  key: string,
+  body: string | Uint8Array,
+  contentType: string,
+  expected: string | null
+): Promise<string | null> {
+  try {
+    const r = await createR2Client().send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: "private, no-store",
+        ...(expected === null ? { IfNoneMatch: "*" } : { IfMatch: `"${expected}"` }),
+      })
+    );
+    return bareEtag(r.ETag);
+  } catch (error) {
+    if (httpStatus(error) === 412 || httpStatus(error) === 409) return null;
+    throw error;
+  }
+}
+
 /**
  * Generate R2 public URL for a given key
  * Returns public URL for public buckets, or indicates private access needed

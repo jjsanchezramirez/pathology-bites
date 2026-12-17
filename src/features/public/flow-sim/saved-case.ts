@@ -1,3 +1,4 @@
+import { caseName } from "./library";
 import { withLineageColors } from "./palette";
 import type { CaseDef, PopDef } from "./types";
 
@@ -18,4 +19,9 @@ function upgrade(p: PopDef): PopDef {
 
 /** A case read from case.json or a local draft, brought up to the current format and colors. */
 export const readSavedCase = (c: CaseDef): CaseDef =>
-  withLineageColors({ ...c, tubes: c.tubes.map((t) => ({ ...t, populations: t.populations.map(upgrade) })) });
+  withLineageColors({
+    ...c,
+    // Early saves took the raw id as the title.
+    title: c.title.toLowerCase() === c.id ? caseName(c.id) : c.title,
+    tubes: c.tubes.map((t) => ({ ...t, populations: t.populations.map(upgrade) })),
+  });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Combine, Layers, Plus } from "lucide-react";
 import { Card } from "@/shared/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
@@ -34,7 +34,19 @@ interface Pending {
 }
 
 const draftKey = (id: string) => `flow-sim:draft:${id}`;
-/** The saved case lives next to its event data (written by Save JSON); cases.ts is the fallback. */
+/** An unsaved edit, kept in this browser with the saved version it started from. */
+interface Draft {
+  base: string | null;
+  case: CaseDef;
+}
+const readDraft = (id: string): Draft | CaseDef | null => {
+  try {
+    return JSON.parse(localStorage.getItem(draftKey(id)) ?? "null");
+  } catch {
+    return null;
+  }
+};
+/** The saved case, next to its event data. */
 const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
 
@@ -42,16 +54,27 @@ export function FlowViewer({
   def,
   initialTube = 0,
   picker,
+  back,
+  onTitle,
 }: {
   def: CaseDef;
   initialTube?: number;
   /** Case chooser shown in the header. */
   picker?: ReactNode;
+  /** Link shown before the case chooser. */
+  back?: ReactNode;
+  /** Called with the title after a save. */
+  onTitle?: (title: string) => void;
 }) {
   const [base, setBase] = useState<CaseDef>(() => withLineageColors(def));
   const [work, setWork] = useState<CaseDef>(() => withLineageColors(def));
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The saved version these edits started from: null = never saved, undefined = not loaded, so no editing yet.
+  const [version, setVersion] = useState<string | null | undefined>(undefined);
+  /** Set when the case turns out to have been saved elsewhere: the version it is at now. */
+  const [conflict, setConflict] = useState<{ version: string | null } | null>(null);
+  const [reload, setReload] = useState(0);
   const [ti, setTi] = useState(() => Math.min(initialTube, def.tubes.length - 1));
   const [cache, setCache] = useState<Record<string, EventData>>({});
   const [show, setShow] = useState<Record<string, string[]>>(() => perTube(def, (t) => t.show));
@@ -81,35 +104,35 @@ export function FlowViewer({
     setHighlight(perTube(c, (t) => t.highlight ?? []));
   };
 
-  // Saved case.json, then any unsaved local draft (author edits survive reloads until saved or discarded).
+  // The saved case, then any unsaved draft (edits survive reloads until saved or discarded).
   useEffect(() => {
     let live = true;
-    fetch(savedUrl(def.id), { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null)
-      .then((saved: CaseDef | null) => {
-        if (!live) return;
-        if (saved) {
-          setBase(readSavedCase(saved));
-          open(readSavedCase(saved));
-        }
-        try {
-          const raw = localStorage.getItem(draftKey(def.id));
-          if (raw) {
-            open(readSavedCase(JSON.parse(raw)));
-            setDirty(true);
-          }
-        } catch {
-          // ignore
-        }
-      });
+    (async () => {
+      const r = await fetch(savedUrl(def.id), { cache: "no-store" });
+      if (!r.ok && r.status !== 404) throw new Error(String(r.status));
+      const saved: CaseDef | null = r.ok ? await r.json() : null;
+      if (!live) return;
+      let from = saved ? r.headers.get("X-Flow-Version") : null;
+      if (saved) {
+        setBase(readSavedCase(saved));
+        open(readSavedCase(saved));
+      }
+      const draft = readDraft(def.id);
+      if (draft) {
+        if ("case" in draft) from = draft.base;
+        open(readSavedCase("case" in draft ? draft.case : draft));
+        setDirty(true);
+      }
+      setVersion(from);
+    })().catch(() => live && toast.error("The saved gates could not be loaded. Reload the page before editing."));
     return () => {
       live = false;
     };
-  }, [def.id]);
+  }, [def.id, reload]);
   useEffect(() => {
-    if (dirty) localStorage.setItem(draftKey(def.id), JSON.stringify(work));
-  }, [work, dirty, def.id]);
+    if (dirty && version !== undefined)
+      localStorage.setItem(draftKey(def.id), JSON.stringify({ base: version, case: work } satisfies Draft));
+  }, [work, dirty, version, def.id]);
 
   const tube = work.tubes[ti];
   const data = cache[tube.id];
@@ -225,43 +248,53 @@ export function FlowViewer({
     open(base);
     setDirty(false);
     setSelected(null);
+    // The draft may have started from an older version than the one saved now.
+    setReload((n) => n + 1);
   };
-  /** Save the case as students will open it: gates, plots, and the current colour/highlight choices. */
-  const save = async () => {
+  const latest = useRef(work);
+  latest.current = work;
+  /** Save the case as it will open next: title, gates, plots, and the current color/highlight choices. */
+  const save = async (over: string | null | undefined = version) => {
+    if (over === undefined) return;
     const snap: CaseDef = {
       ...work,
+      title: work.title.trim() || def.title,
       tubes: work.tubes.map((t) => ({
         ...t,
         show: show[t.id] ?? [],
         highlight: highlight[t.id]?.length ? highlight[t.id] : undefined,
       })),
     };
-    const json = JSON.stringify(snap, null, 2);
     setSaving(true);
     try {
-      const r = await fetch("/api/debug/flow-sim-case", {
-        method: "POST",
+      const r = await fetch(savedUrl(def.id), {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: json,
+        body: JSON.stringify({ base: over, case: snap }),
       });
-      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? r.statusText);
-      const { path } = await r.json();
-      localStorage.removeItem(draftKey(def.id));
+      const reply = await r.json().catch(() => null);
+      if (r.status === 409) return setConflict({ version: reply?.version ?? null });
+      if (!r.ok) throw new Error(reply?.error ?? r.statusText);
+      setVersion(reply.version);
       setBase(snap);
-      setWork(snap);
-      setDirty(false);
-      toast.success(`Saved to ${path}`);
+      onTitle?.(snap.title);
+      // Anything changed while the save was on its way stays an unsaved edit.
+      if (latest.current === work) {
+        localStorage.removeItem(draftKey(def.id));
+        setWork(snap);
+        setDirty(false);
+      }
+      toast.success("Saved");
     } catch (e) {
-      // No dev server to write the file (or it refused): hand the JSON over as a download instead.
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-      a.download = `${snap.id}.case.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      toast.warning(`Could not write the file (${e instanceof Error ? e.message : e}); downloaded it instead.`);
+      setDirty(true);
+      toast.error(`Not saved: ${e instanceof Error ? e.message : e}. Your changes are kept in this browser.`);
     } finally {
       setSaving(false);
     }
+  };
+  const editCase = (patch: Partial<CaseDef>) => {
+    setWork((w) => ({ ...w, ...patch }));
+    setDirty(true);
   };
 
   const panelGates = (pl: PanelDef): PlotGate[] => {
@@ -283,7 +316,20 @@ export function FlowViewer({
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
-        {picker || <h1 className="text-2xl font-bold tracking-tight">{work.title}</h1>}
+        <div className="flex min-w-0 items-center gap-2">
+          {back}
+          {author ? (
+            <input
+              value={work.title}
+              onChange={(e) => editCase({ title: e.target.value })}
+              aria-label="Case title"
+              maxLength={200}
+              className="w-80 max-w-full rounded border bg-background px-2 py-0.5 text-2xl font-bold tracking-tight"
+            />
+          ) : (
+            picker || <h1 className="text-2xl font-bold tracking-tight">{work.title}</h1>
+          )}
+        </div>
         {work.tubes.length > 1 && (
           <Tabs value={String(ti)} onValueChange={(v) => setTi(Number(v))}>
             <TabsList className="h-9">
@@ -326,13 +372,14 @@ export function FlowViewer({
             variant="outline"
             size="sm"
             onClick={() => setAuthor((v) => !v)}
+            disabled={version === undefined}
             aria-pressed={author}
             className={author ? "border-primary bg-primary/10 text-primary" : ""}
           >
             Edit
           </Button>
           {(author || dirty) && (
-            <Button size="sm" onClick={save} disabled={saving}>
+            <Button size="sm" onClick={() => save()} disabled={saving || version === undefined}>
               {saving ? "Saving…" : "Save"}
             </Button>
           )}
@@ -341,6 +388,19 @@ export function FlowViewer({
 
       <div className="grid flex-1 content-start gap-4 p-4 pb-10 sm:px-6 lg:grid-cols-[270px_minmax(0,1fr)]">
         <aside className="space-y-3 lg:sticky lg:top-[76px] lg:self-start">
+          {author ? (
+            <textarea
+              value={work.summary ?? ""}
+              onChange={(e) => editCase({ summary: e.target.value || undefined })}
+              aria-label="Case notes"
+              placeholder="Case notes: history, diagnosis, teaching points. No patient details."
+              maxLength={5000}
+              rows={4}
+              className="w-full rounded-lg border bg-background p-3 text-sm"
+            />
+          ) : (
+            work.summary && <p className="px-2 text-sm leading-relaxed whitespace-pre-line">{work.summary}</p>
+          )}
           <Card className="p-2">
             <h2 className="flex items-center gap-2 px-2 pt-1 pb-2 text-base font-semibold">
               <Layers className="h-4 w-4" /> Populations
@@ -487,6 +547,37 @@ export function FlowViewer({
           }}
         />
       )}
+      <Dialog open={conflict !== null} onOpenChange={(o) => !o && setConflict(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>This case was saved somewhere else</DialogTitle>
+            <DialogDescription>
+              Someone, or another tab, saved it after you started editing. Open that version and lose your changes here, or
+              replace it with yours. A copy of the replaced version is kept.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setConflict(null);
+                discard();
+              }}
+            >
+              Open that version
+            </Button>
+            <Button
+              onClick={() => {
+                const now = conflict?.version ?? null;
+                setConflict(null);
+                save(now);
+              }}
+            >
+              Replace it with mine
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <NewGateDialog
         pending={pending}
         pops={pops}
