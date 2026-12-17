@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { toast } from "@/shared/utils/ui/toast";
+import { CleanupList } from "./CleanupList";
 import { ColorField } from "./ColorField";
 import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
@@ -24,7 +25,7 @@ import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { PopulationTree } from "./PopulationTree";
 import { readSavedCase } from "./saved-case";
 import { extent, SCALES, type ScaleMode } from "./scale";
-import { computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
+import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { CaseDef, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
 
 interface Pending {
@@ -49,6 +50,9 @@ const readDraft = (id: string): Draft | CaseDef | null => {
 };
 /** The saved case, next to its event data. */
 const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
+/** Colors the events the cleanup gates remove, while those gates are shown. */
+const REMOVED: PopDef = { id: "cleanup:removed", name: "Removed", color: "#e11d48", gates: [] };
+const NO_GATES: PopDef[] = [];
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
 
 export function FlowViewer({
@@ -96,6 +100,8 @@ export function FlowViewer({
     return () => clearTimeout(t);
   }, [hovered]);
   const [showGates, setShowGates] = useState(false);
+  /** The cleanup gates are on view, with the events they remove. */
+  const [showCleanup, setShowCleanup] = useState(false);
   const [fit, setFit] = useState(true);
   const [author, setAuthor] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -161,17 +167,37 @@ export function FlowViewer({
   }, [tube.id, tube.dataUrl, cache]);
 
   const pops = tube.populations;
+  const cleanup = tube.cleanup ?? NO_GATES;
+  const allPops = useMemo(() => [...pops, ...cleanup], [pops, cleanup]);
   const rows = useMemo(() => treeOrder(pops), [pops]);
-  const masks = useMemo(() => (data ? computeMasks(data, pops) : null), [data, pops]);
+  const clean = useMemo(() => (data ? cleanMask(data, cleanup) : null), [data, cleanup]);
+  const masks = useMemo(
+    () =>
+      data
+        ? {
+            ...computeMasks(data, pops, clean),
+            ...computeMasks(data, cleanup),
+            ...(clean ? { [REMOVED.id]: clean.map((v) => 1 - v) } : {}),
+          }
+        : null,
+    [data, pops, cleanup, clean]
+  );
+  /** Events that count: those the cleanup gates leave. */
+  const total = useMemo(() => (clean ? count(clean) : (data?.n ?? 0)), [clean, data]);
+  const opened = showCleanup && cleanup.length > 0;
   const counts = useMemo(
     () => Object.fromEntries(Object.entries(masks ?? {}).map(([k, m]) => [k, count(m)])),
     [masks]
   );
   // The case's own plots, then a kappa/lambda plot for each B cell or plasma cell population.
-  const panels = useMemo(
-    () => [...tube.panels, ...(data ? lightChainPanels(pops, tube.panels, data.channels.map((c) => c.id)) : [])],
-    [tube.panels, pops, data]
-  );
+  // While the cleanup gates are shown, each of them has a plot to be seen and edited on.
+  const { panels, automatic } = useMemo(() => {
+    const own = [...tube.panels, ...(data ? lightChainPanels(pops, tube.panels, data.channels.map((c) => c.id)) : [])];
+    const missing = opened
+      ? cleanup.flatMap((p) => p.gates).filter((g) => !own.some((pl) => !pl.source && samePlot(g, pl)))
+      : [];
+    return { panels: [...own, ...missing.map(({ x, y }): PanelDef => ({ x, y }))], automatic: own.length };
+  }, [tube.panels, pops, data, opened, cleanup]);
   // Zoom each plot's axes to the events it shows, plus the gates drawn on it.
   // Off while editing: gates need room, and axes must hold still.
   const ranges = useMemo<(Ranges | null)[]>(() => {
@@ -186,12 +212,12 @@ export function FlowViewer({
           const corners = own.flatMap((g) =>
             g.poly.flatMap(([u, v]) => [...(g.x === id ? [u] : []), ...(g.y === id ? [v] : [])])
           );
-          const mask = pl.source ? (masks[pl.source] ?? null) : null;
+          const mask = pl.source ? (masks[pl.source] ?? null) : opened ? null : clean;
           return [[id, extent(data.a, data.channels.length, ci, corners, mask)]];
         })
       );
     });
-  }, [data, masks, fit, author, pops, tube.id, panels, axes]);
+  }, [data, masks, fit, author, pops, tube.id, panels, axes, clean, opened]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
   const tubeBig = useMemo(() => highlight[tube.id] ?? [], [highlight, tube.id]);
   const big = useMemo(
@@ -203,20 +229,27 @@ export function FlowViewer({
         : [],
     [rows, masks, tubeBig]
   );
-  const shown = useMemo(() => rows.map((r) => r.pop).filter((p) => tubeShow.includes(p.id)), [rows, tubeShow]);
+  const shown = useMemo(
+    () => [...(opened ? [REMOVED] : []), ...rows.map((r) => r.pop).filter((p) => tubeShow.includes(p.id))],
+    [rows, tubeShow, opened]
+  );
   const owner = useMemo(() => (data && masks ? ownerOf(data.n, masks, shown) : null), [data, masks, shown]);
   const colours = useMemo(() => shown.map((p) => p.color), [shown]);
   // Hover previews one population (everything else fades).
-  const focusPop = pops.find((p) => p.id === preview) ?? null;
+  const focusPop = allPops.find((p) => p.id === preview) ?? null;
   const focus = focusPop && masks ? masks[focusPop.id] : null;
-  const selPop = pops.find((p) => p.id === selected) ?? null;
+  const selPop = allPops.find((p) => p.id === selected) ?? null;
+  const selCleanup = cleanup.some((p) => p.id === selected);
 
   const edit = (fn: (t: TubeDef) => TubeDef) => {
     setWork((w) => ({ ...w, tubes: w.tubes.map((t, i) => (i === ti ? fn(t) : t)) }));
     setDirty(true);
   };
   const editPop = (id: string, fn: (p: PopDef) => PopDef) =>
-    edit((t) => ({ ...t, populations: t.populations.map((p) => (p.id === id ? fn(p) : p)) }));
+    edit((t) => {
+      const each = (list: PopDef[]) => list.map((p) => (p.id === id ? fn(p) : p));
+      return { ...t, populations: each(t.populations), ...(t.cleanup ? { cleanup: each(t.cleanup) } : {}) };
+    });
   /** Colour on/off. The last population switched on is the one described under the tree. */
   const toggle = (id: string) => {
     const on = !tubeShow.includes(id);
@@ -252,7 +285,16 @@ export function FlowViewer({
       action: { label: "Undo", onClick: undo },
     });
   };
+  const deleteCleanup = (id: string) => {
+    const before = cleanup;
+    edit((t) => ({ ...t, cleanup: t.cleanup?.filter((p) => p.id !== id) }));
+    if (selected === id) select(null);
+    offerUndo(`Deleted the ${before.find((p) => p.id === id)?.name ?? id} cleanup gate`, () =>
+      edit((t) => ({ ...t, cleanup: before.flatMap((p) => t.cleanup?.find((q) => q.id === p.id) ?? (p.id === id ? p : [])) }))
+    );
+  };
   const deletePop = (id: string) => {
+    if (cleanup.some((p) => p.id === id)) return deleteCleanup(id);
     const before = tube;
     const gone = subtree(pops, id);
     edit((t) => ({
@@ -269,7 +311,7 @@ export function FlowViewer({
   };
   /** Remove one gate. A population with nothing else to define it goes with its last gate. */
   const deleteGate = ({ popId, gi }: GateRef) => {
-    const pop = pops.find((p) => p.id === popId);
+    const pop = allPops.find((p) => p.id === popId);
     const gate = pop?.gates[gi];
     if (!pop || !gate) return;
     if (pop.gates.length === 1 && !pop.combine) return deletePop(popId);
@@ -347,13 +389,19 @@ export function FlowViewer({
 
   const panelGates = (pl: PanelDef): PlotGate[] => {
     const out: PlotGate[] = [];
+    if (opened && !pl.source)
+      for (const pop of cleanup)
+        pop.gates.forEach((gate, gi) => {
+          if (samePlot(gate, pl)) out.push({ pop, gate, gi, pct: data ? (100 * (counts[pop.id] ?? 0)) / data.n : 0 });
+        });
+    if (!author && !showGates) return out;
     for (const pop of pops) {
       // A gate belongs on the plot it was drawn from: same axes, showing its parent's events.
       if (!author && (pop.parent ?? undefined) !== pl.source) continue;
       if (!author && !tubeShow.includes(pop.id) && pop.id !== selected) continue;
       pop.gates.forEach((gate, gi) => {
-        if ((gate.x === pl.x && gate.y === pl.y) || (gate.x === pl.y && gate.y === pl.x)) {
-          const par = pop.parent ? counts[pop.parent] : data?.n;
+        if (samePlot(gate, pl)) {
+          const par = pop.parent ? counts[pop.parent] : total;
           out.push({ pop, gate, gi, pct: par ? (100 * (counts[pop.id] ?? 0)) / par : 0 });
         }
       });
@@ -459,7 +507,7 @@ export function FlowViewer({
             <PopulationTree
               rows={rows}
               counts={counts}
-              total={data?.n ?? 0}
+              total={total}
               show={tubeShow}
               highlight={tubeBig}
               author={author}
@@ -471,6 +519,23 @@ export function FlowViewer({
               onEdit={(id, patch) => editPop(id, (p) => ({ ...p, ...patch }))}
               onDelete={deletePop}
             />
+            {cleanup.length > 0 && data && (
+              <CleanupList
+                gates={cleanup}
+                counts={counts}
+                total={data.n}
+                hidden={data.n - total}
+                open={showCleanup}
+                onOpen={(on) => {
+                  setShowCleanup(on);
+                  if (!on && selCleanup) select(null);
+                }}
+                author={author}
+                onSelect={(id) => select(id, 0)}
+                onHover={setHovered}
+                onDelete={deleteCleanup}
+              />
+            )}
             {author && pops.length > 1 && (
               <button
                 onClick={() => setCombining(true)}
@@ -485,7 +550,7 @@ export function FlowViewer({
             <Card className="p-4 text-sm">
               <p className="font-medium">{selPop.name}</p>
               <p className="mt-1 text-muted-foreground">
-                {pct(counts[selPop.id], selPop.parent ? counts[selPop.parent] : data?.n)} of{" "}
+                {pct(counts[selPop.id], selPop.parent ? counts[selPop.parent] : selCleanup ? data?.n : total)} of{" "}
                 {pops.find((p) => p.id === selPop.parent)?.name ?? "all events"} (
                 {(counts[selPop.id] ?? 0).toLocaleString()} events)
               </p>
@@ -534,15 +599,16 @@ export function FlowViewer({
                   panel={pl}
                   pops={pops}
                   sourcePop={pops.find((p) => p.id === pl.source)}
-                  sourceMask={pl.source ? (masks[pl.source] ?? null) : null}
-                  sourceCount={pl.source ? (counts[pl.source] ?? 0) : data.n}
+                  sourceMask={pl.source ? (masks[pl.source] ?? null) : opened ? null : clean}
+                  sourceCount={pl.source ? (counts[pl.source] ?? 0) : opened ? data.n : total}
+                  first={i >= automatic}
                   owner={owner}
                   colours={colours}
                   focus={focus}
                   focusColour={focusPop?.color ?? null}
                   big={big}
                   gates={panelGates(pl)}
-                  showGates={showGates}
+                  showGates={showGates || opened}
                   selected={selected}
                   selectedGate={gateSel}
                   hovered={hovered}
@@ -591,7 +657,8 @@ export function FlowViewer({
         <CombineDialog
           data={data}
           pops={pops}
-          initial={selPop?.id}
+          clean={clean}
+          initial={selCleanup ? undefined : selPop?.id}
           color={spareColor(pops.map((p) => p.color))}
           onClose={() => setCombining(false)}
           onCreate={(pop) => {
@@ -648,6 +715,10 @@ export function FlowViewer({
     </div>
   );
 }
+
+/** A gate and a plot on the same two channels, either way round. */
+const samePlot = (g: { x: string; y: string }, pl: PanelDef) =>
+  (g.x === pl.x && g.y === pl.y) || (g.x === pl.y && g.y === pl.x);
 
 function pct(n: number | undefined, of: number | undefined) {
   return of ? `${((100 * (n ?? 0)) / of).toFixed(1)}%` : "–";

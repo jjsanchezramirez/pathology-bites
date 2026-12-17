@@ -192,6 +192,29 @@ describe("deleting a flow case", () => {
 });
 
 describe("what may be saved", () => {
+  it("keeps a tube's cleanup gates", () => {
+    const cleanup = [
+      {
+        id: "cleanup-cells",
+        name: "No debris",
+        color: "#b45309",
+        gates: [
+          {
+            x: "FSC-A",
+            y: "SSC-A",
+            poly: [
+              [0.2, -0.02],
+              [1.02, -0.02],
+              [1.02, 1.02],
+            ],
+          },
+        ],
+      },
+    ];
+    const tubes = (raw() as { tubes: object[] }).tubes.map((t) => ({ ...t, cleanup }));
+    expect(parseCase(raw({ tubes })).tubes[0].cleanup).toEqual(cleanup);
+  });
+
   it("drops unknown fields and sets the data address itself", () => {
     const c = parseCase(raw({ mrn: "x" }));
     expect(c).not.toHaveProperty("mrn");

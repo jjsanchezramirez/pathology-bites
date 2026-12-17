@@ -42,6 +42,8 @@ export interface TubeDef {
   label: string;
   dataUrl: string;
   populations: PopDef[];
+  /** Hidden gates (time, singlets, debris). An event outside any of them is left out of every plot and count. */
+  cleanup?: PopDef[];
   panels: PanelDef[];
   /** Populations coloured when the tube opens. */
   show: string[];

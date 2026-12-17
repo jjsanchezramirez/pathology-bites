@@ -71,8 +71,19 @@ function gateTest(d: EventData, g: Gate): ((e: number) => boolean) | null {
   };
 }
 
-/** Membership of every population: inside its parent, its combination (if any) and all of its own gates. */
-export function computeMasks(d: EventData, pops: PopDef[]): Record<string, Uint8Array> {
+/** Events inside every cleanup gate; null when the tube has none. A gate on a channel it lacks is skipped. */
+export function cleanMask(d: EventData, cleanup: PopDef[] = []): Uint8Array | null {
+  const tests = cleanup.flatMap((p) => p.gates).flatMap((g) => gateTest(d, g) ?? []);
+  if (!tests.length) return null;
+  return Uint8Array.from({ length: d.n }, (_, e) => (tests.every((t) => t(e)) ? 1 : 0));
+}
+
+/** Membership of every population: inside its parent, its combination (if any) and all of its own gates, among the `clean` events. */
+export function computeMasks(
+  d: EventData,
+  pops: PopDef[],
+  clean: Uint8Array | null = null
+): Record<string, Uint8Array> {
   const byId = new Map(pops.map((p) => [p.id, p]));
   const out: Record<string, Uint8Array> = {};
   /** Computes what a population depends on first; undefined if there is no such population. */
@@ -90,7 +101,7 @@ export function computeMasks(d: EventData, pops: PopDef[]): Record<string, Uint8
     // A gate on a channel this tube lacks matches nothing, rather than silently everything.
     if (tests.some((t) => t === null)) return m;
     for (let e = 0; e < d.n; e++) {
-      if (par && !par[e]) continue;
+      if ((clean && !clean[e]) || (par && !par[e])) continue;
       if (c && (!add.some((x) => x![e]) || subtract.some((x) => x![e]))) continue;
       let ok = true;
       for (const t of tests) if (!t!(e)) { ok = false; break; }

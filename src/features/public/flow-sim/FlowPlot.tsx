@@ -96,6 +96,8 @@ interface Props {
   onGatePoly: (popId: string, gi: number, poly: Pt[]) => void;
   onDrawn: (poly: Pt[]) => void;
   onPanel: (p: PanelDef) => void;
+  /** Goes before the other plots. */
+  first?: boolean;
   /** Absent for automatic plots, which stay as long as their population does. */
   onRemove?: () => void;
   /** Scale of each marker channel; absent = biexponential. */
@@ -314,7 +316,7 @@ export function FlowPlot(props: Props) {
 
   return (
     <div
-      className="overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs"
+      className={`overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xs ${props.first ? "order-first" : ""}`}
       style={sourcePop ? { borderColor: `${sourcePop.color}66` } : undefined}
     >
       {/* Which events this plot shows, tinted with that population's color. */}
