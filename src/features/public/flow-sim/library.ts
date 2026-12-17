@@ -34,6 +34,33 @@ export async function deleteFlowTube(id: string, tube: string, base: string | nu
   return reply.version;
 }
 
+/**
+ * Upload a new case, one tube at a time (each request stays small), then add it to the library.
+ * The tubes come from makeTube; returns the new case's id.
+ */
+export async function uploadFlowCase(
+  tubes: unknown[],
+  onTube?: (i: number) => void
+): Promise<string> {
+  const hex = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0"));
+  const id = `case-${hex.join("")}`;
+  const send = async (path: string, body: unknown) => {
+    const r = await fetch(`/api/admin/flow/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const reply = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(reply?.error ?? `upload: ${r.status}`);
+  };
+  for (const [i, tube] of tubes.entries()) {
+    onTube?.(i);
+    await send(`${id}/tube${i + 1}`, tube);
+  }
+  await send(id, { tubes: tubes.map((_, i) => `tube${i + 1}`) });
+  return id;
+}
+
 /** "tube3" -> 3. A tube keeps its number when another one is deleted. */
 export const tubeNumber = (id: string) => Number(id.replace(/^tube/, ""));
 

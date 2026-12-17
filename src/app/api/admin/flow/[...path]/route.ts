@@ -3,9 +3,12 @@ import { saveCaseSchema } from "@/features/admin/flow/case-schema";
 import {
   deleteFlowCase,
   deleteFlowTube,
+  publishUploadedCase,
+  putUploadedTube,
   readLibraryFile,
   saveFlowCase,
 } from "@/features/admin/flow/flow-store";
+import { publishCaseSchema, uploadTubeSchema } from "@/features/admin/flow/upload-schema";
 import type { CaseDef } from "@/features/public/flow-sim/types";
 import { requireAdmin } from "@/shared/utils/api/api-guard";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
@@ -153,6 +156,59 @@ export async function PUT(request: Request, { params }: Context) {
  *       409:
  *         description: For a tube, the case was saved since that version
  */
+/**
+ * @swagger
+ * /api/admin/flow/{path}:
+ *   post:
+ *     summary: Upload a flow cytometry case
+ *     description: >-
+ *       Builds a new case in two steps. POST {case id}/{tube id} stores one tube; the body holds only
+ *       event values (12-bit, at most 30,000 events) and channel names from a fixed list, as the
+ *       browser makes them from an FCS file. POST {case id} with the tube ids then adds the case to
+ *       the library. A case id already listed, saved or deleted is refused. Admins only.
+ *     tags:
+ *       - Admin
+ *     parameters:
+ *       - in: path
+ *         name: path
+ *         required: true
+ *         schema:
+ *           type: string
+ *         example: case-0123456789ab/tube1
+ *     responses:
+ *       200:
+ *         description: Stored, or added to the library
+ *       400:
+ *         description: Not a valid tube, or a tube is missing
+ *       401:
+ *         description: Not signed in
+ *       403:
+ *         description: Not an admin
+ *       409:
+ *         description: The case id is already used
+ */
+export async function POST(request: Request, { params }: Context) {
+  const auth = requireAdmin(request);
+  if (auth instanceof NextResponse) return auth;
+
+  const { path } = await params;
+  if (path.length === 2) {
+    const tube = await parseBody(request, uploadTubeSchema);
+    if (tube instanceof NextResponse) return tube;
+    const result = await putUploadedTube(path[0], path[1], tube);
+    if (result === "taken") return apiError("That case id is already used", 409);
+    if (result === "bad-data") return apiError("The tube's data is not valid", 400);
+    return NextResponse.json({ stored: true });
+  }
+  if (path.length !== 1) return apiError("Not found", 404);
+  const body = await parseBody(request, publishCaseSchema);
+  if (body instanceof NextResponse) return body;
+  const result = await publishUploadedCase(path[0], body.tubes);
+  if (result === "taken") return apiError("That case id is already used", 409);
+  if (result === "missing-tube") return apiError("A tube was not uploaded", 400);
+  return NextResponse.json({ id: path[0] });
+}
+
 export async function DELETE(request: Request, { params }: Context) {
   const auth = requireAdmin(request);
   if (auth instanceof NextResponse) return auth;

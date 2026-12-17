@@ -31,6 +31,7 @@ import {
   type FlowCase,
 } from "@/features/public/flow-sim/library";
 import { toast } from "@/shared/utils/ui/toast";
+import { FlowUploadDialog } from "./flow-upload-dialog";
 
 const markers = (c: FlowCase) => [...new Set(c.tubes.flatMap((t) => markersOf(t.channels)))];
 
@@ -75,7 +76,9 @@ export function FlowTab() {
           searchValue={search}
           searchPlaceholder="Search by title or marker..."
           onSearchChange={setSearch}
-        />
+        >
+          <FlowUploadDialog />
+        </TableControlBar>
         {failed ? (
           <EmptyState
             title="The cases could not be loaded"
