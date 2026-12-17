@@ -25,7 +25,7 @@ import { lineageColor, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { PopulationTree } from "./PopulationTree";
 import { readSavedCase } from "./saved-case";
-import { extent, SCALES, type ScaleMode } from "./scale";
+import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { CaseDef, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
 
@@ -103,18 +103,18 @@ export function FlowViewer({
   const [showGates, setShowGates] = useState(false);
   /** The cleanup gates are on view, with the events they remove. */
   const [showCleanup, setShowCleanup] = useState(false);
-  const [fit, setFit] = useState(true);
   const [author, setAuthor] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [combining, setCombining] = useState(false);
-  // Viewing choices, never saved with the case: axis scales, and channels a student has switched.
-  const [scales, setScales] = useState<Record<string, ScaleMode>>({});
+  // Viewing choices, never saved with the case: what each channel's axes show, and channels a student has switched.
+  const [views, setViews] = useState<Record<string, AxisView>>({});
   const [axes, setAxes] = useState<Record<string, PanelDef>>({});
-  const cycleScale = (ch: string) =>
-    setScales((s) => ({ ...s, [ch]: SCALES[(SCALES.indexOf(s[ch] ?? "biex") + 1) % SCALES.length] }));
-
-  /** The range each plot opened with. Kept, so that editing and the cleanup gates never move the events. */
-  const held = useRef(new Map<string, Ranges>());
+  /** The range each fitted axis was given. Kept, so that editing and the cleanup gates never move the events. */
+  const held = useRef(new Map<string, [number, number]>());
+  const toNextView = (id: string) => {
+    for (const key of held.current.keys()) if (JSON.parse(key)[0] === id) held.current.delete(key);
+    setViews((v) => ({ ...v, [id]: nextView(v[id], !!data?.channels.find((c) => c.id === id)?.scatter) }));
+  };
 
   const open = (c: CaseDef) => {
     held.current.clear();
@@ -205,31 +205,33 @@ export function FlowViewer({
       : [];
     return [...own, ...missing.map(({ x, y }): PanelDef => ({ x, y }))];
   }, [tube.panels, pops, data, opened, listed]);
-  // Zoom each plot's axes to the events it shows, plus the gates drawn on it.
-  // A range is worked out once and then held; pressing Fit works it out again.
+  // An axis on view "fit" zooms to the events its plot shows, plus the gates drawn there.
+  // The range is worked out once and then held, until the axis is fitted again.
   const ranges = useMemo<(Ranges | null)[]>(() => {
-    if (!data || !masks || !fit) return [];
+    if (!data || !masks) return [];
     return panels.map((saved, i) => {
       const pl = axes[`${tube.id}:${i}`] ?? saved;
-      const key = JSON.stringify([tube.id, pl.x, pl.y, pl.source]);
-      const known = held.current.get(key);
-      if (known) return known;
+      const fitted = [pl.x, pl.y].filter((id) => views[id] === "fit");
+      if (!fitted.length) return null;
       const own = pops.filter((p) => p.parent === pl.source).flatMap((p) => p.gates);
-      const range: Ranges = Object.fromEntries(
-        [pl.x, pl.y].flatMap((id) => {
+      return Object.fromEntries(
+        fitted.flatMap((id) => {
+          const key = JSON.stringify([id, tube.id, pl.x, pl.y, pl.source]);
+          const known = held.current.get(key);
+          if (known) return [[id, known]];
           const ci = data.channels.findIndex((c) => c.id === id);
           if (ci < 0) return [];
           const corners = own.flatMap((g) =>
             g.poly.flatMap(([u, v]) => [...(g.x === id ? [u] : []), ...(g.y === id ? [v] : [])])
           );
           const mask = pl.source ? (masks[pl.source] ?? null) : null;
-          return [[id, extent(data.a, data.channels.length, ci, corners, mask)]];
+          const range = extent(data.a, data.channels.length, ci, corners, mask);
+          held.current.set(key, range);
+          return [[id, range]];
         })
       );
-      held.current.set(key, range);
-      return range;
     });
-  }, [data, masks, fit, pops, tube.id, panels, axes]);
+  }, [data, masks, views, pops, tube.id, panels, axes]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
   const tubeBig = useMemo(() => highlight[tube.id] ?? [], [highlight, tube.id]);
   const big = useMemo(
@@ -517,19 +519,6 @@ export function FlowViewer({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              held.current.clear();
-              setFit((v) => !v);
-            }}
-            aria-pressed={fit}
-            title="Zoom each axis to its events"
-            className={fit ? "border-primary bg-primary/10 text-primary" : ""}
-          >
-            Fit
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
             onClick={() => setAuthor((v) => !v)}
             disabled={version === undefined}
             aria-pressed={author}
@@ -660,9 +649,9 @@ export function FlowViewer({
                 return (
                 <FlowPlot
                   key={key}
-                  scales={scales}
+                  views={views}
                   ranges={ranges[i] ?? null}
-                  onCycleScale={cycleScale}
+                  onNextView={toNextView}
                   data={data}
                   panel={pl}
                   pops={pops}

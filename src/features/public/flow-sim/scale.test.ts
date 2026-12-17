@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extent, fitScale, fitTicks, declutter, markerTicks, SCALES, scaleFor, type ScaleMode } from "./scale";
+import { extent, fitScale, fitTicks, declutter, markerTicks, nextView, scaleFor, scaleOf, type AxisView, type ScaleMode } from "./scale";
 
 describe("flow-sim axis scales", () => {
   it("leaves the stored biexponential positions untouched", () => {
@@ -21,7 +21,7 @@ describe("flow-sim axis scales", () => {
   });
 
   it("puts no tick off the axis", () => {
-    for (const mode of SCALES) for (const t of markerTicks(mode)) expect(t.u >= 0 && t.u <= 1).toBe(true);
+    for (const mode of ["biex", "log", "arcsinh"] as ScaleMode[]) for (const t of markerTicks(mode)) expect(t.u >= 0 && t.u <= 1).toBe(true);
   });
 
   it("drops labels that would overlap, keeping zero and the decades", () => {
@@ -56,5 +56,18 @@ describe("fitting an axis to its events", () => {
   it("drops ticks that fall outside", () => {
     const ticks = [0.1, 0.45, 0.9].map((u) => ({ u, label: "", major: true }));
     expect(fitTicks(ticks, null, fitScale(null, [0.3, 0.6]))).toHaveLength(1);
+  });
+});
+
+describe("axis views", () => {
+  it("starts at the full range and steps through fit, log and arcsinh", () => {
+    let view: AxisView | undefined;
+    const seen = [1, 2, 3, 4].map(() => (view = nextView(view, false)));
+    expect(seen).toEqual(["fit", "log", "arcsinh", "full"]);
+    expect([undefined, "full", "fit"].map((v) => scaleOf(v as AxisView))).toEqual(["biex", "biex", "biex"]);
+  });
+  it("only fits a scatter axis", () => {
+    expect(nextView(undefined, true)).toBe("fit");
+    expect(nextView("fit", true)).toBe("full");
   });
 });

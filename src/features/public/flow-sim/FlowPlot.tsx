@@ -7,14 +7,14 @@ import { gateAround } from "./autogate";
 import { keysTaken, movePoly, nearestOnOutline, smallestAt } from "./edit-gate";
 import { drawPlot, M } from "./render";
 import { AxisPicker } from "./AxisPicker";
-import { fitScale, fitTicks, markerTicks, SCALE_NAME, scaleFor, type ScaleMode } from "./scale";
+import { fitScale, fitTicks, markerTicks, scaleFor, scaleOf, viewName, type AxisView } from "./scale";
 import type { EventData, Gate, PanelDef, PopDef, Pt } from "./types";
 
 /** One axis of a plot: scatter and time are always linear, markers use one of the log scales. */
-function axisFor(data: EventData, i: number, scales: Record<string, ScaleMode>, ranges: Ranges | null) {
+function axisFor(data: EventData, i: number, views: Record<string, AxisView>, ranges: Ranges | null) {
   const ch = data.channels[i];
-  if (!ch) return { title: "", ticks: [], scale: null, marker: false, mode: null };
-  const mode = ch.scatter ? null : (scales[ch.id] ?? "biex");
+  if (!ch) return { title: "", ticks: [], scale: null, view: "" };
+  const mode = ch.scatter ? null : scaleOf(views[ch.id]);
   const base = mode ? scaleFor(mode) : null;
   const range = ranges?.[ch.id];
   const scale = range ? fitScale(base, range) : base;
@@ -23,8 +23,7 @@ function axisFor(data: EventData, i: number, scales: Record<string, ScaleMode>, 
     title: ch.id,
     ticks: range ? fitTicks(ticks, base, scale!) : ticks,
     scale,
-    marker: !!mode,
-    mode: mode && SCALE_NAME[mode],
+    view: viewName(views[ch.id], ch.scatter),
   };
 }
 
@@ -98,12 +97,12 @@ interface Props {
   onPanel: (p: PanelDef) => void;
   /** Absent for automatic plots, which stay as long as their population does. */
   onRemove?: () => void;
-  /** Scale of each marker channel; absent = biexponential. */
-  scales: Record<string, ScaleMode>;
-  /** null = every axis shows its full range. */
+  /** What each channel's axes show; absent = the full range. */
+  views: Record<string, AxisView>;
+  /** Zoomed range of each channel on view "fit". */
   ranges: Ranges | null;
-  /** Move a marker channel to its next log scale. */
-  onCycleScale: (channel: string) => void;
+  /** Move a channel to its next view. */
+  onNextView: (channel: string) => void;
 }
 
 /** A press on a gate that may turn into a drag. */
@@ -160,8 +159,8 @@ export function FlowPlot(props: Props) {
     };
   }, []);
 
-  const xAxis = useMemo(() => axisFor(data, xi, props.scales, props.ranges), [data, xi, props.scales, props.ranges]);
-  const yAxis = useMemo(() => axisFor(data, yi, props.scales, props.ranges), [data, yi, props.scales, props.ranges]);
+  const xAxis = useMemo(() => axisFor(data, xi, props.views, props.ranges), [data, xi, props.views, props.ranges]);
+  const yAxis = useMemo(() => axisFor(data, yi, props.views, props.ranges), [data, yi, props.views, props.ranges]);
 
   useEffect(() => {
     if (!visible || !cv.current || size < 80 || xi < 0 || yi < 0) return;
@@ -575,22 +574,18 @@ export function FlowPlot(props: Props) {
                     onChange={(x) => props.onPanel({ ...panel, x })}
                     style={{ left: M.l, top: size - 18, width: pw, height: 18 }}
                   />
-                  {yAxis.marker && (
-                    <AxisScale
-                      channel={panel.y}
-                      mode={yAxis.mode}
-                      onClick={() => props.onCycleScale(panel.y)}
-                      style={{ left: 18, top: M.t, width: M.l - 18, height: ph }}
-                    />
-                  )}
-                  {xAxis.marker && (
-                    <AxisScale
-                      channel={panel.x}
-                      mode={xAxis.mode}
-                      onClick={() => props.onCycleScale(panel.x)}
-                      style={{ left: M.l, top: M.t + ph, width: pw, height: M.b - 18 }}
-                    />
-                  )}
+                  <AxisScale
+                    channel={panel.y}
+                    view={yAxis.view}
+                    onClick={() => props.onNextView(panel.y)}
+                    style={{ left: 18, top: M.t, width: M.l - 18, height: ph }}
+                  />
+                  <AxisScale
+                    channel={panel.x}
+                    view={xAxis.view}
+                    onClick={() => props.onNextView(panel.x)}
+                    style={{ left: M.l, top: M.t + ph, width: pw, height: M.b - 18 }}
+                  />
                 </>
               )}
             </>
@@ -602,22 +597,22 @@ export function FlowPlot(props: Props) {
   );
 }
 
-/** The tick numbers of a marker axis: tap to change scale. */
+/** The tick numbers of an axis: click for its next view. */
 function AxisScale({
   channel,
-  mode,
+  view,
   onClick,
   style,
 }: {
   channel: string;
-  mode: string | null;
+  view: string;
   onClick: () => void;
   style: React.CSSProperties;
 }) {
   return (
     <button
-      aria-label={`Change ${channel} scale (now ${mode})`}
-      title={`Scale: ${mode}. Tap to change.`}
+      aria-label={`Change ${channel} view (now ${view})`}
+      title={`${channel}: ${view}. Click to change.`}
       onClick={onClick}
       className="absolute cursor-pointer rounded-md hover:bg-slate-900/5"
       style={style}

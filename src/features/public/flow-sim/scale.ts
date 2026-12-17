@@ -7,8 +7,26 @@ import type { Tick } from "./types";
  * positions, so gates and counts never change when the axis does.
  */
 export type ScaleMode = "biex" | "log" | "arcsinh";
-export const SCALES: ScaleMode[] = ["biex", "log", "arcsinh"];
-export const SCALE_NAME: Record<ScaleMode, string> = { biex: "biex", log: "log", arcsinh: "arcsinh" };
+
+/**
+ * What an axis shows. "full" is the stored scale over its whole range (biexponential for markers,
+ * linear for scatter) and is where every axis starts; "fit" is that scale zoomed to the events.
+ */
+export type AxisView = "full" | "fit" | "log" | "arcsinh";
+const MARKER_VIEWS: AxisView[] = ["full", "fit", "log", "arcsinh"];
+const SCATTER_VIEWS: AxisView[] = ["full", "fit"];
+
+/** The view a click on the axis numbers moves to. */
+export function nextView(view: AxisView | undefined, scatter: boolean): AxisView {
+  const views = scatter ? SCATTER_VIEWS : MARKER_VIEWS;
+  return views[(views.indexOf(view ?? "full") + 1) % views.length];
+}
+export const scaleOf = (view: AxisView | undefined): ScaleMode =>
+  view === "log" || view === "arcsinh" ? view : "biex";
+export function viewName(view: AxisView | undefined, scatter: boolean): string {
+  if (view === "fit") return "fit to events";
+  return scatter ? "full range" : scaleOf(view) === "biex" ? "biexponential" : scaleOf(view);
+}
 
 const TOP = 262144;
 const logicle = new Logicle(TOP, 1, 4.5, 0);
