@@ -210,7 +210,7 @@ export function FlowPlot(props: Props) {
     return [xAxis.scale?.toStored(u) ?? u, yAxis.scale?.toStored(v) ?? v];
   };
 
-  // Drawing: click adds a point; Finish / Enter / clicking the first point closes; Backspace undoes; Esc cancels.
+  // Drawing: click adds a point; Enter or clicking the first point closes; Backspace undoes; Esc cancels.
   const finish = () => {
     if (draft && draft.length >= 3) props.onDrawn(draft);
     setDraft(null);
@@ -351,7 +351,7 @@ export function FlowPlot(props: Props) {
               <Wand2 className="h-3 w-3" /> Auto
             </button>
             <button
-              title={draft ? "Cancel drawing (Esc)" : "Draw a gate on this plot"}
+              title={draft ? "Cancel (Esc)" : "Draw a gate: click around the cells, then click the first point or press Enter to close it. Backspace takes back a point."}
               onClick={() => {
                 setPicking(false);
                 setDraft(draft ? null : []);
@@ -597,40 +597,6 @@ export function FlowPlot(props: Props) {
           )
         )}
       </div>
-      {draft && (
-        <div className="mt-1 flex items-center gap-1 rounded-md border bg-muted/40 p-1 text-[11px]">
-          <span className="flex-1 px-1 text-muted-foreground">
-            {draft.length === 0
-              ? "Click to place points"
-              : draft.length < 3
-                ? `${draft.length} point${draft.length > 1 ? "s" : ""}, keep clicking`
-                : `${draft.length} points`}
-          </span>
-          <button
-            onClick={undo}
-            disabled={!draft.length}
-            className="rounded px-1.5 py-0.5 hover:bg-muted disabled:opacity-40"
-            title="Remove the last point (Backspace)"
-          >
-            Undo
-          </button>
-          <button
-            onClick={() => setDraft(null)}
-            className="rounded px-1.5 py-0.5 hover:bg-muted"
-            title="Cancel (Esc)"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={finish}
-            disabled={draft.length < 3}
-            className="rounded bg-primary px-2 py-0.5 font-medium text-primary-foreground disabled:opacity-40"
-            title="Close the gate (Enter, or click the first point)"
-          >
-            Done
-          </button>
-        </div>
-      )}
       </div>
     </div>
   );

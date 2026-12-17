@@ -19,6 +19,7 @@ import { ColorField } from "./ColorField";
 import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
+import { suggestNames } from "./gate-names";
 import { lightChainPanels } from "./light-chains";
 import { lineageColor, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
@@ -332,6 +333,47 @@ export function FlowViewer({
       editPop(popId, (p) => ({ ...p, gates: [...p.gates.slice(0, gi), gate, ...p.gates.slice(gi)] }))
     );
   };
+  /**
+   * Showing another population on the plot of the selected gate moves the gate there: same outline,
+   * now counted inside that population. Returns false when there is nothing to move.
+   */
+  const reparent = (i: number, np: PanelDef): boolean => {
+    const was = panels[i];
+    const shownNow = axes[`${tube.id}:${i}`] ?? was;
+    const pop = gateSel && pops.find((p) => p.id === gateSel.popId);
+    if (!pop || pop.combine || shownNow.source === np.source || !samePlot(np, shownNow)) return false;
+    if (!pop.gates[gateSel.gi] || !samePlot(pop.gates[gateSel.gi], np) || pop.parent === np.source) return false;
+    if (np.source && subtree(pops, pop.id).has(np.source)) {
+      toast.warning(`${pops.find((p) => p.id === np.source)?.name} is built from ${pop.name}, so ${pop.name} can't go inside it.`);
+      return false;
+    }
+    const before = { parent: pop.parent, panels: tube.panels };
+    editPop(pop.id, (p) => ({ ...p, parent: np.source }));
+    offerUndo(`${pop.name} is now inside ${pops.find((p) => p.id === np.source)?.name ?? "all events"}`, () =>
+      edit((t) => ({
+        ...t,
+        populations: t.populations.map((p) => (p.id === pop.id ? { ...p, parent: before.parent } : p)),
+        panels: before.panels,
+      }))
+    );
+    return true;
+  };
+  /** Suggested names for the gate just drawn, as if it lay inside `parent`. */
+  const namesFor = (g: Pending, parent: string | undefined): string[] => {
+    if (!data) return [];
+    const id = "new gate";
+    const pop: PopDef = { id, name: "", color: "", parent, gates: [{ x: g.x, y: g.y, poly: g.poly }] };
+    return suggestNames({
+      data,
+      x: g.x,
+      y: g.y,
+      inside: computeMasks(data, [...pops, pop], clean)[id],
+      from: parent ? (masks?.[parent] ?? null) : clean,
+      clean,
+      parent: pops.find((p) => p.id === parent),
+      used: pops.map((p) => p.name),
+    });
+  };
   const dialogOpen = combining || pending !== null || conflict !== null;
   useEffect(() => {
     if (!author || !gateSel || dialogOpen) return;
@@ -398,6 +440,12 @@ export function FlowViewer({
     setDirty(true);
   };
 
+  /** A plot shows this gate's axes with its parent's events. */
+  const hasPlot = (pop: PopDef, gate: { x: string; y: string }) =>
+    panels.some((p, i) => {
+      const pl = axes[`${tube.id}:${i}`] ?? p;
+      return pl.source === (pop.parent ?? undefined) && samePlot(gate, pl);
+    });
   const panelGates = (pl: PanelDef): PlotGate[] => {
     const out: PlotGate[] = [];
     if (opened && !pl.source)
@@ -408,10 +456,10 @@ export function FlowViewer({
     if (!author && !showGates) return out;
     for (const pop of pops) {
       // A gate belongs on the plot it was drawn from: same axes, showing its parent's events.
-      if (!author && (pop.parent ?? undefined) !== pl.source) continue;
       if (!author && !tubeShow.includes(pop.id) && pop.id !== selected) continue;
       pop.gates.forEach((gate, gi) => {
         if (samePlot(gate, pl)) {
+          if (!author && (pop.parent ?? undefined) !== pl.source && hasPlot(pop, gate)) return;
           const par = pop.parent ? counts[pop.parent] : total;
           out.push({ pop, gate, gi, pct: par ? (100 * (counts[pop.id] ?? 0)) / par : 0 });
         }
@@ -642,6 +690,7 @@ export function FlowViewer({
                   }}
                   onPanel={(np) => {
                         if (!author) return setAxes((a) => ({ ...a, [key]: np }));
+                        reparent(i, np);
                         keep(np);
                       }}
                       onRemove={
@@ -727,6 +776,7 @@ export function FlowViewer({
       <NewGateDialog
         pending={pending}
         pops={pops}
+        namesFor={namesFor}
         onClose={() => setPending(null)}
         onCreate={(pop) => {
           addPop(pop);
@@ -817,28 +867,37 @@ function GateList({
 function NewGateDialog({
   pending,
   pops,
+  namesFor,
   onClose,
   onCreate,
   onNarrow,
 }: {
   pending: Pending | null;
   pops: PopDef[];
+  namesFor: (g: Pending, parent: string | undefined) => string[];
   onClose: () => void;
   onCreate: (p: PopDef) => void;
   onNarrow: (id: string, poly: Pt[], x: string, y: string) => void;
 }) {
   const [mode, setMode] = useState<"new" | "narrow">("new");
-  const [name, setName] = useState("");
+  const [typed, setName] = useState<string | null>(null);
   const [parent, setParent] = useState<string>("");
   const [target, setTarget] = useState<string>("");
   const [picked, setPicked] = useState<string | null>(null);
+  const ideas = useMemo(
+    () => (pending ? namesFor(pending, parent || undefined) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pending, parent]
+  );
+  // The likeliest name stands in the box, selected, until one is typed or picked.
+  const name = typed ?? ideas[0] ?? "";
   // Follows the name as it is typed, until a swatch is chosen.
   const color = picked ?? lineageColor(name) ?? spareColor(pops.map((p) => p.color));
 
   useEffect(() => {
     if (!pending) return;
     setMode("new");
-    setName("");
+    setName(null);
     setParent(pending.source ?? "");
     setTarget(pops[0]?.id ?? "");
     setPicked(null);
@@ -885,6 +944,7 @@ function NewGateDialog({
                 <span className="text-xs text-muted-foreground">Name</span>
                 <input
                   autoFocus
+                  onFocus={(e) => typed === null && e.target.select()}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && submit()}
@@ -892,6 +952,21 @@ function NewGateDialog({
                   className="mt-0.5 w-full rounded border bg-background px-2 py-1.5"
                 />
               </label>
+              {ideas.length > 1 && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggested names">
+                  {ideas.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setName(n)}
+                      aria-pressed={n === name}
+                      className={`rounded-full border px-2 py-0.5 text-xs ${n === name ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              )}
               <label className="block">
                 <span className="text-xs text-muted-foreground">Inside</span>
                 <select value={parent} onChange={(e) => setParent(e.target.value)} className="mt-0.5 w-full rounded-md border bg-background px-2 py-1.5">
