@@ -15,7 +15,9 @@ import {
 import { readSavedCase } from "@/features/public/flow-sim/saved-case";
 import { caseName, type FlowCase, type LibraryCase } from "@/features/public/flow-sim/library";
 import type { CaseDef } from "@/features/public/flow-sim/types";
+import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { CASE_ID, TUBE_ID } from "./case-schema";
+import { checkPlanes, type UploadTube } from "./upload-schema";
 
 const BUCKET = "pathology-bites-sources";
 const LIBRARY = "cases/flow/library/";
@@ -225,4 +227,63 @@ export async function deleteFlowTube(
   // Nothing points at the files any more and copies are kept, so a leftover does no harm.
   await Promise.allSettled(keys.map((key) => deleteFromR2(key, BUCKET)));
   return { status: "deleted", version };
+}
+
+/** A case id an upload may use: never one that is listed, saved or deleted. */
+async function isFreshId(id: string): Promise<boolean> {
+  if (!/^case-[0-9a-f]{12}$/.test(id)) return false;
+  const [index, saved, gone] = await Promise.all([
+    readIndex(),
+    readLibraryFile(`${id}/case.json`),
+    listR2Files({ bucket: BUCKET, prefix: `${DELETED}${id}/`, maxKeys: 1 }),
+  ]);
+  return !index.some((c) => c.id === id) && !saved && gone.files.length === 0;
+}
+
+/**
+ * Store one uploaded tube of a case not yet in the library. The tube is checked by the route's
+ * schema; here its values are, and they are kept compressed as pack_events.mjs keeps them.
+ */
+export async function putUploadedTube(
+  id: string,
+  tubeId: string,
+  tube: UploadTube
+): Promise<"stored" | "taken" | "bad-data"> {
+  if (!TUBE_ID.test(tubeId)) return "bad-data";
+  if (!(await isFreshId(id))) return "taken";
+  const bytes = new Uint8Array(Buffer.from(tube.data, "base64"));
+  if (checkPlanes(bytes, tube.events, tube.channels.length)) return "bad-data";
+  const packed = brotliCompressSync(bytes, {
+    params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_LGWIN]: 24 },
+  });
+  const meta = JSON.stringify({ format: "p12", events: tube.events, channels: tube.channels });
+  const put = async (name: string, body: Uint8Array | string, type: string) => {
+    const key = `${LIBRARY}${id}/${tubeId}/${name}`;
+    // A repeated upload of the same tube (after a failed one) replaces what it left.
+    const old = await getVersionedFile(BUCKET, key);
+    if (!(await putFileIfVersion(BUCKET, key, body, type, old?.version ?? null)))
+      throw new Error(`flow upload ${id}/${tubeId}: ${name} changed while writing`);
+  };
+  await put("events.p12.br", new Uint8Array(packed), "application/octet-stream");
+  await put("channels.json", meta, "application/json");
+  return "stored";
+}
+
+/** Add an uploaded case to the library once all its tubes are stored. */
+export async function publishUploadedCase(
+  id: string,
+  tubeIds: string[]
+): Promise<"published" | "taken" | "missing-tube"> {
+  if (!(await isFreshId(id))) return "taken";
+  const tubes: LibraryCase["tubes"] = [];
+  for (const t of tubeIds) {
+    const [meta, events] = await Promise.all([
+      readLibraryFile(`${id}/${t}/channels.json`),
+      readLibraryFile(`${id}/${t}/events.p12.br`),
+    ]);
+    if (!meta || !events) return "missing-tube";
+    tubes.push({ id: t, channels: readJson(meta.body).channels.map((c: { id: string }) => c.id) });
+  }
+  await changeIndex((all) => (all.some((c) => c.id === id) ? null : [...all, { id, tubes }]));
+  return "published";
 }

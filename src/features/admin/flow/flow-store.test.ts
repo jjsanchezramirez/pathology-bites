@@ -50,6 +50,8 @@ import {
   deleteFlowCase,
   deleteFlowTube,
   listFlowCases,
+  publishUploadedCase,
+  putUploadedTube,
   readLibraryFile,
   saveFlowCase,
 } from "./flow-store";
@@ -252,6 +254,55 @@ describe("deleting a tube", () => {
     const now = r.status === "deleted" ? r.version : null;
     expect((await deleteFlowTube(ID, "tube2", now)).status).toBe("last-tube");
     expect(await tubes()).toEqual(["tube2"]);
+  });
+});
+
+describe("uploading a case", () => {
+  const NEW = "case-00000000beef";
+  const tube = {
+    events: 100,
+    channels: [
+      { id: "SSC-A", scatter: true, ticks: [] },
+      { id: "CD45", scatter: false, ticks: [] },
+    ],
+    data: Buffer.alloc(400).toString("base64"),
+  };
+
+  it("stores tubes, then lists the case", async () => {
+    expect(await putUploadedTube(NEW, "tube1", tube)).toBe("stored");
+    expect(files.has(`${LIB}${NEW}/tube1/events.p12.br`)).toBe(true);
+    expect(JSON.parse(files.get(`${LIB}${NEW}/tube1/channels.json`)!.body)).toEqual({
+      format: "p12",
+      ...tube,
+      data: undefined,
+    });
+    expect(await putUploadedTube(NEW, "tube1", tube)).toBe("stored"); // a retry
+    expect(await publishUploadedCase(NEW, ["tube1", "tube2"])).toBe("missing-tube");
+    expect(await publishUploadedCase(NEW, ["tube1"])).toBe("published");
+    const listed = (await listFlowCases()).find((c) => c.id === NEW);
+    expect(listed?.tubes).toEqual([{ id: "tube1", channels: ["SSC-A", "CD45"] }]);
+  });
+
+  it("never touches a case that exists, was deleted, or is the demo", async () => {
+    const before = [...files.keys()];
+    expect(await putUploadedTube(ID, "tube9", tube)).toBe("taken");
+    expect(await publishUploadedCase(ID, ["tube1"])).toBe("taken");
+    expect(await putUploadedTube("lbcl", "tube1", tube)).toBe("taken");
+    files.set(`cases/flow/deleted/${NEW}/entry.json`, { body: "{}", version: "d" });
+    expect(await putUploadedTube(NEW, "tube1", tube)).toBe("taken");
+    files.delete(`cases/flow/deleted/${NEW}/entry.json`);
+    expect([...files.keys()]).toEqual(before);
+  });
+
+  it("refuses values out of range or a wrong count", async () => {
+    const bad = Buffer.alloc(400);
+    bad[0] = 16;
+    expect(await putUploadedTube(NEW, "tube1", { ...tube, data: bad.toString("base64") })).toBe(
+      "bad-data"
+    );
+    expect(await putUploadedTube(NEW, "tube1", { ...tube, events: 101 })).toBe("bad-data");
+    expect(await putUploadedTube(NEW, "../x", tube)).toBe("bad-data");
+    expect([...files.keys()].some((k) => k.includes(NEW))).toBe(false);
   });
 });
 
