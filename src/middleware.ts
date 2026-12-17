@@ -55,6 +55,7 @@ const ADMIN_ONLY_PAGES = [
   "/admin/questions/metadata",
   "/admin/api-test",
   "/admin/kb-reviews",
+  "/admin/flow",
 ];
 
 /** /admin pages that need one specific permission (admins hold every permission). */

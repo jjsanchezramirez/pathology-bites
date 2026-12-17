@@ -105,6 +105,13 @@ export const adminNavigationSections: NavigationSection[] = [
         adminOnly: true,
       },
       {
+        name: "Flow Cytometry",
+        href: "/admin/flow",
+        icon: "ChartScatter",
+        requiredPermission: "lessons.manage",
+        adminOnly: true,
+      },
+      {
         name: "Knowledge Reviews",
         href: "/admin/kb-reviews",
         icon: "ClipboardList",
