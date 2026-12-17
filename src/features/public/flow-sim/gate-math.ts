@@ -1,3 +1,4 @@
+import { flowDataUrl } from "./data-url";
 import type { EventData, Gate, PopDef, Pt } from "./types";
 
 export function inPoly(p: Pt[], x: number, y: number): boolean {
@@ -120,9 +121,14 @@ export function ownerOf(n: number, masks: Record<string, Uint8Array>, shown: Pop
 }
 
 export async function loadEvents(dataUrl: string): Promise<EventData> {
+  const get = async (file: string) => {
+    const r = await fetch(flowDataUrl(`${dataUrl}/${file}`));
+    if (!r.ok) throw new Error(`${file}: ${r.status}`);
+    return r;
+  };
   const [meta, buf] = await Promise.all([
-    fetch(`${dataUrl}/channels.json`).then((r) => r.json()),
-    fetch(`${dataUrl}/events.u16`).then((r) => r.arrayBuffer()),
+    get("channels.json").then((r) => r.json()),
+    get("events.u16").then((r) => r.arrayBuffer()),
   ]);
   return { n: meta.events, channels: meta.channels, a: new Uint16Array(buf) };
 }

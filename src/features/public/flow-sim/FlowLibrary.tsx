@@ -10,11 +10,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
+import { flowDataUrl } from "./data-url";
 import { FlowViewer } from "./FlowViewer";
 import { caseFromEntry, caseName, type LibraryCase } from "./library";
 import type { CaseDef } from "./types";
 
-/** Local only: written by the FCS viewer repo's scripts/export-library.ts (public/data/ is gitignored). */
+/** Written by the FCS viewer repo's scripts/export-library.ts; see flowDataUrl for where it is read from. */
 const INDEX_URL = "/data/flow-sim/index.json";
 
 /** The viewer with a case picker: the authored case plus every exported FCS case. */
@@ -25,7 +26,7 @@ export function FlowLibrary({ authored }: { authored: CaseDef }) {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setSel({ id: q.get("case") ?? authored.id, tube: Math.max(0, Number(q.get("tube") ?? 1) - 1) || 0 });
-    fetch(INDEX_URL, { cache: "no-store" })
+    fetch(flowDataUrl(INDEX_URL), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => [])
       .then(setLibrary);
