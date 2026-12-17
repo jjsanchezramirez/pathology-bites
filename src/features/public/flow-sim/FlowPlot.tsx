@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, PenLine, Wand2, X } from "lucide-react";
 import { toast } from "@/shared/utils/ui/toast";
 import { gateAround } from "./autogate";
+import { keysTaken, movePoly, nearestOnOutline, smallestAt } from "./edit-gate";
 import { drawPlot, M } from "./render";
 import { AxisPicker } from "./AxisPicker";
 import { fitScale, fitTicks, markerTicks, SCALE_NAME, scaleFor, type ScaleMode } from "./scale";
@@ -53,17 +54,13 @@ function ancestors(pops: PopDef[], pop?: PopDef): PopDef[] {
   return out;
 }
 
-function projectToSeg(p: Pt, a: Pt, b: Pt) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len2 = dx * dx + dy * dy;
-  let t = len2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2 : 0;
-  t = Math.max(0, Math.min(1, t));
-  return { t, q: [a[0] + t * dx, a[1] + t * dy] as Pt };
-}
-
 /** Stored range (0..1) of each channel that its axis is zoomed to. */
 export type Ranges = Record<string, [number, number]>;
+
+export interface GateRef {
+  popId: string;
+  gi: number;
+}
 
 export interface PlotGate {
   pop: PopDef;
@@ -91,7 +88,9 @@ interface Props {
   hovered: string | null;
   author: boolean;
   onToggle: (popId: string) => void;
-  onSelect: (popId: string) => void;
+  /** The one gate Delete removes; its population is `selected`. */
+  selectedGate: GateRef | null;
+  onSelect: (popId: string | null, gi?: number) => void;
   onHover: (popId: string | null) => void;
   /** Replace one gate's polygon (in the gate's own x/y orientation). */
   onGatePoly: (popId: string, gi: number, poly: Pt[]) => void;
@@ -107,13 +106,24 @@ interface Props {
   onCycleScale: (channel: string) => void;
 }
 
-interface Drag {
-  popId: string;
-  gi: number;
-  vi: number;
+/** A press on a gate that may turn into a drag. */
+interface Drag extends GateRef {
+  /** The gate's x is this plot's y. */
   swap: boolean;
+  /** Points when pressed, as this plot shows them. */
   poly: Pt[];
+  /** Point being dragged; null = the whole gate. */
+  vi: number | null;
+  /** Where it was pressed, on the page. */
+  from: Pt;
+  moved: boolean;
+  /** It was already the selected gate, so a plain click reaches for one lying inside it. */
+  again: boolean;
 }
+
+/** Pixels the pointer may wobble before a click becomes a drag. */
+const SLOP = 3;
+const flip = (pts: Pt[], swap: boolean) => (swap ? pts.map(([u, v]) => [v, u] as Pt) : pts);
 
 export function FlowPlot(props: Props) {
   const { data, panel, sourcePop, gates, author } = props;
@@ -121,6 +131,10 @@ export function FlowPlot(props: Props) {
   const cv = useRef<HTMLCanvasElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
+  /** This press was on a gate, so the click that ends it is not a click on empty space. */
+  const onGate = useRef(false);
+  /** Last point pressed, to tell a double-click. */
+  const lastPoint = useRef({ key: "", at: 0 });
   const [size, setSize] = useState(0);
   /** On or near the screen. Plots further away are not redrawn until they are. */
   const [visible, setVisible] = useState(false);
@@ -204,15 +218,17 @@ export function FlowPlot(props: Props) {
   useEffect(() => {
     if (!draft) return;
     const key = (e: KeyboardEvent) => {
+      if (keysTaken(e)) return;
       if (e.key === "Escape") setDraft(null);
       else if (e.key === "Enter") finish();
-      else if (e.key === "Backspace") {
+      else if (e.key === "Backspace" || e.key === "Delete") {
         e.preventDefault();
         undo();
       }
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    // Capture: undoing a point comes before the viewer's own Delete.
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
   });
   const onSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (picking) {
@@ -221,7 +237,10 @@ export function FlowPlot(props: Props) {
       setPicking(false);
       return props.onDrawn(poly);
     }
-    if (!draft) return;
+    if (!draft) {
+      if (author && !onGate.current) props.onSelect(null);
+      return;
+    }
     const p = toU(e);
     if (draft.length >= 3) {
       const [u0, v0] = draft[0];
@@ -230,27 +249,65 @@ export function FlowPlot(props: Props) {
     setDraft([...draft, p]);
   };
 
-  // Editing: drag a point to move it; press the + on an edge to add a point (and drag it); × removes a point.
-  const startDrag = (e: React.PointerEvent, d: Drag) => {
+  // Editing: drag a gate to move it, a point to reshape it, or its line to pull out a new point.
+  const startDrag = (e: React.PointerEvent, g: PlotGate, vi: number | null, poly: Pt[]) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
+    // Leave any name being typed, so Delete means the gate.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     svgRef.current?.setPointerCapture(e.pointerId);
-    drag.current = d;
+    onGate.current = true;
+    const again = props.selectedGate?.popId === g.pop.id && props.selectedGate.gi === g.gi;
+    const swap = g.gate.x !== panel.x;
+    drag.current = { popId: g.pop.id, gi: g.gi, swap, poly, vi, from: [e.clientX, e.clientY], moved: false, again };
+    props.onSelect(g.pop.id, g.gi);
+  };
+  const pressPoint = (e: React.PointerEvent, g: PlotGate, vi: number, pts: Pt[]) => {
+    const key = `${g.pop.id}:${g.gi}:${vi}`;
+    const twice = lastPoint.current.key === key && e.timeStamp - lastPoint.current.at < 350;
+    lastPoint.current = { key, at: e.timeStamp };
+    startDrag(e, g, vi, pts);
+    if ((twice || e.shiftKey || e.altKey) && pts.length > 3) {
+      drag.current = null;
+      lastPoint.current.key = "";
+      props.onGatePoly(g.pop.id, g.gi, g.gate.poly.filter((_, j) => j !== vi));
+    }
+  };
+  const pressLine = (e: React.PointerEvent, g: PlotGate, pts: Pt[]) => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const { index, point } = nearestOnOutline(pts, [e.clientX - r.left, e.clientY - r.top], ([u, v]) => [sx(u), sy(v)]);
+    const poly = [...pts.slice(0, index), point, ...pts.slice(index)];
+    startDrag(e, g, index, poly);
+    if (drag.current) props.onGatePoly(g.pop.id, g.gi, flip(poly, drag.current.swap));
   };
   const onSvgMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (draft) return setCursor(toU(e));
     const d = drag.current;
     if (!d) return;
-    const [a, b] = toU(e);
-    d.poly = d.poly.map((v, j) => (j === d.vi ? (d.swap ? [b, a] : [a, b]) : v));
-    // The pointer reports faster than the screen refreshes; recount once per frame.
-    frame.current ||= requestAnimationFrame(() => {
-      frame.current = 0;
-      props.onGatePoly(d.popId, d.gi, d.poly);
-    });
+    const dx = e.clientX - d.from[0];
+    const dy = e.clientY - d.from[1];
+    if (!d.moved && Math.hypot(dx, dy) < SLOP) return;
+    d.moved = true;
+    lastPoint.current.key = "";
+    const at = toU(e);
+    const poly =
+      d.vi === null
+        ? movePoly(d.poly, [dx / pw, -dy / ph], [xAxis.scale, yAxis.scale])
+        : d.poly.map((v, j) => (j === d.vi ? at : v));
+    // The pointer reports faster than the screen refreshes; recount once per frame, at the latest place.
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => props.onGatePoly(d.popId, d.gi, flip(poly, d.swap)));
   };
-  const endDrag = () => {
+  const endDrag = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = drag.current;
     drag.current = null;
+    if (!d || d.moved || d.vi !== null || !d.again || e.type !== "pointerup") return;
+    const under = smallestAt(
+      gates.map((g) => ({ ref: g, poly: flip(g.gate.poly, g.gate.x !== panel.x) })),
+      toU(e)
+    );
+    if (under) props.onSelect(under.ref.pop.id, under.ref.gi);
   };
 
   const missing = xi < 0 || yi < 0;
@@ -286,6 +343,7 @@ export function FlowPlot(props: Props) {
               onClick={() => {
                 setDraft(null);
                 setPicking(!picking);
+                props.onSelect(null);
               }}
               className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${picking ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
@@ -296,6 +354,7 @@ export function FlowPlot(props: Props) {
               onClick={() => {
                 setPicking(false);
                 setDraft(draft ? null : []);
+                props.onSelect(null);
               }}
               className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${draft ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
@@ -369,6 +428,9 @@ export function FlowPlot(props: Props) {
                 width={size}
                 height={size}
                 className={`absolute top-0 left-0 touch-none ${draft || picking ? "cursor-crosshair" : ""}`}
+                onPointerDownCapture={() => {
+                  onGate.current = false;
+                }}
                 onClick={onSvgClick}
                 onPointerMove={onSvgMove}
                 onPointerUp={endDrag}
@@ -383,15 +445,20 @@ export function FlowPlot(props: Props) {
                     const ordered = active
                       ? [...gates.filter((g) => g.pop.id !== active), ...gates.filter((g) => g.pop.id === active)]
                       : gates;
-                    return ordered.map(({ pop, gate, gi, pct }) => {
+                    return ordered.map((g) => {
+                      const { pop, gate, gi, pct } = g;
                       const swap = gate.x !== panel.x;
-                      const pts = gate.poly.map(([u, v]) => (swap ? [v, u] : [u, v]) as Pt);
+                      const pts = flip(gate.poly, swap);
                       const top = pts.reduce((b, p) => (p[1] > b[1] ? p : b), pts[0]);
                       const right = sx(top[0]) > M.l + pw * 0.55;
                       const sel = props.selected === pop.id;
                       const hot = sel || props.hovered === pop.id;
                       const dim = !!active && !hot;
-                      const editable = author && !draft && !picking && sel; // only the selected gate is editable
+                      const canEdit = author && !draft && !picking;
+                      const one = props.selectedGate;
+                      const picked = one?.popId === pop.id && one.gi === gi;
+                      // Points show on the selected gate, or on every gate of a population picked from the list.
+                      const editable = canEdit && (one ? picked : sel);
                       return (
                         <g key={`${pop.id}:${gi}`} opacity={dim ? 0.35 : 1}>
                           <polygon
@@ -400,30 +467,12 @@ export function FlowPlot(props: Props) {
                             fillOpacity={sel ? 0.12 : hot ? 0.08 : 0.03}
                             stroke={pop.color}
                             strokeOpacity={dim ? 0.45 : 0.95}
-                            strokeWidth={sel ? 2.25 : 1.5}
-                            className={draft || picking ? "pointer-events-none" : "cursor-pointer"}
+                            strokeWidth={picked ? 3 : sel ? 2.25 : 1.5}
+                            className={draft || picking ? "pointer-events-none" : author ? "cursor-move" : "cursor-pointer"}
+                            onPointerDown={canEdit ? (e) => startDrag(e, g, null, pts) : undefined}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (editable) {
-                                const p = toU(e);
-                                let best: { idx: number; q: Pt; d: number } | null = null;
-                                for (let i = 0; i < pts.length; i++) {
-                                  const a = pts[i];
-                                  const b = pts[(i + 1) % pts.length];
-                                  const pr = projectToSeg(p, a, b);
-                                  const d = Math.hypot(sx(pr.q[0]) - sx(p[0]), sy(pr.q[1]) - sy(p[1]));
-                                  if (d < 8 && (!best || d < best.d)) best = { idx: i + 1, q: pr.q, d };
-                                }
-                                // Near an edge: insert a point there. Otherwise select the gate.
-                                if (best) {
-                                  const poly = [...gate.poly];
-                                  const ins = swap ? ([best.q[1], best.q[0]] as Pt) : best.q;
-                                  poly.splice(best.idx, 0, ins);
-                                  props.onGatePoly(pop.id, gi, poly);
-                                  return;
-                                }
-                              }
-                              props.onSelect(pop.id);
+                              if (!author) props.onSelect(pop.id);
                             }}
                             onMouseEnter={() => props.onHover(pop.id)}
                             onMouseLeave={() => props.onHover(null)}
@@ -445,39 +494,35 @@ export function FlowPlot(props: Props) {
                             {pop.name} {pct.toFixed(1)}%
                           </text>
 
-                          {/* points (only for the selected gate): drag to move; double-click or Shift-click to remove */}
+                          {editable && (
+                            <polygon
+                              points={path(pts, true)}
+                              fill="none"
+                              stroke="transparent"
+                              strokeWidth={12}
+                              pointerEvents="stroke"
+                              className="cursor-copy"
+                              onPointerDown={(e) => pressLine(e, g, pts)}
+                            >
+                              <title>Press and drag to add a point</title>
+                            </polygon>
+                          )}
                           {editable &&
-                            pts.map(([u, v], vi) => {
-                              const canRemove = pts.length > 3;
-                              return (
-                                <circle
-                                  key={`v${vi}`}
-                                  cx={sx(u)}
-                                  cy={sy(v)}
-                                  r={5}
-                                  fill={pop.color}
-                                  stroke="#fff"
-                                  strokeWidth={1.5}
-                                  style={{ cursor: "grab" }}
-                                  onDoubleClick={(e) => {
-                                    e.stopPropagation();
-                                    if (!canRemove) return;
-                                    props.onGatePoly(pop.id, gi, gate.poly.filter((_, j) => j !== vi));
-                                  }}
-                                  onPointerDown={(e) => {
-                                    if ((e.shiftKey || e.altKey) && canRemove) {
-                                      e.stopPropagation();
-                                      e.preventDefault();
-                                      props.onGatePoly(pop.id, gi, gate.poly.filter((_, j) => j !== vi));
-                                      return;
-                                    }
-                                    startDrag(e, { popId: pop.id, gi, vi, swap, poly: [...gate.poly] });
-                                  }}
-                                >
-                                  <title>{canRemove ? "Drag to move · double-click or Shift-click to remove" : "Drag to move"}</title>
-                                </circle>
-                              );
-                            })}
+                            pts.map(([u, v], vi) => (
+                              <circle
+                                key={`v${vi}`}
+                                cx={sx(u)}
+                                cy={sy(v)}
+                                r={5}
+                                fill={pop.color}
+                                stroke="#fff"
+                                strokeWidth={1.5}
+                                className="cursor-grab"
+                                onPointerDown={(e) => pressPoint(e, g, vi, pts)}
+                              >
+                                <title>{pts.length > 3 ? "Drag to move · double-click to remove" : "Drag to move"}</title>
+                              </circle>
+                            ))}
                         </g>
                       );
                     });

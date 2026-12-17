@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Combine, Layers, Plus } from "lucide-react";
+import { Combine, Layers, Plus, X } from "lucide-react";
 import { Card } from "@/shared/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { Button } from "@/shared/components/ui/button";
@@ -17,9 +17,10 @@ import { toast } from "@/shared/utils/ui/toast";
 import { ColorField } from "./ColorField";
 import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
+import { keysTaken } from "./edit-gate";
 import { lightChainPanels } from "./light-chains";
 import { lineageColor, spareColor, withLineageColors } from "./palette";
-import { FlowPlot, type PlotGate, type Ranges } from "./FlowPlot";
+import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { PopulationTree } from "./PopulationTree";
 import { readSavedCase } from "./saved-case";
 import { extent, SCALES, type ScaleMode } from "./scale";
@@ -80,7 +81,14 @@ export function FlowViewer({
   const [show, setShow] = useState<Record<string, string[]>>(() => perTube(def, (t) => t.show));
   const [highlight, setHighlight] = useState<Record<string, string[]>>(() => perTube(def, (t) => t.highlight ?? []));
   const [selected, setSelected] = useState<string | null>(null);
+  /** The one gate Delete removes, once it has been clicked. */
+  const [gateSel, setGateSel] = useState<GateRef | null>(null);
+  const select = (id: string | null, gi?: number) => {
+    setSelected(id);
+    setGateSel(id !== null && gi !== undefined ? { popId: id, gi } : null);
+  };
   const [hovered, setHovered] = useState<string | null>(null);
+  const undoToast = useRef<string | number | null>(null);
   // Redrawing every plot waits until the pointer rests, so sweeping across the list stays smooth.
   const [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
@@ -127,6 +135,9 @@ export function FlowViewer({
     })().catch(() => live && toast.error("The saved gates could not be loaded. Reload the page before editing."));
     return () => {
       live = false;
+      // An Undo belongs to the edits it came from, not to another case or a discarded draft.
+      if (undoToast.current !== null) toast.dismiss(undoToast.current);
+      undoToast.current = null;
     };
   }, [def.id, reload]);
   useEffect(() => {
@@ -211,8 +222,8 @@ export function FlowViewer({
     const on = !tubeShow.includes(id);
     const next = on ? [...tubeShow, id] : tubeShow.filter((x) => x !== id);
     setShow((s) => ({ ...s, [tube.id]: next }));
-    if (on) setSelected(id);
-    else if (selected === id) setSelected(next[next.length - 1] ?? null);
+    if (on) select(id);
+    else if (selected === id) select(next[next.length - 1] ?? null);
   };
   const toggleBig = (id: string) =>
     setHighlight((h) => {
@@ -221,7 +232,7 @@ export function FlowViewer({
     });
   const setAll = (on: boolean) => {
     setShow((s) => ({ ...s, [tube.id]: on ? pops.map((p) => p.id) : [] }));
-    if (!on) setSelected(null);
+    if (!on) select(null);
   };
 
   const onGatePoly = (id: string, gi: number, poly: Pt[]) =>
@@ -230,24 +241,61 @@ export function FlowViewer({
   const addPop = (pop: PopDef) => {
     edit((t) => ({ ...t, populations: [...t.populations, pop] }));
     setShow((s) => ({ ...s, [tube.id]: [...(s[tube.id] ?? []), pop.id] }));
-    setSelected(pop.id);
+    select(pop.id, pop.gates.length ? 0 : undefined);
   };
 
+  const offerUndo = (message: string, undo: () => void) => {
+    if (undoToast.current !== null) toast.dismiss(undoToast.current);
+    undoToast.current = toast.success(message, {
+      id: `flow-undo-${Date.now()}`,
+      duration: 10000,
+      action: { label: "Undo", onClick: undo },
+    });
+  };
   const deletePop = (id: string) => {
+    const before = tube;
     const gone = subtree(pops, id);
     edit((t) => ({
       ...t,
       populations: t.populations.filter((p) => !gone.has(p.id)),
       panels: t.panels.map((pl) => (pl.source && gone.has(pl.source) ? { ...pl, source: undefined } : pl)),
     }));
-    if (selected && gone.has(selected)) setSelected(null);
+    if (selected && gone.has(selected)) select(null);
+    const name = pops.find((p) => p.id === id)?.name ?? id;
+    const more = gone.size - 1;
+    offerUndo(`Deleted ${name}${more ? ` and ${more} population${more > 1 ? "s" : ""} built from it` : ""}`, () =>
+      edit((t) => restoreDeleted(t, before, gone))
+    );
   };
+  /** Remove one gate. A population with nothing else to define it goes with its last gate. */
+  const deleteGate = ({ popId, gi }: GateRef) => {
+    const pop = pops.find((p) => p.id === popId);
+    const gate = pop?.gates[gi];
+    if (!pop || !gate) return;
+    if (pop.gates.length === 1 && !pop.combine) return deletePop(popId);
+    editPop(popId, (p) => ({ ...p, gates: p.gates.filter((_, k) => k !== gi) }));
+    select(popId);
+    offerUndo(`Removed the ${gate.y} vs ${gate.x} gate from ${pop.name}`, () =>
+      editPop(popId, (p) => ({ ...p, gates: [...p.gates.slice(0, gi), gate, ...p.gates.slice(gi)] }))
+    );
+  };
+  const dialogOpen = combining || pending !== null || conflict !== null;
+  useEffect(() => {
+    if (!author || !gateSel || dialogOpen) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.key !== "Delete" && e.key !== "Backspace") || e.repeat || e.defaultPrevented || keysTaken(e)) return;
+      e.preventDefault();
+      deleteGate(gateSel);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
 
   const discard = () => {
     localStorage.removeItem(draftKey(def.id));
     open(base);
     setDirty(false);
-    setSelected(null);
+    select(null);
     // The draft may have started from an older version than the one saved now.
     setReload((n) => n + 1);
   };
@@ -331,7 +379,10 @@ export function FlowViewer({
           )}
         </div>
         {work.tubes.length > 1 && (
-          <Tabs value={String(ti)} onValueChange={(v) => setTi(Number(v))}>
+          <Tabs value={String(ti)} onValueChange={(v) => {
+              setTi(Number(v));
+              select(null);
+            }}>
             <TabsList className="h-9">
               {work.tubes.map((t, i) => (
                 <TabsTrigger key={t.id} value={String(i)} title={t.label} className="py-1">
@@ -416,7 +467,7 @@ export function FlowViewer({
               onHighlight={toggleBig}
               onAll={setAll}
               onHover={setHovered}
-              onFocusName={setSelected}
+              onFocusName={(id) => select(id)}
               onEdit={(id, patch) => editPop(id, (p) => ({ ...p, ...patch }))}
               onDelete={deletePop}
             />
@@ -440,7 +491,7 @@ export function FlowViewer({
               </p>
               {author ? (
                 <>
-                  <p className="mt-1 text-xs text-muted-foreground">{describe(selPop, pops)}</p>
+                  <GateList pop={selPop} pops={pops} selected={gateSel?.gi ?? null} onSelect={(gi) => select(selPop.id, gi)} onRemove={(gi) => deleteGate({ popId: selPop.id, gi })} />
                   <textarea
                     value={selPop.note ?? ""}
                     onChange={(e) => editPop(selPop.id, (p) => ({ ...p, note: e.target.value || undefined }))}
@@ -456,8 +507,9 @@ export function FlowViewer({
           )}
           {author && (
             <p className="px-2 text-xs leading-relaxed text-muted-foreground">
-              Press Auto and click a cluster, or press Gate and click to place points; Enter closes it. Select a gate to drag its points, click its
-              line to add one, double-click a point to remove it.
+              Press Auto and click a cluster, or press Gate and click to place points; Enter closes it. Drag a gate to
+              move it. Click it once to show its points: drag a point, or drag the line to pull out a new one. Double-click
+              a point to remove it. Delete removes the selected gate.
             </p>
           )}
         </aside>
@@ -492,10 +544,11 @@ export function FlowViewer({
                   gates={panelGates(pl)}
                   showGates={showGates}
                   selected={selected}
+                  selectedGate={gateSel}
                   hovered={hovered}
                   author={author}
                   onToggle={toggle}
-                  onSelect={setSelected}
+                  onSelect={select}
                   onHover={setHovered}
                   onGatePoly={onGatePoly}
                   onDrawn={(poly) => setPending({ poly, x: pl.x, y: pl.y, source: pl.source })}
@@ -588,7 +641,7 @@ export function FlowViewer({
         }}
         onNarrow={(id, poly, x, y) => {
           editPop(id, (p) => ({ ...p, gates: [...p.gates, { x, y, poly }] }));
-          setSelected(id);
+          select(id, pops.find((p) => p.id === id)?.gates.length);
           setPending(null);
         }}
       />
@@ -600,13 +653,68 @@ function pct(n: number | undefined, of: number | undefined) {
   return of ? `${((100 * (n ?? 0)) / of).toFixed(1)}%` : "–";
 }
 
-/** How a population is defined, in words. */
-function describe(p: PopDef, pops: PopDef[]) {
-  const name = (id: string) => pops.find((q) => q.id === id)?.name ?? "?";
-  const gates = p.gates.map((g) => `${g.y} vs ${g.x}`).join(", then ");
-  if (!p.combine) return gates ? `Gated on ${gates}` : "No gates (same as parent)";
-  const combo = formula(p.combine, name);
-  return gates ? `${combo}, then gated on ${gates}` : combo;
+/** Put deleted populations back where they were, keeping anything changed since. */
+function restoreDeleted(t: TubeDef, before: TubeDef, gone: Set<string>): TubeDef {
+  const now = new Map(t.populations.map((p) => [p.id, p]));
+  const old = new Set(before.populations.map((p) => p.id));
+  return {
+    ...t,
+    populations: [
+      ...before.populations.flatMap((p) => now.get(p.id) ?? (gone.has(p.id) ? p : [])),
+      ...t.populations.filter((p) => !old.has(p.id)),
+    ],
+    panels: t.panels.map((pl, i) => {
+      const was = before.panels[i];
+      return !pl.source && was?.source && gone.has(was.source) && was.x === pl.x && was.y === pl.y ? was : pl;
+    }),
+  };
+}
+
+/** What defines a population: where it starts, and the gates an event must all be inside. */
+function GateList({
+  pop,
+  pops,
+  selected,
+  onSelect,
+  onRemove,
+}: {
+  pop: PopDef;
+  pops: PopDef[];
+  selected: number | null;
+  onSelect: (gi: number) => void;
+  onRemove: (gi: number) => void;
+}) {
+  const name = (id: string) => pops.find((p) => p.id === id)?.name ?? "?";
+  const start = pop.combine ? formula(pop.combine, name) : pop.parent ? name(pop.parent) : "All events";
+  return (
+    <div className="mt-2 text-xs">
+      <p className="text-muted-foreground">
+        {start}
+        {pop.gates.length > 1 ? `, inside ${pop.gates.length === 2 ? "both" : `all ${pop.gates.length}`} gates:` : pop.gates.length ? ", inside:" : ""}
+      </p>
+      {pop.gates.map((g, gi) => (
+        <div key={gi} className={`mt-1 flex items-center rounded ${selected === gi ? "bg-muted" : "hover:bg-muted"}`}>
+          <button onClick={() => onSelect(gi)} aria-pressed={selected === gi} className="min-w-0 flex-1 truncate px-2 py-1 text-left">
+            {gi > 0 && <span className="font-semibold">and </span>}
+            {g.y} vs {g.x}
+          </button>
+          {(pop.gates.length > 1 || pop.combine) && (
+            <button
+              onClick={() => onRemove(gi)}
+              aria-label={`Remove the ${g.y} vs ${g.x} gate`}
+              title="Remove this gate"
+              className="p-1 text-muted-foreground hover:text-destructive"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      ))}
+      {pop.gates.length > 1 && (
+        <p className="mt-1 text-muted-foreground">For “either gate”, make two populations and use Combine.</p>
+      )}
+    </div>
+  );
 }
 
 function NewGateDialog({
@@ -659,7 +767,7 @@ function NewGateDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>New gate on {pending.y} vs {pending.x}</DialogTitle>
-          <DialogDescription>Make it a population, or use it to narrow one that already exists.</DialogDescription>
+          <DialogDescription>Make it a population, or narrow one that already exists: events must then be inside all of its gates.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <div className="flex rounded-md border p-0.5">
