@@ -226,7 +226,11 @@ export async function DELETE(request: Request, { params }: Context) {
     );
     if (tube.status === "unknown-tube") return apiError("No such tube", 404);
     if (tube.status === "last-tube") return apiError("A case needs at least one tube", 400);
-    if (tube.status === "conflict") return apiError("This case was saved somewhere else", 409);
+    if (tube.status === "conflict")
+      return NextResponse.json(
+        { error: "This case was saved somewhere else", version: tube.version },
+        { status: 409 }
+      );
     return NextResponse.json({ version: tube.version });
   }
   const result = await deleteFlowCase(path.join("/"));

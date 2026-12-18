@@ -31,7 +31,7 @@ import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
 import { suggestNames } from "./gate-names";
-import { deleteFlowTube, tubeNumber } from "./library";
+import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
 import { lineageColor, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
@@ -490,6 +490,11 @@ export function FlowViewer({
       onTubeDeleted?.(gone);
       toast.success(`Deleted tube ${tubeNumber(gone)}`);
     } catch (e) {
+      // Usually unsaved edits from an older version: open that version or save these, then delete again.
+      if (e instanceof FlowConflict) {
+        setDropping(false);
+        return setConflict({ version: e.version });
+      }
       toast.error(`Not deleted: ${e instanceof Error ? e.message : e}. Reload the page and try again.`);
     } finally {
       setDeleting(false);
@@ -834,8 +839,9 @@ export function FlowViewer({
           <DialogHeader>
             <DialogTitle>This case was saved somewhere else</DialogTitle>
             <DialogDescription>
-              Someone, or another tab, saved it after you started editing. Open that version and lose your changes here, or
-              replace it with yours. A copy of the replaced version is kept.
+              It was saved after your unsaved changes here began (by someone, another tab, or an earlier visit).
+              Open that version and lose your changes here, or replace it with yours. A copy of the replaced version is
+              kept. Then delete the tube again if that is what you were doing.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
