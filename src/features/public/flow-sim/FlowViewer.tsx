@@ -821,7 +821,7 @@ export function FlowViewer({
             <DialogTitle>Delete tube {tubeNumber(tube.id)}?</DialogTitle>
             <DialogDescription>
               {tubeMarkers(tube)}. Its {pops.length ? `${pops.length} population${pops.length > 1 ? "s" : ""} and ` : ""}plots
-              go with it, right away. The files stay in private storage, but the site has no button to bring a tube back.
+              go with it, right away. It moves to the Deleted list on the flow tab, where you can delete it permanently. The site has no button to bring a tube back.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

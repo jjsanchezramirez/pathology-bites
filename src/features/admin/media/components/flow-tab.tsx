@@ -33,6 +33,7 @@ import {
   type FlowCase,
 } from "@/features/public/flow-sim/library";
 import { toast } from "@/shared/utils/ui/toast";
+import { FlowDeletedSection } from "./flow-deleted-section";
 import { FlowUploadDialog } from "./flow-upload-dialog";
 
 const markers = (c: FlowCase) => [...new Set(c.tubes.flatMap((t) => markersOf(t.channels)))];
@@ -44,6 +45,8 @@ export function FlowTab() {
   const [search, setSearch] = useState("");
   const [toDelete, setToDelete] = useState<FlowCase | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Counts deletes, so the deleted list below loads again after each.
+  const [deletes, setDeletes] = useState(0);
 
   useEffect(() => {
     fetchFlowCases().then(setCases, () => setFailed(true));
@@ -61,6 +64,7 @@ export function FlowTab() {
       });
       toast.success(`Deleted "${toDelete.title}"`);
       setToDelete(null);
+      setDeletes((n) => n + 1);
     } catch {
       toast.error("The case could not be deleted. Try again.");
     } finally {
@@ -74,100 +78,104 @@ export function FlowTab() {
   );
 
   return (
-    <SectionCard
-      title="Flow Cytometry Cases"
-      description="De-identified cases. Open one to view its plots, draw gates and edit its title and notes."
-    >
-      <div className="space-y-4">
-        <TableControlBar
-          searchValue={search}
-          searchPlaceholder="Search by title or marker..."
-          onSearchChange={setSearch}
-        >
-          <FlowUploadDialog />
-        </TableControlBar>
-        {failed && !cases ? (
-          <EmptyState
-            title="The cases could not be loaded"
-            description="Reload the page to try again."
-          />
-        ) : !cases ? (
-          <Skeleton className="h-96 w-full" />
-        ) : rows.length === 0 ? (
-          <EmptyState title="No cases match" />
-        ) : (
-          <TableShell>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Case</TableHead>
-                  <TableHead>Markers</TableHead>
-                  <TableHead className="text-right">Tubes</TableHead>
-                  <TableHead className="text-right">Populations</TableHead>
-                  <TableHead>Last saved</TableHead>
-                  <TableHead className="w-12">
-                    <span className="sr-only">Delete</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-medium">
-                      <Link href={`/admin/media/flow?case=${c.id}`} className="hover:underline">
-                        {c.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="max-w-md whitespace-normal text-sm text-muted-foreground">
-                      {markers(c).join(", ")}
-                    </TableCell>
-                    <TableCell className="text-right">{c.tubes.length}</TableCell>
-                    <TableCell className="text-right">{c.populations || "–"}</TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                      {c.savedAt
-                        ? new Date(c.savedAt).toLocaleDateString("en-US", { dateStyle: "medium" })
-                        : "–"}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Delete ${c.title}`}
-                        title="Delete case"
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={() => setToDelete(c)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
+    <>
+      <SectionCard
+        title="Flow Cytometry Cases"
+        description="De-identified cases. Open one to view its plots, draw gates and edit its title and notes."
+      >
+        <div className="space-y-4">
+          <TableControlBar
+            searchValue={search}
+            searchPlaceholder="Search by title or marker..."
+            onSearchChange={setSearch}
+          >
+            <FlowUploadDialog />
+          </TableControlBar>
+          {failed && !cases ? (
+            <EmptyState
+              title="The cases could not be loaded"
+              description="Reload the page to try again."
+            />
+          ) : !cases ? (
+            <Skeleton className="h-96 w-full" />
+          ) : rows.length === 0 ? (
+            <EmptyState title="No cases match" />
+          ) : (
+            <TableShell>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Case</TableHead>
+                    <TableHead>Markers</TableHead>
+                    <TableHead className="text-right">Tubes</TableHead>
+                    <TableHead className="text-right">Populations</TableHead>
+                    <TableHead>Last saved</TableHead>
+                    <TableHead className="w-12">
+                      <span className="sr-only">Delete</span>
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableShell>
-        )}
-      </div>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-medium">
+                        <Link href={`/admin/media/flow?case=${c.id}`} className="hover:underline">
+                          {c.title}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="max-w-md whitespace-normal text-sm text-muted-foreground">
+                        {markers(c).join(", ")}
+                      </TableCell>
+                      <TableCell className="text-right">{c.tubes.length}</TableCell>
+                      <TableCell className="text-right">{c.populations || "–"}</TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        {c.savedAt
+                          ? new Date(c.savedAt).toLocaleDateString("en-US", { dateStyle: "medium" })
+                          : "–"}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete ${c.title}`}
+                          title="Delete case"
+                          className="text-muted-foreground hover:text-destructive"
+                          onClick={() => setToDelete(c)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableShell>
+          )}
+        </div>
 
-      <Dialog open={!!toDelete} onOpenChange={(open) => !open && !deleting && setToDelete(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete this flow case?</DialogTitle>
-            <DialogDescription>
-              &ldquo;{toDelete?.title}&rdquo; will leave the library, with its gates and notes. The
-              files stay in private storage, but the site has no button to bring a case back.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setToDelete(null)} disabled={deleting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
-              {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-              Delete case
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </SectionCard>
+        <Dialog open={!!toDelete} onOpenChange={(open) => !open && !deleting && setToDelete(null)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete this flow case?</DialogTitle>
+              <DialogDescription>
+                &ldquo;{toDelete?.title}&rdquo; will leave the library, with its gates and notes. It
+                moves to the Deleted list, where you can delete it permanently. The site has no
+                button to bring a case back.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setToDelete(null)} disabled={deleting}>
+                Cancel
+              </Button>
+              <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
+                {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                Delete case
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </SectionCard>
+      <FlowDeletedSection refresh={deletes} />
+    </>
   );
 }

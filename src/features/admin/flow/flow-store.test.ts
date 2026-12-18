@@ -32,7 +32,9 @@ vi.mock("@/shared/services/r2-storage", () => ({
     return version;
   },
   listR2Files: async ({ prefix }: { prefix: string }) => ({
-    files: [...files.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })),
+    files: [...files.keys()]
+      .filter((k) => k.startsWith(prefix))
+      .map((key) => ({ key, lastModified: new Date("2026-12-17T12:00:00Z") })),
   }),
   copyR2Object: async (from: string, to: string, b1: string, b2: string) => {
     expect([b1, b2]).toEqual(["pathology-bites-sources", "pathology-bites-sources"]);
@@ -46,6 +48,7 @@ vi.mock("@/shared/services/r2-storage", () => ({
 }));
 
 import { parseCase, saveCaseSchema } from "./case-schema";
+import { eraseDeletedFlow, listDeletedFlow } from "./deleted-store";
 import {
   deleteFlowCase,
   deleteFlowTube,
@@ -254,6 +257,95 @@ describe("deleting a tube", () => {
     const now = r.status === "deleted" ? r.version : null;
     expect((await deleteFlowTube(ID, "tube2", now)).status).toBe("last-tube");
     expect(await tubes()).toEqual(["tube2"]);
+  });
+});
+
+describe("erasing what was deleted", () => {
+  const OTHER = "case-ffffffffffff";
+  const under = (prefix: string) => [...files.keys()].filter((k) => k.startsWith(prefix)).sort();
+  const save = async (def: object, base: string | null) => {
+    const r = await saveFlowCase(parseCase(def), base);
+    return r.status === "saved" ? r.version : null;
+  };
+  const two = (over = {}) =>
+    raw({ tubes: ["tube1", "tube2"].map((id) => ({ ...raw().tubes[0], id })), ...over });
+  let version: string | null;
+  beforeEach(async () => {
+    const [entry] = JSON.parse(files.get(LIB + "index.json")!.body);
+    const tubes = ["tube1", "tube2"].map((id) => ({ ...entry.tubes[0], id }));
+    files.set(LIB + "index.json", {
+      body: JSON.stringify([ID, OTHER].map((id) => ({ id, tubes }))),
+      version: "i",
+    });
+    for (const id of [ID, OTHER])
+      for (const t of ["tube1", "tube2"])
+        files.set(`${LIB}${id}/${t}/channels.json`, { body: t, version: t });
+    version = await save(two(), await save(two({ title: "Old" }), null));
+    await save(two({ id: OTHER }), await save(two({ id: OTHER, title: "Old" }), null));
+  });
+
+  it("erases a deleted case and its history, and nothing of other cases", async () => {
+    await deleteFlowCase(ID);
+    expect(await listDeletedFlow()).toEqual([
+      { id: ID, tube: null, title: "Mantle cell lymphoma", deletedAt: "2026-12-17T12:00:00.000Z" },
+    ]);
+    const others = () => [...files].filter(([k]) => k.includes(OTHER));
+    const before = others();
+    expect(await eraseDeletedFlow(ID, null)).toBe("erased");
+    expect([...files.keys()].filter((k) => k.includes(ID))).toEqual([]);
+    expect(others()).toEqual(before);
+    expect(await listDeletedFlow()).toEqual([]);
+    expect(await eraseDeletedFlow(ID, null)).toBe("unknown");
+  });
+
+  it("erases a deleted tube, also from old versions, and keeps the other tube's history", async () => {
+    await deleteFlowTube(ID, "tube2", version);
+    expect((await listDeletedFlow()).map((d) => [d.tube, d.title])).toEqual([
+      ["tube2", "Mantle cell lymphoma, tube 2"],
+    ]);
+    const library = under(`${LIB}${ID}/`);
+    expect(await eraseDeletedFlow(ID, "tube2")).toBe("erased");
+    expect(under(`cases/flow/deleted/`)).toEqual([]);
+    expect(under(`${LIB}${ID}/`)).toEqual(library);
+    const old = under(`cases/flow/history/${ID}/`).map((k) => JSON.parse(files.get(k)!.body));
+    expect(old).toHaveLength(2);
+    for (const c of old) expect(c.tubes.map((t: { id: string }) => t.id)).toEqual(["tube1"]);
+  });
+
+  it("drops an old version that held only the erased tube", async () => {
+    const key = `cases/flow/history/${ID}/old.json`;
+    files.set(key, { body: JSON.stringify({ tubes: [{ id: "tube2" }] }), version: "h" });
+    await deleteFlowTube(ID, "tube2", version);
+    await eraseDeletedFlow(ID, "tube2");
+    expect(files.has(key)).toBe(false);
+  });
+
+  it("never touches what is still in the library", async () => {
+    // Copies a half-finished delete left behind.
+    files.set(`cases/flow/deleted/${ID}/tube1/channels.json`, { body: "x", version: "x" });
+    const before = [...files];
+    expect(await listDeletedFlow()).toEqual([]);
+    expect(await eraseDeletedFlow(ID, null)).toBe("in-library");
+    expect(await eraseDeletedFlow(ID, "tube1")).toBe("in-library");
+    for (const [id, tube] of [
+      [OTHER, null],
+      ["", null],
+      ["..", null],
+      [ID, ""],
+      [ID, ".."],
+    ] as const)
+      expect(await eraseDeletedFlow(id, tube)).toBe("unknown");
+    expect([...files]).toEqual(before);
+  });
+
+  it("can be repeated after it was interrupted", async () => {
+    await deleteFlowCase(ID);
+    failOn = `cases/flow/history/${ID}/` + under(`cases/flow/history/${ID}/`)[0].split("/").pop();
+    await expect(eraseDeletedFlow(ID, null)).rejects.toThrow("R2 is down");
+    expect(await listDeletedFlow()).toHaveLength(1);
+    failOn = null;
+    expect(await eraseDeletedFlow(ID, null)).toBe("erased");
+    expect([...files.keys()].filter((k) => k.includes(ID))).toEqual([]);
   });
 });
 
