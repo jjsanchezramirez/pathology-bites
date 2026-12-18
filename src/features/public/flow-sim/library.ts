@@ -1,4 +1,4 @@
-import type { CaseDef, PanelDef } from "./types";
+import type { CaseDef, PanelDef, PopDef } from "./types";
 
 export interface LibraryCase {
   id: string;
@@ -34,13 +34,22 @@ export async function deleteFlowTube(id: string, tube: string, base: string | nu
   return reply.version;
 }
 
+/** The case was uploaded, but its cleanup gates were not saved. */
+export class CleanupNotSaved extends Error {
+  constructor(readonly id: string) {
+    super("cleanup gates not saved");
+  }
+}
+
 /**
  * Upload a new case, one tube at a time (each request stays small), then add it to the library.
  * The tubes come from makeTube; returns the new case's id.
  */
 export async function uploadFlowCase(
-  tubes: unknown[],
-  onTube?: (i: number) => void
+  tubes: { channels: { id: string }[] }[],
+  onTube?: (i: number) => void,
+  /** Hidden cleanup gates for each tube, saved with the new case. */
+  cleanup?: PopDef[][]
 ): Promise<string> {
   const hex = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0"));
   const id = `case-${hex.join("")}`;
@@ -58,6 +67,20 @@ export async function uploadFlowCase(
     await send(`${id}/tube${i + 1}`, tube);
   }
   await send(id, { tubes: tubes.map((_, i) => `tube${i + 1}`) });
+  if (cleanup) {
+    const def = caseFromEntry({
+      id,
+      tubes: tubes.map((t, i) => ({ id: `tube${i + 1}`, channels: t.channels.map((c) => c.id) })),
+    });
+    def.tubes.forEach((t, i) => cleanup[i]?.length && (t.cleanup = cleanup[i]));
+    const r = await fetch(`/api/admin/flow/${id}/case.json`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ base: null, case: def }),
+    });
+    // The case is in the library already; it only lacks its cleanup gates.
+    if (!r.ok) throw new CleanupNotSaved(id);
+  }
   return id;
 }
 
