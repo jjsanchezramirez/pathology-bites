@@ -26,7 +26,9 @@ import {
 } from "@/shared/components/ui/table";
 import {
   deleteFlowCase,
+  cachedFlowCases,
   fetchFlowCases,
+  rememberFlowCases,
   markersOf,
   type FlowCase,
 } from "@/features/public/flow-sim/library";
@@ -36,7 +38,8 @@ import { FlowUploadDialog } from "./flow-upload-dialog";
 const markers = (c: FlowCase) => [...new Set(c.tubes.flatMap((t) => markersOf(t.channels)))];
 
 export function FlowTab() {
-  const [cases, setCases] = useState<FlowCase[] | null>(null);
+  // Last visit's list shows at once; the fresh one replaces it when it arrives.
+  const [cases, setCases] = useState<FlowCase[] | null>(cachedFlowCases);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [toDelete, setToDelete] = useState<FlowCase | null>(null);
@@ -51,7 +54,11 @@ export function FlowTab() {
     setDeleting(true);
     try {
       await deleteFlowCase(toDelete.id);
-      setCases((all) => all!.filter((c) => c.id !== toDelete.id));
+      setCases((all) => {
+        const left = all!.filter((c) => c.id !== toDelete.id);
+        rememberFlowCases(left);
+        return left;
+      });
       toast.success(`Deleted "${toDelete.title}"`);
       setToDelete(null);
     } catch {
@@ -79,7 +86,7 @@ export function FlowTab() {
         >
           <FlowUploadDialog />
         </TableControlBar>
-        {failed ? (
+        {failed && !cases ? (
           <EmptyState
             title="The cases could not be loaded"
             description="Reload the page to try again."
