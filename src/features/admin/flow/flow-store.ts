@@ -170,7 +170,7 @@ async function changeIndex(change: (index: LibraryCase[]) => LibraryCase[] | nul
 
 export type DeleteTubeResult =
   | { status: "deleted"; version: string | null }
-  | { status: "conflict" }
+  | { status: "conflict"; version: string | null }
   | { status: "unknown-tube" }
   | { status: "last-tube" };
 
@@ -191,7 +191,8 @@ export async function deleteFlowTube(
   const isIt = (t: { id: string }) => t.id === tubeId;
   const not = <T extends { id: string }>(tubes: T[]) => tubes.filter((t) => !isIt(t));
   if (!saved?.tubes.some(isIt) && !listed?.tubes.some(isIt)) return { status: "unknown-tube" };
-  if ((current?.version ?? null) !== base) return { status: "conflict" };
+  if ((current?.version ?? null) !== base)
+    return { status: "conflict", version: current?.version ?? null };
   if ([saved, listed].some((c) => c && !not<{ id: string }>(c.tubes).length))
     return { status: "last-tube" };
 
@@ -222,7 +223,8 @@ export async function deleteFlowTube(
     await keepVersion(id, current);
     const body = JSON.stringify({ ...saved, tubes: not(saved.tubes) }, null, 2) + "\n";
     version = await putFileIfVersion(BUCKET, LIBRARY + path, body, "application/json", base);
-    if (!version) return { status: "conflict" };
+    if (!version)
+      return { status: "conflict", version: (await readLibraryFile(path))?.version ?? null };
   }
   // Nothing points at the files any more and copies are kept, so a leftover does no harm.
   await Promise.allSettled(keys.map((key) => deleteFromR2(key, BUCKET)));

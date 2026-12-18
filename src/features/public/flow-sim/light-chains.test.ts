@@ -20,6 +20,11 @@ describe("lightChainPanels", () => {
     expect(sources(lightChainPanels(pops, panels, ["Kappa", "Lambda"]))).not.toContain("B cells");
   });
 
+  it("adds no second plot once one of its axes was switched", () => {
+    const panels = [{ x: "CD19", y: "Kappa", source: "B cells" }];
+    expect(sources(lightChainPanels(pops, panels, ["Kappa", "Lambda", "CD19"]))).not.toContain("B cells");
+  });
+
   it("needs both channels", () => {
     expect(lightChainPanels(pops, [], ["Kappa", "CD19"])).toEqual([]);
   });

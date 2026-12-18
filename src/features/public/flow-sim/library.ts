@@ -62,8 +62,16 @@ export async function deleteFlowTube(id: string, tube: string, base: string | nu
   const query = base === null ? "" : `?base=${encodeURIComponent(base)}`;
   const r = await fetch(`/api/admin/flow/${id}/${tube}${query}`, { method: "DELETE" });
   const reply = await r.json().catch(() => null);
+  if (r.status === 409) throw new FlowConflict(reply?.version ?? null);
   if (!r.ok) throw new Error(reply?.error ?? `delete flow tube: ${r.status}`);
   return reply.version;
+}
+
+/** The case was saved elsewhere after these edits began; `version` is what is saved now. */
+export class FlowConflict extends Error {
+  constructor(readonly version: string | null) {
+    super("This case was saved somewhere else");
+  }
 }
 
 /** The case was uploaded, but its cleanup gates were not saved. */

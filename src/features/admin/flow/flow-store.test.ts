@@ -246,7 +246,7 @@ describe("deleting a tube", () => {
 
   it("refuses the last tube, an older version, and what is not a tube", async () => {
     const before = [...files.keys()];
-    expect((await deleteFlowTube(ID, "tube1", "older")).status).toBe("conflict");
+    expect(await deleteFlowTube(ID, "tube1", "older")).toEqual({ status: "conflict", version });
     for (const t of ["tube3", "case.json", "..", ""])
       expect((await deleteFlowTube(ID, t, version)).status).toBe("unknown-tube");
     expect([...files.keys()]).toEqual(before);
