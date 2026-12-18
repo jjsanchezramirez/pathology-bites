@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
+import { cleanupGates, tubeData } from "@/features/admin/flow/fcs/cleanup-gates";
 import { channelChoices, makeTube, type ChannelChoice } from "@/features/admin/flow/fcs/make-tube";
 import { parseFCS } from "@/features/admin/flow/fcs/parser";
 import type { FcsFile } from "@/features/admin/flow/fcs/types";
@@ -23,7 +24,7 @@ import {
   OTHER_MARKERS,
   uploadTubeSchema,
 } from "@/features/admin/flow/upload-schema";
-import { uploadFlowCase } from "@/features/public/flow-sim/library";
+import { CleanupNotSaved, uploadFlowCase } from "@/features/public/flow-sim/library";
 import { toast } from "@/shared/utils/ui/toast";
 
 interface Picked {
@@ -99,14 +100,33 @@ export function FlowUploadDialog() {
   const upload = async () => {
     try {
       // The server checks the same rules; checking here first means nothing half-valid is sent.
-      const made = tubes.map((p) => uploadTubeSchema.parse(makeTube(p.fcs!, p.choices)));
-      const id = await uploadFlowCase(made, (i) =>
-        setProgress(`Uploading tube ${i + 1} of ${made.length}…`)
+      const made = tubes.map((p) => makeTube(p.fcs!, p.choices));
+      made.forEach((t) => uploadTubeSchema.parse(t));
+      // Drafted from the events as stored, so they fit what the viewer shows.
+      const cleanup = made.map((t) =>
+        cleanupGates(
+          tubeData(
+            t.channels.map((c) => c.id),
+            Uint8Array.from(atob(t.data), (ch) => ch.charCodeAt(0)),
+            t.events
+          )
+        )
+      );
+      const id = await uploadFlowCase(
+        made,
+        (i) => setProgress(`Uploading tube ${i + 1} of ${made.length}…`),
+        cleanup
       );
       toast.success("Case uploaded");
       setOpen(false);
       router.push(`/admin/media/flow?case=${id}`);
     } catch (e) {
+      if (e instanceof CleanupNotSaved) {
+        toast.error("Case uploaded, but its cleanup gates were not saved");
+        setOpen(false);
+        router.push(`/admin/media/flow?case=${e.id}`);
+        return;
+      }
       toast.error(`Not uploaded: ${e instanceof Error ? e.message : e}`);
     } finally {
       setProgress(null);

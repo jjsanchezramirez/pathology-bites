@@ -76,7 +76,16 @@ export const uploadTubeSchema = z
     data: z.string().max(Math.ceil((MAX_EVENTS * MAX_CHANNELS * 2 * 4) / 3) + 4),
   })
   .strict();
-export type UploadTube = z.infer<typeof uploadTubeSchema>;
+/** Written out, since this project's zod types leave every field optional. */
+export interface UploadTube {
+  events: number;
+  channels: {
+    id: string;
+    scatter: boolean;
+    ticks: { u: number; label: string; major: boolean }[];
+  }[];
+  data: string;
+}
 
 export const publishCaseSchema = z
   .object({

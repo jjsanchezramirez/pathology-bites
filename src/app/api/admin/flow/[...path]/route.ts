@@ -8,7 +8,11 @@ import {
   readLibraryFile,
   saveFlowCase,
 } from "@/features/admin/flow/flow-store";
-import { publishCaseSchema, uploadTubeSchema } from "@/features/admin/flow/upload-schema";
+import {
+  publishCaseSchema,
+  uploadTubeSchema,
+  type UploadTube,
+} from "@/features/admin/flow/upload-schema";
 import type { CaseDef } from "@/features/public/flow-sim/types";
 import { requireAdmin } from "@/shared/utils/api/api-guard";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
@@ -195,7 +199,7 @@ export async function POST(request: Request, { params }: Context) {
   if (path.length === 2) {
     const tube = await parseBody(request, uploadTubeSchema);
     if (tube instanceof NextResponse) return tube;
-    const result = await putUploadedTube(path[0], path[1], tube);
+    const result = await putUploadedTube(path[0], path[1], tube as UploadTube);
     if (result === "taken") return apiError("That case id is already used", 409);
     if (result === "bad-data") return apiError("The tube's data is not valid", 400);
     return NextResponse.json({ stored: true });
