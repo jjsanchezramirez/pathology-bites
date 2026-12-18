@@ -14,10 +14,42 @@ export interface FlowCase extends LibraryCase {
   savedAt: string | null;
 }
 
-export async function fetchFlowCases(): Promise<FlowCase[]> {
-  const r = await fetch("/api/admin/flow", { cache: "no-store" });
-  if (!r.ok) throw new Error(`flow cases: ${r.status}`);
-  return r.json();
+const LIST_KEY = "pb-admin-flow-cases";
+let pendingList: Promise<FlowCase[]> | null = null;
+
+/**
+ * The case list, fresh from storage. Calls made while one is on its way share it (the media
+ * page's tab count and the tab itself ask at once), and the answer is kept for cachedFlowCases.
+ */
+export function fetchFlowCases(): Promise<FlowCase[]> {
+  pendingList ??= fetch("/api/admin/flow", { cache: "no-store" })
+    .then(async (r) => {
+      if (!r.ok) throw new Error(`flow cases: ${r.status}`);
+      const cases: FlowCase[] = await r.json();
+      rememberFlowCases(cases);
+      return cases;
+    })
+    .finally(() => (pendingList = null));
+  return pendingList;
+}
+
+/** The list as last seen in this browser, to show while a fresh one loads. Titles and counts only. */
+export function cachedFlowCases(): FlowCase[] | null {
+  try {
+    const raw = localStorage.getItem(LIST_KEY);
+    return raw ? (JSON.parse(raw) as FlowCase[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep the list for next time (after a fetch, or a delete that changed it). */
+export function rememberFlowCases(cases: FlowCase[]): void {
+  try {
+    localStorage.setItem(LIST_KEY, JSON.stringify(cases));
+  } catch {
+    // Storage full or blocked: the next visit just waits for the server.
+  }
 }
 
 export async function deleteFlowCase(id: string): Promise<void> {
