@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Combine, Layers, Plus, Trash2, X } from "lucide-react";
+import { Combine, GripVertical, Layers, Plus, Trash2, X } from "lucide-react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Card } from "@/shared/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/components/ui/tabs";
 import { Button } from "@/shared/components/ui/button";
@@ -25,6 +36,7 @@ import { lightChainPanels } from "./light-chains";
 import { lineageColor, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { PopulationTree } from "./PopulationTree";
+import { moveKeyed, movePlot } from "./plot-order";
 import { readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
@@ -262,6 +274,20 @@ export function FlowViewer({
   const selPop = allPops.find((p) => p.id === selected) ?? null;
   const selCleanup = cleanup.some((p) => p.id === selected);
 
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  /** A plot dropped on another place: the case's own plots reorder; automatic plots stay at the end. */
+  const onPlotDrop = ({ active, over }: DragEndEvent) => {
+    if (!over) return;
+    const own = tube.panels.length;
+    const from = Number(String(active.id).slice(5));
+    const to = Math.min(Number(String(over.id).slice(5)), own - 1);
+    if (from === to || from >= own) return;
+    setAxes((a) => moveKeyed(a, tube.id, from, to));
+    edit((t) => ({ ...t, panels: movePlot(t.panels, from, to) }));
+  };
   const edit = (fn: (t: TubeDef) => TubeDef) => {
     setWork((w) => ({ ...w, tubes: w.tubes.map((t, i) => (i === ti ? fn(t) : t)) }));
     setDirty(true);
@@ -679,6 +705,8 @@ export function FlowViewer({
               {failed ? "This tube's data could not be loaded. Reload the page to try again." : "Loading events…"}
             </div>
           ) : (
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onPlotDrop}>
+            <SortableContext items={panels.map((_, i) => `plot-${i}`)} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
               {panels.map((saved, i) => {
                 const key = `${tube.id}:${i}`;
@@ -692,8 +720,10 @@ export function FlowViewer({
                   }));
                 };
                 return (
+                <SortablePlot key={key} id={`plot-${i}`} enabled={author && i < tube.panels.length}>
+                {(handle) => (
                 <FlowPlot
-                  key={key}
+                  handle={handle}
                   views={views}
                   ranges={ranges[i] ?? null}
                   onNextView={toNextView}
@@ -745,6 +775,8 @@ export function FlowViewer({
                           : undefined
                       }
                     />
+                )}
+                </SortablePlot>
                 );
               })}
               {author && (
@@ -758,6 +790,8 @@ export function FlowViewer({
                 </button>
               )}
             </div>
+            </SortableContext>
+            </DndContext>
           )}
         </main>
       </div>
@@ -851,6 +885,43 @@ const tubeMarkers = (t: TubeDef) => t.label.replace(/^Tube \d+\s*·\s*/, "");
 /** A gate and a plot on the same two channels, either way round. */
 const samePlot = (g: { x: string; y: string }, pl: PanelDef) =>
   (g.x === pl.x && g.y === pl.y) || (g.x === pl.y && g.y === pl.x);
+
+/** A grid cell that, while editing, can be dragged by its grip to another place. */
+function SortablePlot({
+  id,
+  enabled,
+  children,
+}: {
+  id: string;
+  enabled: boolean;
+  children: (handle: ReactNode) => ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled: !enabled,
+  });
+  const handle = enabled ? (
+    <button
+      ref={setActivatorNodeRef}
+      {...attributes}
+      {...listeners}
+      title="Drag to move this plot"
+      aria-label="Move plot"
+      className="-ml-1.5 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+    >
+      <GripVertical className="h-3.5 w-3.5" />
+    </button>
+  ) : null;
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={isDragging ? "relative z-10 opacity-80 shadow-lg" : undefined}
+    >
+      {children(handle)}
+    </div>
+  );
+}
 
 function pct(n: number | undefined, of: number | undefined) {
   return of ? `${((100 * (n ?? 0)) / of).toFixed(1)}%` : "–";

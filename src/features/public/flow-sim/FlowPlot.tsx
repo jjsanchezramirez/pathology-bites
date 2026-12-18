@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, PenLine, Wand2, X } from "lucide-react";
 import { toast } from "@/shared/utils/ui/toast";
 import { gateAround } from "./autogate";
@@ -103,6 +103,8 @@ interface Props {
   ranges: Ranges | null;
   /** Move a channel to its next view. */
   onNextView: (channel: string) => void;
+  /** While editing: the grip that drags this plot to another place in the grid. */
+  handle?: ReactNode;
 }
 
 /** A press on a gate that may turn into a drag. */
@@ -324,6 +326,7 @@ export function FlowPlot(props: Props) {
       >
         {author ? (
           <>
+            {props.handle}
             <select
               aria-label="Events shown"
               value={panel.source ?? ""}
