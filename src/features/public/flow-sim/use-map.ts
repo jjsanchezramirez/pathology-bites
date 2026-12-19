@@ -3,13 +3,13 @@ import { toast } from "@/shared/utils/ui/toast";
 import { flowDataUrl } from "./data-url";
 import { packEvents, unpackEvents } from "./packed-events";
 import type { EventData } from "./types";
-import { MAP_FILE, mapData } from "./map-file";
+import { MAP_FILE } from "./map-file";
 
 export type MapState =
   | { status: "loading" }
   /** Share done; 0 while similar events are being found. */
   | { status: "working"; progress: number }
-  | { status: "ready"; map: EventData }
+  | { status: "ready"; map: Uint16Array }
   | { status: "failed" };
 
 const base64 = (bytes: Uint8Array) => {
@@ -27,9 +27,11 @@ export function useMap(
   wanted: boolean,
   data: EventData | undefined,
   clean: Uint8Array | null
-): { state: MapState; retry: () => void } {
+): { state: MapState; retry: () => void; settle: (tube: string) => Promise<void> } {
   const [states, setStates] = useState<Record<string, MapState>>({});
   const started = useRef(new Map<string, Worker | null>());
+  /** Maps not stored yet, by tube, and how to store each. */
+  const unstored = useRef(new Map<string, () => Promise<void>>());
   const latestClean = useRef(clean);
   latestClean.current = clean;
 
@@ -56,6 +58,7 @@ export function useMap(
         body: JSON.stringify({ data: base64(packEvents(map, data.n, 2)) }),
       });
       if (!r.ok) throw new Error(String(r.status));
+      unstored.current.delete(tube.id);
     };
     jobs.set(tube.id, null);
     set({ status: "loading" });
@@ -63,7 +66,7 @@ export function useMap(
       const r = await fetch(url);
       if (r.ok) {
         const map = unpackEvents(new Uint8Array(await r.arrayBuffer()), data.n, 2);
-        return live() && set({ status: "ready", map: mapData(data.n, map) });
+        return live() && set({ status: "ready", map });
       }
       if (r.status !== 404) throw new Error(String(r.status));
       if (!live()) return;
@@ -74,8 +77,10 @@ export function useMap(
       worker.onmessage = ({ data: m }: MessageEvent<{ progress?: number; map?: Uint16Array }>) => {
         if (!m.map) return set({ status: "working", progress: m.progress ?? 0 });
         worker.terminate();
-        set({ status: "ready", map: mapData(data.n, m.map) });
-        store(m.map).catch(() =>
+        set({ status: "ready", map: m.map });
+        const { map } = m;
+        unstored.current.set(tube.id, () => store(map));
+        store(map).catch(() =>
           toast.error("The UMAP could not be saved, so it will be calculated again next time.")
         );
       };
@@ -87,5 +92,7 @@ export function useMap(
     started.current.delete(tube.id);
     setStates(({ [tube.id]: _, ...rest }) => rest);
   }, [tube.id]);
-  return { state: state ?? { status: "loading" }, retry };
+  /** Make sure a tube's map is stored: gates drawn on it mean nothing on another one. */
+  const settle = useCallback(async (id: string) => unstored.current.get(id)?.(), []);
+  return { state: state ?? { status: "loading" }, retry, settle };
 }

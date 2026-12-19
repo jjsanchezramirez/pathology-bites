@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { GripVertical, Layers, Plus, Trash2 } from "lucide-react";
+import { Combine, GripVertical, Layers, Plus, Trash2 } from "lucide-react";
 import {
   DndContext,
   KeyboardSensor,
@@ -29,12 +29,14 @@ import { CleanupList } from "./CleanupList";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
 import { History, undoKey } from "./history";
-import { removeGate, widen } from "./gate-groups";
+import { comboParent, newId, pickFor, placeCombos } from "./combine";
+import { ComboForm, comboName, type ComboDraft } from "./ComboForm";
+import { ancestors, removeGate, widen } from "./gate-groups";
 import { NameGate, type Pending } from "./NameGate";
 import { suggestNames } from "./gate-names";
 import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
-import { colorFor, withLineageColors } from "./palette";
+import { colorFor, recolored, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { MapPlot } from "./MapPlot";
 import { MarkerProfile } from "./MarkerProfile";
@@ -43,8 +45,8 @@ import { moveKeyed, movePlot } from "./plot-order";
 import { readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
-import type { CaseDef, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
-import { isMap, MAP_PANEL } from "./map-file";
+import type { CaseDef, Combo, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
+import { isMap, MAP_PANEL, withMap } from "./map-file";
 import { useMap } from "./use-map";
 
 const draftKey = (id: string) => `flow-sim:draft:${id}`;
@@ -71,6 +73,10 @@ const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
 /** Colors the events the cleanup gates remove, while those gates are shown. */
 const REMOVED: PopDef = { id: "cleanup:removed", name: "Removed", color: "#e11d48", gates: [] };
 const NO_GATES: PopDef[] = [];
+const NO_FOLDS = new Set<string>();
+/** Color of a combination while it is being made. */
+const COMBINED = "#1a4dff";
+const DRAFT = "combination being made";
 /** Looks of the buttons that add a plot. */
 const ADD = "flex flex-1 flex-col items-center justify-center gap-1 rounded-lg hover:bg-muted hover:text-foreground";
 /** Share of all events below which a population gets big dots. */
@@ -110,8 +116,16 @@ export function FlowViewer({
   const [selected, setSelected] = useState<string | null>(null);
   /** The one gate Delete removes, once it has been clicked. */
   const [gateSel, setGateSel] = useState<GateRef | null>(null);
+  /** Populations folded in the list, by tube. A way of looking at it, not saved with the case. */
+  const [folded, setFolded] = useState<Record<string, Set<string>>>({});
+  /** A combined population being put together in the list. */
+  const [combo, setCombo] = useState<ComboDraft | null>(null);
   const select = (id: string | null, gi?: number) => {
     setSelected(id);
+    // Picked on a plot: its row may be folded away.
+    const above = id ? ancestors(pops, id).map((p) => p.id) : [];
+    if (above.some((a) => folds.has(a)))
+      setFolded((f) => ({ ...f, [tube.id]: new Set([...folds].filter((x) => !above.includes(x))) }));
     setGateSel(id !== null && gi !== undefined ? { popId: id, gi } : null);
   };
   const [hovered, setHovered] = useState<string | null>(null);
@@ -192,7 +206,7 @@ export function FlowViewer({
   const latestAxes = useRef(axes);
   latestAxes.current = axes;
   const tube = work.tubes[ti];
-  const data = cache[tube.id];
+  const events = cache[tube.id];
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (cache[tube.id]) return;
@@ -207,12 +221,18 @@ export function FlowViewer({
   }, [tube.id, tube.dataUrl, cache]);
 
   const pops = tube.populations;
+  const folds = folded[tube.id] ?? NO_FOLDS;
   const cleanup = tube.cleanup ?? NO_GATES;
   // The time gate works unseen: it has no row, plot or outline.
   const listed = useMemo(() => cleanup.filter((p) => !p.gates.some((g) => [g.x, g.y].includes("Time"))), [cleanup]);
   const allPops = useMemo(() => [...pops, ...cleanup], [pops, cleanup]);
   const rows = useMemo(() => treeOrder(pops), [pops]);
-  const clean = useMemo(() => (data ? cleanMask(data, cleanup) : null), [data, cleanup]);
+  const clean = useMemo(() => (events ? cleanMask(events, cleanup) : null), [events, cleanup]);
+  const hasMap = tube.panels.some(isMap);
+  const onMap = useMemo(() => pops.filter((p) => p.gates.some(isMap)), [pops]);
+  const map = useMap(tube, hasMap || onMap.length > 0, events, clean);
+  const places = map.state.status === "ready" ? map.state.map : null;
+  const data = useMemo(() => (events && places ? withMap(events, places) : events), [events, places]);
   const masks = useMemo(
     () =>
       data
@@ -224,15 +244,14 @@ export function FlowViewer({
         : null,
     [data, pops, cleanup, clean]
   );
-  const hasMap = tube.panels.some(isMap);
-  const map = useMap(tube, hasMap, data, clean);
   /** Events that count: those the cleanup gates leave. */
   const total = useMemo(() => (clean ? count(clean) : (data?.n ?? 0)), [clean, data]);
   const opened = showCleanup && listed.length > 0;
-  const counts = useMemo(
-    () => Object.fromEntries(Object.entries(masks ?? {}).map(([k, m]) => [k, count(m)])),
-    [masks]
-  );
+  /** No count yet for a population gated on a map that isn't there. */
+  const counts = useMemo(() => {
+    const unknown = new Set(places ? [] : onMap.flatMap((p) => [...subtree(pops, p.id)]));
+    return Object.fromEntries(Object.entries(masks ?? {}).flatMap(([k, m]) => (unknown.has(k) ? [] : [[k, count(m)]])));
+  }, [masks, places, onMap, pops]);
   // The case's own plots, then a kappa/lambda plot for each B cell or plasma cell population.
   // While the cleanup gates are shown, each of them has a plot to be seen and edited on.
   const panels = useMemo(() => {
@@ -270,15 +289,19 @@ export function FlowViewer({
     });
   }, [data, masks, views, pops, tube.id, panels, axes]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
-  /** Populations too small to see among the rest are drawn with big dots. */
+  /** Drawn with big dots: as set by hand, or else when too small to see among the rest. */
+  const bigIds = useMemo(
+    () => new Set(pops.filter((p) => p.big ?? (total > 0 && counts[p.id] < SMALL * total)).map((p) => p.id)),
+    [pops, counts, total]
+  );
   const big = useMemo(
     () =>
       masks
         ? rows
-            .filter((r) => tubeShow.includes(r.pop.id) && counts[r.pop.id] < SMALL * total)
+            .filter((r) => tubeShow.includes(r.pop.id) && bigIds.has(r.pop.id))
             .map((r) => ({ mask: masks[r.pop.id], colour: r.pop.color }))
         : [],
-    [rows, masks, tubeShow, counts, total]
+    [rows, masks, tubeShow, bigIds]
   );
   const shown = useMemo(
     () => [...(opened ? [REMOVED] : []), ...rows.map((r) => r.pop).filter((p) => tubeShow.includes(p.id))],
@@ -287,10 +310,23 @@ export function FlowViewer({
   const owner = useMemo(() => (data && masks ? ownerOf(data.n, masks, shown) : null), [data, masks, shown]);
   const colours = useMemo(() => shown.map((p) => p.color), [shown]);
   // Hover previews one population (everything else fades).
-  const focusPop = allPops.find((p) => p.id === preview) ?? null;
-  const focus = focusPop && masks ? masks[focusPop.id] : null;
+  // A combination being made shows what it takes in so far.
+  const draft = useMemo<PopDef | null>(
+    () =>
+      combo && combo.in.length + combo.out.length
+        ? { id: DRAFT, name: comboName(pops, combo), color: COMBINED, gates: [], combo, parent: comboParent(pops, combo) }
+        : null,
+    [combo, pops]
+  );
+  const draftMask = useMemo(
+    () => (data && draft ? computeMasks(data, [...pops, draft], clean)[DRAFT] : null),
+    [data, draft, pops, clean]
+  );
+  const focusPop = draft ?? allPops.find((p) => p.id === preview) ?? null;
+  const focus = draft ? draftMask : focusPop && masks ? masks[focusPop.id] : null;
   /** The population the marker curves are about: the one pointed at, else the one selected. */
   const profiled = focusPop ?? allPops.find((p) => p.id === selected) ?? null;
+  const profiledMask = draft ? draftMask : profiled && masks ? masks[profiled.id] : null;
   const selCleanup = cleanup.some((p) => p.id === selected);
 
   const sensors = useSensors(
@@ -368,6 +404,27 @@ export function FlowViewer({
     select(pop.id, pop.gates.length ? 0 : undefined);
   };
 
+  const finishCombo = () => {
+    if (!combo) return;
+    const { id, name: _, ...rest } = combo;
+    const made: Combo = { in: rest.in, out: rest.out, ...(rest.all && rest.in.length > 1 ? { all: true } : {}) };
+    const name = comboName(pops, combo).trim();
+    const others = pops.filter((p) => p.id !== id).map((p) => p.color);
+    // Next to the populations it is made of, it can't wear the color of one of them.
+    const usual = colorFor(name, others);
+    const color = others.includes(usual) ? spareColor(others) : usual;
+    setCombo(null);
+    if (!id)
+      return addPop({ id: newId(pops, name), name, color, parent: comboParent(pops, made), gates: [], combo: made });
+    edit((t) => ({
+      ...t,
+      populations: placeCombos(
+        t.populations.map((p) => (p.id === id ? { ...p, name, color: recolored(p, name, others), combo: made } : p))
+      ),
+    }));
+    select(id);
+  };
+
   const offerUndo = (message: string, undo: () => void) => {
     if (undoToast.current !== null) toast.dismiss(undoToast.current);
     undoToast.current = toast.success(message, {
@@ -429,11 +486,14 @@ export function FlowViewer({
     // Showing the population itself, or one inside it, is only looking.
     if (np.source && subtree(pops, pop.id).has(np.source)) return false;
     const before = { parent: pop.parent, panels: tube.panels };
-    editPop(pop.id, (p) => ({ ...p, parent: np.source }));
+    edit((t) => ({
+      ...t,
+      populations: placeCombos(t.populations.map((p) => (p.id === pop.id ? { ...p, parent: np.source } : p))),
+    }));
     offerUndo(`${pop.name} is now inside ${pops.find((p) => p.id === np.source)?.name ?? "all events"}`, () =>
       edit((t) => ({
         ...t,
-        populations: t.populations.map((p) => (p.id === pop.id ? { ...p, parent: before.parent } : p)),
+        populations: placeCombos(t.populations.map((p) => (p.id === pop.id ? { ...p, parent: before.parent } : p))),
         panels: before.panels,
       }))
     );
@@ -457,7 +517,7 @@ export function FlowViewer({
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per gate
   const ideas = useMemo(() => (pending ? namesFor(pending) : []), [pending]);
-  const dialogOpen = discarding || dropping || pending !== null || conflict !== null;
+  const dialogOpen = discarding || dropping || pending !== null || conflict !== null || combo !== null;
   useEffect(() => {
     if (!author || !selected || dialogOpen) return;
     const key = (e: KeyboardEvent) => {
@@ -482,7 +542,16 @@ export function FlowViewer({
     return () => window.removeEventListener("keydown", key);
   });
 
+  const combining = combo !== null;
+  useEffect(() => {
+    if (!combining) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setCombo(null);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [combining]);
+
   const discard = () => {
+    setCombo(null);
     localStorage.removeItem(draftKey(def.id));
     open(base);
     setDirty(false);
@@ -503,6 +572,11 @@ export function FlowViewer({
     };
     setSaving(true);
     try {
+      for (const t of snap.tubes)
+        if (t.populations.some((p) => p.gates.some(isMap)))
+          await map.settle(t.id).catch(() => {
+            throw new Error("the UMAP your gates are drawn on could not be stored");
+          });
       const r = await fetch(savedUrl(def.id), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -615,6 +689,7 @@ export function FlowViewer({
         {work.tubes.length > 1 && (
           <Tabs value={String(ti)} onValueChange={(v) => {
               setTi(Number(v));
+              setCombo(null);
               select(null);
             }}>
             <TabsList className="h-9">
@@ -660,7 +735,10 @@ export function FlowViewer({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setAuthor((v) => !v)}
+            onClick={() => {
+              setAuthor((v) => !v);
+              setCombo(null);
+            }}
             disabled={version === undefined}
             aria-pressed={author}
             className={author ? "border-primary bg-primary/10 text-primary" : ""}
@@ -675,11 +753,20 @@ export function FlowViewer({
         </div>
       </header>
 
-      <div className="grid flex-1 content-start gap-4 p-4 pb-10 sm:px-6 lg:grid-cols-[270px_minmax(0,1fr)]">
+      <div className="grid flex-1 content-start gap-4 p-4 pb-10 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-3 lg:sticky lg:top-[76px] lg:max-h-[calc(100dvh-92px)] lg:self-start lg:overflow-y-auto">
           <Card className="p-2">
             <h2 className="flex items-center gap-2 px-2 pt-1 pb-2 text-base font-semibold">
               <Layers className="h-4 w-4" /> Populations
+              {author && data && pops.length > 0 && !combo && (
+                <button
+                  onClick={() => setCombo({ in: [], out: [] })}
+                  title="Make a population out of others: any of them, all of them, or leaving some out"
+                  className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Combine className="h-3.5 w-3.5" /> Combine
+                </button>
+              )}
             </h2>
             <PopulationTree
               rows={rows}
@@ -688,13 +775,53 @@ export function FlowViewer({
               show={tubeShow}
               selected={selected}
               author={author}
+              big={bigIds}
+              folded={folds}
+              combo={combo}
+              comboOf={combo?.id}
+              onPick={(id, side) => setCombo((c) => c && { ...c, ...pickFor(c, id, side) })}
+              onFold={(id) =>
+                setFolded((f) => {
+                  const next = new Set(folds);
+                  if (!next.delete(id)) next.add(id);
+                  return { ...f, [tube.id]: next };
+                })
+              }
               onToggle={toggle}
               onSelect={pick}
-              onRename={(id, name) => editPop(id, (p) => ({ ...p, name, color: colorFor(name, pops.filter((q) => q.id !== id).map((q) => q.color)) }))}
+              onRename={(id, name) =>
+                editPop(id, (p) => ({ ...p, name, color: recolored(p, name, pops.filter((q) => q.id !== id).map((q) => q.color)) }))
+              }
+              onColor={(id, color) => {
+                editPop(id, (p) => ({ ...p, color }));
+                if (!tubeShow.includes(id)) toggle(id);
+              }}
+              onBig={(id) => {
+                const on = !bigIds.has(id);
+                editPop(id, (p) => ({ ...p, big: on }));
+                if (on && !tubeShow.includes(id)) toggle(id);
+              }}
+              onCombo={(id) => {
+                const p = pops.find((q) => q.id === id);
+                // A name that only says what is in it goes on following the choices.
+                if (p?.combo) setCombo({ ...p.combo, id, name: p.name === comboName(pops, p.combo) ? undefined : p.name });
+              }}
+              onDelete={deletePop}
               onAll={setAll}
               onHover={setHovered}
             />
-            {cleanup.length > 0 && data && (
+            {combo && (
+              <ComboForm
+                draft={combo}
+                pops={pops}
+                events={draftMask ? count(draftMask) : 0}
+                total={total}
+                onChange={setCombo}
+                onDone={finishCombo}
+                onCancel={() => setCombo(null)}
+              />
+            )}
+            {!combo && cleanup.length > 0 && data && (
               <CleanupList
                 gates={listed}
                 counts={counts}
@@ -722,8 +849,11 @@ export function FlowViewer({
               <MarkerProfile
                 data={data}
                 clean={clean}
+                pops={pops}
+                masks={masks}
                 pop={profiled}
-                mask={profiled ? masks[profiled.id] : null}
+                mask={profiledMask}
+                events={profiledMask ? count(profiledMask) : total}
               />
             </Card>
           )}
@@ -763,18 +893,12 @@ export function FlowViewer({
                 };
                 return (
                 <SortablePlot key={key} id={`plot-${i}`} enabled={author && i < tube.panels.length}>
-                {(handle) => isMap(pl) ? (
+                {(handle) => isMap(pl) && map.state.status !== "ready" ? (
                 <MapPlot
                   state={map.state}
                   onRetry={map.retry}
                   handle={handle}
                   onRemove={author ? () => removePlot(i) : undefined}
-                  source={opened ? null : clean}
-                  owner={owner}
-                  colours={colours}
-                  focus={focus}
-                  focusColour={focusPop?.color ?? null}
-                  big={big}
                 />
                 ) : (
                 <FlowPlot

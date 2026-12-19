@@ -317,12 +317,13 @@ describe("storing a tube's UMAP", () => {
     });
   });
 
-  it("stores it next to the events, replaces it, and lets it be read", async () => {
+  it("stores it next to the events, never replaces it, and lets it be read", async () => {
     expect(await readLibraryFile(`${ID}/tube1/umap.p12.br`)).toBeNull();
     expect(await putTubeMap(ID, "tube1", map)).toBe("stored");
     const first = files.get(key)!.version;
     expect(await putTubeMap(ID, "tube1", map)).toBe("stored");
-    expect(files.get(key)!.version).not.toBe(first);
+    // Gates may be drawn on it.
+    expect(files.get(key)!.version).toBe(first);
     expect(await readLibraryFile(`${ID}/tube1/umap.p12.br`)).not.toBeNull();
   });
 
@@ -377,6 +378,19 @@ describe("what may be saved", () => {
     ];
     expect(parseCase(withGates(gates)).tubes[0].populations[0].gates).toEqual(gates);
     expect(saveCaseSchema.safeParse({ base: null, case: withGates([]) }).success).toBe(false);
+  });
+
+  it("keeps a combined population, which has no gates of its own, and what was set by hand", () => {
+    const made = (combo: object) => {
+      const t = raw().tubes[0];
+      const pop = { id: "mix", name: "Mix", color: "#112233", gates: [], combo, big: true };
+      return raw({ tubes: [{ ...t, populations: [pop] }] });
+    };
+    const combo = { in: ["a", "b"], out: ["c"], all: true };
+    expect(parseCase(made(combo)).tubes[0].populations[0]).toMatchObject({ combo, big: true });
+    expect(saveCaseSchema.safeParse({ base: null, case: made({ in: [], out: [] }) }).success).toBe(
+      false
+    );
   });
 
   it("drops unknown fields and sets the data address itself", () => {

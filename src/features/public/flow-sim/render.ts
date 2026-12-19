@@ -136,9 +136,10 @@ function drawBigDots(g: CanvasRenderingContext2D, p: PlotInput, pw: number, ph: 
   const lx = p.x.scale?.lut;
   const ly = p.y.scale?.lut;
   for (const { mask, colour } of p.big) {
+    // Faded, big dots would still cover the population in focus.
+    if (p.focus && p.focus !== mask) continue;
     const [r, gg, b] = rgb(colour);
-    const k = p.focus && p.focus !== mask ? 0.75 : 0;
-    const fill = pack(fade(r, k), fade(gg, k), fade(b, k)) & 0xffffff;
+    const fill = pack(r, gg, b) & 0xffffff;
     seen.fill(0);
     for (let e = 0; e < data.n; e++) {
       if (!mask[e] || (source && !source[e])) continue;

@@ -1,4 +1,4 @@
-import type { CaseDef } from "./types";
+import type { CaseDef, PopDef } from "./types";
 
 /**
  * Bright, saturated colors, one per population we teach, keeping the ICSH/ICCS-backed four:
@@ -84,6 +84,10 @@ export function spareColor(used: string[]): string {
 
 /** Color of a population called `name`, given the others' colors. */
 export const colorFor = (name: string, used: string[]): string => lineageColor(name) ?? spareColor(used);
+
+/** The color after a new name: one chosen by hand stays, one that came from the old name follows the new one. */
+export const recolored = (p: PopDef, name: string, used: string[]): string =>
+  p.color === lineageColor(p.name) || SPARE.includes(p.color) ? colorFor(name, used) : p.color;
 
 const PALETTE_VERSION = 3;
 

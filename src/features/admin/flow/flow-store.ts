@@ -252,14 +252,13 @@ export async function putTubeMap(
   if (!meta) return "unknown-tube";
   const bytes = new Uint8Array(Buffer.from(data, "base64"));
   if (checkPlanes(bytes, readJson(meta.body).events, 2)) return "bad-data";
-  const old = await readLibraryFile(folder + MAP_FILE);
-  // Losing to another copy being stored at the same moment is fine: either will do.
+  // Never replaced: gates may be drawn on the one already there.
   await putFileIfVersion(
     BUCKET,
     LIBRARY + folder + MAP_FILE,
     new Uint8Array(compress(bytes)),
     "application/octet-stream",
-    old?.version ?? null
+    null
   );
   return "stored";
 }
