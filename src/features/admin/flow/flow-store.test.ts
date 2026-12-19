@@ -330,6 +330,27 @@ describe("what may be saved", () => {
     expect(parseCase(raw({ tubes })).tubes[0].cleanup).toEqual(cleanup);
   });
 
+  it("keeps gates joined by or, and refuses a population without a gate", () => {
+    const poly = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ];
+    const withGates = (gates: object[]) =>
+      raw({
+        tubes: (raw() as { tubes: object[] }).tubes.map((t) => ({
+          ...t,
+          populations: [{ id: "nk", name: "NK cells", color: "#000000", gates }],
+        })),
+      });
+    const gates = [
+      { x: "CD3", y: "SSC-A", poly },
+      { x: "CD2", y: "SSC-A", poly, or: true },
+    ];
+    expect(parseCase(withGates(gates)).tubes[0].populations[0].gates).toEqual(gates);
+    expect(saveCaseSchema.safeParse({ base: null, case: withGates([]) }).success).toBe(false);
+  });
+
   it("drops unknown fields and sets the data address itself", () => {
     const c = parseCase(raw({ mrn: "x" }));
     expect(c).not.toHaveProperty("mrn");

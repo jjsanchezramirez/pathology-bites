@@ -51,43 +51,17 @@ describe("flow-sim gate math", () => {
     expect([...subtree(pops, "r")].sort()).toEqual(["child", "r"]);
   });
 
-  const gateOn = (id: string, poly: [number, number][]): PopDef => ({
-    id,
-    name: id,
-    color: "#000",
-    gates: [{ x: "A", y: "B", poly }],
-  });
-  const combo = (id: string, add: string[], subtract: string[] = []): PopDef => ({
-    id,
-    name: id,
-    color: "#000",
-    gates: [],
-    combine: { add, subtract },
-  });
-
-  it("adds and subtracts any number of populations", () => {
-    // r = events 1,2 (right half); t = events 2,3 (top half). Combos are listed before their inputs.
-    const left = gateOn("left", [[0, 0], [0.5, 0], [0.5, 1], [0, 1]]);
-    const m = computeMasks(data, [
-      combo("minus", ["r"], ["t"]),
-      combo("union", ["r", "t"]),
-      combo("mixed", ["r", "left"], ["t"]),
-      pops[1],
-      gateOn("t", top),
-      left,
-    ]);
-    expect(Array.from(m.minus)).toEqual([0, 1, 0, 0]);
-    expect(Array.from(m.union)).toEqual([0, 1, 1, 1]);
-    expect(Array.from(m.mixed)).toEqual([1, 1, 0, 0]);
-  });
-
-  it("matches nothing when a combined population is missing", () => {
-    const m = computeMasks(data, [pops[1], combo("n", ["r"], ["gone"])]);
-    expect(count(m.n)).toBe(0);
-  });
-
-  it("includes combinations that depend on a deleted population", () => {
-    expect([...subtree([...pops, combo("n", ["both"], ["child"])], "r")].sort()).toEqual(["child", "n", "r"]);
+  it("lets an event in by any one way", () => {
+    // Events: 0 bottom left, 1 bottom right, 2 top right, 3 top left.
+    const gate = (poly: [number, number][], or?: boolean) => ({ x: "A", y: "B", poly, or });
+    const left = [[0, 0], [0.5, 0], [0.5, 1], [0, 1]] as [number, number][];
+    const of = (...gates: PopDef["gates"]) =>
+      Array.from(computeMasks(data, [{ id: "p", name: "p", color: "#000", gates }]).p);
+    expect(of(gate(right), gate(top, true))).toEqual([0, 1, 1, 1]);
+    expect(of(gate(top), gate(left), gate(right, true))).toEqual([0, 1, 1, 1]);
+    expect(of(gate(right), gate(top))).toEqual([0, 0, 1, 0]);
+    // A gate on a channel this tube lacks is no way in; the others still count.
+    expect(of(gate(right), { x: "A", y: "Missing", poly: right, or: true })).toEqual([0, 1, 1, 0]);
   });
 
   it("leaves events outside the cleanup gates out of every population", () => {

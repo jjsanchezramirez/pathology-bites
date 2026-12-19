@@ -1,20 +1,23 @@
+import { subtree } from "./gate-math";
 import { caseName } from "./library";
 import { withLineageColors } from "./palette";
-import type { CaseDef, PopDef } from "./types";
+import type { CaseDef, TubeDef } from "./types";
 
-/** How a combination was saved before Dec 10, 2026: "a not b", now "add a, subtract b". */
-interface OldCombine {
-  op: string;
-  a: string;
-  b: string;
-}
-
-function upgrade(p: PopDef): PopDef {
-  const c = p.combine as PopDef["combine"] | OldCombine;
-  if (!c || "add" in c) return p;
-  if (c.op === "not") return { ...p, combine: { add: [c.a], subtract: [c.b] } };
-  if (c.op === "or") return { ...p, combine: { add: [c.a, c.b], subtract: [] } };
-  return { ...p, combine: { add: [], subtract: [] } }; // unknown: matches nothing
+/**
+ * Populations built by adding and subtracting others are no longer supported (Dec 2026). Without
+ * that rule they would count everything in their parent, so they go, with whatever lies inside them.
+ */
+function dropCombined(t: TubeDef): TubeDef {
+  const old = t.populations.filter((p) => "combine" in p && p.combine);
+  if (!old.length) return t;
+  const gone = new Set(old.flatMap((p) => [...subtree(t.populations, p.id)]));
+  const kept = (id: string) => !gone.has(id);
+  return {
+    ...t,
+    populations: t.populations.filter((p) => kept(p.id)),
+    panels: t.panels.filter((p) => !p.source || kept(p.source)),
+    show: t.show.filter(kept),
+  };
 }
 
 /** A case read from case.json or a local draft, brought up to the current format and colors. */
@@ -23,5 +26,5 @@ export const readSavedCase = (c: CaseDef): CaseDef =>
     ...c,
     // Early saves took the raw id as the title.
     title: c.title.toLowerCase() === c.id ? caseName(c.id) : c.title,
-    tubes: c.tubes.map((t) => ({ ...t, populations: t.populations.map(upgrade) })),
+    tubes: c.tubes.map(dropCombined),
   });

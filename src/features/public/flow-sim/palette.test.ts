@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LINEAGES, lineageColor } from "./palette";
+import { colorFor, LINEAGES, lineageColor } from "./palette";
 
 const of = (n: string) => LINEAGES.find((l) => l.color === lineageColor(n))?.name;
 
@@ -38,6 +38,14 @@ describe("lineageColor", () => {
 
   it("gives every population its own color", () => {
     expect(new Set(LINEAGES.map((l) => l.color)).size).toBe(LINEAGES.length);
+  });
+
+  it("never gives a step like CD3− the color of a lineage, nor the same tone twice in a row", () => {
+    const first = colorFor("CD3−", []);
+    const second = colorFor("CD56+", [first]);
+    expect(LINEAGES.map((l) => l.color)).not.toContain(first);
+    expect(second).not.toBe(first);
+    expect(colorFor("NK cells", [first, second])).toBe(lineageColor("NK cells"));
   });
 
   it("leaves unknown names alone", () => expect(lineageColor("CD19 bright")).toBeUndefined());

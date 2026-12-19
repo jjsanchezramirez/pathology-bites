@@ -16,15 +16,15 @@ const gate = z.object({
     .array(z.tuple([coord, coord]))
     .min(3)
     .max(500),
+  or: z.boolean().optional(),
 });
 const population = z.object({
   id,
   name: text(200).min(1),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
   parent: id.optional(),
-  gates: z.array(gate).max(50),
-  combine: z.object({ add: z.array(id).max(100), subtract: z.array(id).max(100) }).optional(),
-  note: text(5000).optional(),
+  // Without a gate it would count everything in its parent.
+  gates: z.array(gate).min(1).max(50),
 });
 const tube = z.object({
   id: z.string().regex(TUBE_ID),
@@ -33,7 +33,6 @@ const tube = z.object({
   cleanup: z.array(population).max(10).optional(),
   panels: z.array(z.object({ x: channel, y: channel, source: id.optional() })).max(200),
   show: z.array(id).max(200),
-  highlight: z.array(id).max(200).optional(),
 });
 
 /** A case as the editor saves it. Fields not listed here are dropped, never stored. */

@@ -73,11 +73,17 @@ export function lineageColor(name: string): string | undefined {
   }
 }
 
-/** A color for a population whose name says nothing about its lineage. */
+/** Muted tones for steps along the way ("CD3−"), so that no lineage finds its color taken. */
+const SPARE = ["#5b6f95", "#8a6f4e", "#4f7f6b", "#8b5f7d"];
+
+/** A color for a population whose name says nothing about its lineage: the least used tone. */
 export function spareColor(used: string[]): string {
-  const free = LINEAGES.find((l) => !used.includes(l.color));
-  return (free ?? LINEAGES[used.length % LINEAGES.length]).color;
+  const times = (c: string) => used.filter((u) => u === c).length;
+  return SPARE.reduce((best, c) => (times(c) < times(best) ? c : best));
 }
+
+/** Color of a population called `name`, given the others' colors. */
+export const colorFor = (name: string, used: string[]): string => lineageColor(name) ?? spareColor(used);
 
 const PALETTE_VERSION = 3;
 
