@@ -52,6 +52,12 @@ const AXIS: Record<ScaleMode, { at: (v: number) => number; value: (u: number) =>
   },
 };
 
+/**
+ * Gates may reach past the plot (below 0, above 1), where there are no values to convert: there the
+ * stored and the shown position are the same on every scale.
+ */
+const beyond = (f: (u: number) => number) => (u: number) => (u < 0 || u > 1 ? u : f(u));
+
 export interface Scale {
   /** Stored position (0..1) to position on this axis. */
   toShown: (u: number) => number;
@@ -67,10 +73,10 @@ export function scaleFor(mode: ScaleMode): Scale | null {
   if (mode === "biex") return null;
   let s = cache.get(mode);
   if (!s) {
-    const toShown = (u: number) => AXIS[mode].at(logicle.inverse(u));
+    const toShown = beyond((u) => AXIS[mode].at(logicle.inverse(u)));
     const lut = new Uint16Array(65536);
     for (let i = 0; i < lut.length; i++) lut[i] = Math.round(toShown(i / 65535) * 65535);
-    s = { toShown, toStored: (u) => clamp(biex(AXIS[mode].value(u))), lut };
+    s = { toShown, toStored: beyond((u) => clamp(biex(AXIS[mode].value(u)))), lut };
     cache.set(mode, s);
   }
   return s;
@@ -122,7 +128,7 @@ const MIN_SPAN = 0.25;
 
 /**
  * The part of a channel's stored range (0..1) that holds its events. `keep` are positions that
- * must stay visible whatever the events do (gate corners).
+ * must stay visible whatever the events do (gate corners; past the plot's edge counts as at it).
  */
 export function extent(
   a: Uint16Array,
@@ -139,12 +145,13 @@ export function extent(
     n++;
   }
   if (!n) return [0, 1];
+  const held = keep.map(clamp);
   const skip = Math.floor(n * STRAYS);
   let from = 0;
   for (let seen = bins[0]; from < 1023 && seen <= skip; seen += bins[++from]);
   let to = 1023;
   for (let seen = bins[1023]; to > 0 && seen <= skip; seen += bins[--to]);
-  return [Math.min(from / 1024, ...keep), Math.max((to + 1) / 1024, ...keep)];
+  return [Math.min(from / 1024, ...held), Math.max((to + 1) / 1024, ...held)];
 }
 
 const fitted = new WeakMap<Scale | typeof LINEAR, Map<string, Scale>>();
@@ -171,7 +178,7 @@ export function fitScale(base: Scale | null, [from, to]: [number, number]): Scal
   const scale: Scale = {
     toShown,
     toStored: (s) => {
-      const u = clamp(a + s * (b - a));
+      const u = a + s * (b - a);
       return base ? base.toStored(u) : u;
     },
     get lut() {

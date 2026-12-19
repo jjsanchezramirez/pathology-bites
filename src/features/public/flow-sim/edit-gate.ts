@@ -4,15 +4,24 @@ import type { Pt } from "./types";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Share of an axis a moved gate must still reach into, and how far past the plot its points may go. */
+const IN_VIEW = 0.05;
+const FURTHEST = 0.9;
+
 /**
  * A polygon moved by `by`, in shares of the axes as shown. It keeps its shape on screen whatever the
- * scale, and stops at the edge of the plot. An axis it does not move along keeps its exact positions.
+ * scale. It may go past the edge of the plot, but part of it always stays in view, to be dragged back by.
+ * An axis it does not move along keeps its exact positions.
  */
 export function movePoly(poly: Pt[], by: Pt, scales: [Scale | null, Scale | null]): Pt[] {
   const axis = (i: 0 | 1) => {
     const s = scales[i];
     const at = poly.map((p) => s?.toShown(p[i]) ?? p[i]);
-    const d = clamp(by[i], Math.min(0, -Math.min(...at)), Math.max(0, 1 - Math.max(...at)));
+    const from = Math.min(...at);
+    const to = Math.max(...at);
+    const least = Math.max(IN_VIEW - to, -FURTHEST - from);
+    const most = Math.min(1 - IN_VIEW - from, 1 + FURTHEST - to);
+    const d = clamp(by[i], Math.min(0, least), Math.max(0, most));
     return d === 0 ? poly.map((p) => p[i]) : at.map((u) => s?.toStored(u + d) ?? u + d);
   };
   const ys = axis(1);
