@@ -4,6 +4,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode }
 import { ChevronRight, PenLine, Wand2, X } from "lucide-react";
 import { toast } from "@/shared/utils/ui/toast";
 import { gateAround } from "./autogate";
+import { undoKey } from "./history";
 import { keysTaken, movePoly, nearestOnOutline, smallestAt } from "./edit-gate";
 import { drawPlot, M } from "./render";
 import { AxisPicker } from "./AxisPicker";
@@ -93,6 +94,8 @@ interface Props {
   onHover: (popId: string | null) => void;
   /** Replace one gate's polygon (in the gate's own x/y orientation). */
   onGatePoly: (popId: string, gi: number, poly: Pt[]) => void;
+  /** A press on a gate: the changes until the next one are one step to undo. */
+  onGrab: () => void;
   onDrawn: (poly: Pt[]) => void;
   onPanel: (p: PanelDef) => void;
   /** Absent for automatic plots, which stay as long as their population does. */
@@ -124,6 +127,11 @@ interface Drag extends GateRef {
 
 /** Pixels the pointer may wobble before a click becomes a drag. */
 const SLOP = 3;
+/** Radius of a gate's point, and of the area around it that grabs it. */
+const POINT = 5;
+const GRAB = 10;
+/** The plot's padding, which gates past its edge may also use. */
+const PAD = 8;
 const flip = (pts: Pt[], swap: boolean) => (swap ? pts.map(([u, v]) => [v, u] as Pt) : pts);
 
 export function FlowPlot(props: Props) {
@@ -204,10 +212,14 @@ export function FlowPlot(props: Props) {
   const curved = !!(xAxis.scale || yAxis.scale);
   const path = (pts: Pt[], closed: boolean) =>
     (curved ? densify(pts, closed) : pts).map(([u, v]) => `${sx(u)},${sy(v)}`).join(" ");
-  const toU = (e: { clientX: number; clientY: number }): Pt => {
+  /** The place under the pointer: inside the axes, or with `past` as far out as a point can be seen. */
+  const toU = (e: { clientX: number; clientY: number }, past = false): Pt => {
     const r = svgRef.current!.getBoundingClientRect();
-    const u = Math.min(1, Math.max(0, (e.clientX - r.left - M.l) / pw));
-    const v = Math.min(1, Math.max(0, 1 - (e.clientY - r.top - M.t) / ph));
+    const lo = past ? POINT - PAD : M.l;
+    const px = Math.min(past ? size + PAD - POINT : M.l + pw, Math.max(lo, e.clientX - r.left));
+    const py = Math.min(past ? size + PAD - POINT : M.t + ph, Math.max(past ? lo : M.t, e.clientY - r.top));
+    const u = (px - M.l) / pw;
+    const v = 1 - (py - M.t) / ph;
     return [xAxis.scale?.toStored(u) ?? u, yAxis.scale?.toStored(v) ?? v];
   };
 
@@ -221,7 +233,10 @@ export function FlowPlot(props: Props) {
     if (!draft) return;
     const key = (e: KeyboardEvent) => {
       if (keysTaken(e)) return;
-      if (e.key === "Escape") setDraft(null);
+      if (undoKey(e) === "undo" && draft.length) {
+        e.preventDefault();
+        undo();
+      } else if (e.key === "Escape") setDraft(null);
       else if (e.key === "Enter") finish();
       else if (e.key === "Backspace" || e.key === "Delete") {
         e.preventDefault();
@@ -243,7 +258,7 @@ export function FlowPlot(props: Props) {
       if (author && !onGate.current) props.onSelect(null);
       return;
     }
-    const p = toU(e);
+    const p = toU(e, true);
     if (draft.length >= 3) {
       const [u0, v0] = draft[0];
       if (Math.hypot(sx(u0) - sx(p[0]), sy(v0) - sy(p[1])) < 10) return finish();
@@ -260,12 +275,17 @@ export function FlowPlot(props: Props) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     svgRef.current?.setPointerCapture(e.pointerId);
     onGate.current = true;
+    props.onGrab();
     const again = props.selectedGate?.popId === g.pop.id && props.selectedGate.gi === g.gi;
     const swap = g.gate.x !== panel.x;
     drag.current = { popId: g.pop.id, gi: g.gi, swap, poly, vi, from: [e.clientX, e.clientY], moved: false, again };
     props.onSelect(g.pop.id, g.gi);
   };
-  const pressPoint = (e: React.PointerEvent, g: PlotGate, vi: number, pts: Pt[]) => {
+  const pressPoint = (e: React.PointerEvent, g: PlotGate, pts: Pt[]) => {
+    // The areas that grab points overlap when points are close: take the nearest.
+    const r = svgRef.current!.getBoundingClientRect();
+    const away = pts.map(([u, v]) => Math.hypot(sx(u) - (e.clientX - r.left), sy(v) - (e.clientY - r.top)));
+    const vi = away.indexOf(Math.min(...away));
     const key = `${g.pop.id}:${g.gi}:${vi}`;
     const twice = lastPoint.current.key === key && e.timeStamp - lastPoint.current.at < 350;
     lastPoint.current = { key, at: e.timeStamp };
@@ -284,7 +304,7 @@ export function FlowPlot(props: Props) {
     if (drag.current) props.onGatePoly(g.pop.id, g.gi, flip(poly, drag.current.swap));
   };
   const onSvgMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (draft) return setCursor(toU(e));
+    if (draft) return setCursor(toU(e, true));
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.from[0];
@@ -292,7 +312,7 @@ export function FlowPlot(props: Props) {
     if (!d.moved && Math.hypot(dx, dy) < SLOP) return;
     d.moved = true;
     lastPoint.current.key = "";
-    const at = toU(e);
+    const at = toU(e, true);
     const poly =
       d.vi === null
         ? movePoly(d.poly, [dx / pw, -dy / ph], [xAxis.scale, yAxis.scale])
@@ -413,7 +433,7 @@ export function FlowPlot(props: Props) {
         )}
       </div>
       <div className="p-2">
-      <div ref={wrap} className="relative aspect-square w-full overflow-hidden rounded-md bg-white">
+      <div ref={wrap} className="relative aspect-square w-full rounded-md bg-white">
         {missing ? (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
             This tube has no {xi < 0 ? panel.x : panel.y} channel
@@ -424,141 +444,9 @@ export function FlowPlot(props: Props) {
               <canvas
                 ref={cv}
                 style={{ width: size, height: size }}
-                className="absolute top-0 left-0"
+                className="absolute top-0 left-0 rounded-md"
               />
-              <svg
-                ref={svgRef}
-                width={size}
-                height={size}
-                className={`absolute top-0 left-0 touch-none ${draft || picking ? "cursor-crosshair" : ""}`}
-                onPointerDownCapture={() => {
-                  onGate.current = false;
-                }}
-                onClick={onSvgClick}
-                onPointerMove={onSvgMove}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                onPointerLeave={() => setCursor(null)}
-              >
-                {/* A gate may reach past a zoomed axis; its outline stops at the plot's edge. */}
-                <clipPath id={box}>
-                  <rect x={M.l - 2} y={M.t - 2} width={Math.max(0, pw + 4)} height={Math.max(0, ph + 4)} />
-                </clipPath>
-                {(props.showGates || author) &&
-                  (() => {
-                    const active = gates.some((g) => g.pop.id === props.selected || g.pop.id === props.hovered)
-                      ? (props.selected ?? props.hovered)
-                      : null;
-                    const ordered = active
-                      ? [...gates.filter((g) => g.pop.id !== active), ...gates.filter((g) => g.pop.id === active)]
-                      : gates;
-                    return ordered.map((g) => {
-                      const { pop, gate, gi, pct } = g;
-                      const swap = gate.x !== panel.x;
-                      const pts = flip(gate.poly, swap);
-                      const top = pts.reduce((b, p) => (p[1] > b[1] ? p : b), pts[0]);
-                      const right = sx(top[0]) > M.l + pw * 0.55;
-                      const sel = props.selected === pop.id;
-                      const hot = sel || props.hovered === pop.id;
-                      const dim = !!active && !hot;
-                      const canEdit = author && !draft && !picking;
-                      const one = props.selectedGate;
-                      const picked = one?.popId === pop.id && one.gi === gi;
-                      // Points show on the selected gate, or on every gate of a population picked from the list.
-                      const editable = canEdit && (one ? picked : sel);
-                      return (
-                        <g key={`${pop.id}:${gi}`} opacity={dim ? 0.35 : 1}>
-                          <polygon
-                            clipPath={`url(#${box})`}
-                            points={path(pts, true)}
-                            fill={pop.color}
-                            fillOpacity={sel ? 0.12 : hot ? 0.08 : 0.03}
-                            stroke={pop.color}
-                            strokeOpacity={dim ? 0.45 : 0.95}
-                            strokeWidth={picked ? 3 : sel ? 2.25 : 1.5}
-                            className={draft || picking ? "pointer-events-none" : author ? "cursor-move" : "cursor-pointer"}
-                            onPointerDown={canEdit ? (e) => startDrag(e, g, null, pts) : undefined}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!author) props.onSelect(pop.id);
-                            }}
-                            onMouseEnter={() => props.onHover(pop.id)}
-                            onMouseLeave={() => props.onHover(null)}
-                          />
-                          <text
-                            x={right ? Math.min(sx(top[0]), M.l + pw - 2) : sx(top[0]) + 4}
-                            y={Math.max(sy(top[1]) - 4, M.t + 10)}
-                            textAnchor={right ? "end" : "start"}
-                            fontSize={10.5}
-                            fontWeight={600}
-                            fill={pop.color}
-                            fillOpacity={dim ? 0.45 : 1}
-                            stroke="#fff"
-                            strokeOpacity={dim ? 0.5 : 1}
-                            strokeWidth={3}
-                            paintOrder="stroke"
-                            className="pointer-events-none select-none"
-                          >
-                            {pop.name} {pct.toFixed(1)}%
-                          </text>
-
-                          {editable && (
-                            <polygon
-                              clipPath={`url(#${box})`}
-                              points={path(pts, true)}
-                              fill="none"
-                              stroke="transparent"
-                              strokeWidth={12}
-                              pointerEvents="stroke"
-                              className="cursor-copy"
-                              onPointerDown={(e) => pressLine(e, g, pts)}
-                            >
-                              <title>Press and drag to add a point</title>
-                            </polygon>
-                          )}
-                          {editable &&
-                            pts.map(([u, v], vi) => (
-                              <circle
-                                key={`v${vi}`}
-                                cx={sx(u)}
-                                cy={sy(v)}
-                                r={5}
-                                fill={pop.color}
-                                stroke="#fff"
-                                strokeWidth={1.5}
-                                className="cursor-grab"
-                                onPointerDown={(e) => pressPoint(e, g, vi, pts)}
-                              >
-                                <title>{pts.length > 3 ? "Drag to move · double-click to remove" : "Drag to move"}</title>
-                              </circle>
-                            ))}
-                        </g>
-                      );
-                    });
-                  })()}
-                {draft && (
-                  <g className="pointer-events-none">
-                    <polyline
-                      points={path([...draft, ...(cursor ? [cursor] : [])], false)}
-                      fill="rgba(15,23,42,0.05)"
-                      stroke="#0f172a"
-                      strokeWidth={1.5}
-                      strokeDasharray="4 3"
-                    />
-                    {draft.map(([u, v], i) => (
-                      <circle
-                        key={i}
-                        cx={sx(u)}
-                        cy={sy(v)}
-                        r={i === 0 && draft.length >= 3 ? 6 : 3.5}
-                        fill={i === 0 && draft.length >= 3 ? "#fff" : "#0f172a"}
-                        stroke="#0f172a"
-                        strokeWidth={2}
-                      />
-                    ))}
-                  </g>
-                )}
-              </svg>
+              {/* Under the gates, so a gate's points near an axis can still be grabbed. */}
               {!draft && !picking && (
                 <>
                   <AxisPicker
@@ -591,6 +479,149 @@ export function FlowPlot(props: Props) {
                   />
                 </>
               )}
+              <svg
+                ref={svgRef}
+                width={size}
+                height={size}
+                // Only the plot area and the gates take the pointer; the rest of it reaches the axes underneath.
+                className={`absolute top-0 left-0 touch-none overflow-visible ${draft || picking ? "cursor-crosshair" : "pointer-events-none"}`}
+                onPointerDownCapture={() => {
+                  onGate.current = false;
+                }}
+                onClick={onSvgClick}
+                onPointerMove={onSvgMove}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                onPointerLeave={() => setCursor(null)}
+              >
+                <rect x={M.l} y={M.t} width={Math.max(0, pw)} height={Math.max(0, ph)} fill="none" pointerEvents="all" />
+                {/* A gate may reach past the axes; its outline stops there, unless it is being edited. */}
+                <clipPath id={box}>
+                  <rect x={M.l - 2} y={M.t - 2} width={Math.max(0, pw + 4)} height={Math.max(0, ph + 4)} />
+                </clipPath>
+                <clipPath id={`${box}-past`}>
+                  <rect x={-PAD} y={-PAD} width={size + 2 * PAD} height={size + 2 * PAD} />
+                </clipPath>
+                {(props.showGates || author) &&
+                  (() => {
+                    const active = gates.some((g) => g.pop.id === props.selected || g.pop.id === props.hovered)
+                      ? (props.selected ?? props.hovered)
+                      : null;
+                    const ordered = active
+                      ? [...gates.filter((g) => g.pop.id !== active), ...gates.filter((g) => g.pop.id === active)]
+                      : gates;
+                    return ordered.map((g) => {
+                      const { pop, gate, gi, pct } = g;
+                      const swap = gate.x !== panel.x;
+                      const pts = flip(gate.poly, swap);
+                      const top = pts.reduce((b, p) => (p[1] > b[1] ? p : b), pts[0]);
+                      const right = sx(top[0]) > M.l + pw * 0.55;
+                      const inView = ([u, v]: Pt) =>
+                        [sx(u), sy(v)].every((p) => p >= -PAD && p <= size + PAD);
+                      const sel = props.selected === pop.id;
+                      const hot = sel || props.hovered === pop.id;
+                      const dim = !!active && !hot;
+                      const canEdit = author && !draft && !picking;
+                      const one = props.selectedGate;
+                      const picked = one?.popId === pop.id && one.gi === gi;
+                      // Points show on the selected gate, or on every gate of a population picked from the list.
+                      const editable = canEdit && (one ? picked : sel);
+                      return (
+                        <g key={`${pop.id}:${gi}`} opacity={dim ? 0.35 : 1}>
+                          <polygon
+                            clipPath={`url(#${box})`}
+                            points={path(pts, true)}
+                            fill={pop.color}
+                            fillOpacity={sel ? 0.12 : hot ? 0.08 : 0.03}
+                            stroke={pop.color}
+                            strokeOpacity={dim ? 0.45 : 0.95}
+                            strokeWidth={picked ? 3 : sel ? 2.25 : 1.5}
+                            className={draft || picking ? "pointer-events-none" : `pointer-events-auto ${author ? "cursor-move" : "cursor-pointer"}`}
+                            onPointerDown={canEdit ? (e) => startDrag(e, g, null, pts) : undefined}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!author) props.onSelect(pop.id);
+                            }}
+                            onMouseEnter={() => props.onHover(pop.id)}
+                            onMouseLeave={() => props.onHover(null)}
+                          />
+                          <text
+                            x={right ? Math.min(sx(top[0]), M.l + pw - 2) : Math.max(sx(top[0]), M.l) + 4}
+                            y={Math.min(Math.max(sy(top[1]) - 4, M.t + 10), M.t + ph - 4)}
+                            textAnchor={right ? "end" : "start"}
+                            fontSize={10.5}
+                            fontWeight={600}
+                            fill={pop.color}
+                            fillOpacity={dim ? 0.45 : 1}
+                            stroke="#fff"
+                            strokeOpacity={dim ? 0.5 : 1}
+                            strokeWidth={3}
+                            paintOrder="stroke"
+                            className="pointer-events-none select-none"
+                          >
+                            {pop.name} {pct.toFixed(1)}%
+                          </text>
+
+                          {editable && (
+                            <polygon
+                              clipPath={`url(#${box}-past)`}
+                              points={path(pts, true)}
+                              fill="none"
+                              stroke={pop.color}
+                              strokeOpacity={0.6}
+                              strokeWidth={1.5}
+                              className="pointer-events-none"
+                            />
+                          )}
+                          {editable && (
+                            <polygon
+                              clipPath={`url(#${box}-past)`}
+                              points={path(pts, true)}
+                              fill="none"
+                              stroke="transparent"
+                              strokeWidth={12}
+                              pointerEvents="stroke"
+                              className="cursor-copy"
+                              onPointerDown={(e) => pressLine(e, g, pts)}
+                            >
+                              <title>Press and drag to add a point</title>
+                            </polygon>
+                          )}
+                          {editable &&
+                            pts.map(([u, v], vi) => inView([u, v]) && (
+                              <g key={`v${vi}`} className="pointer-events-auto cursor-grab" onPointerDown={(e) => pressPoint(e, g, pts)}>
+                                <circle cx={sx(u)} cy={sy(v)} r={GRAB} fill="transparent" />
+                                <circle cx={sx(u)} cy={sy(v)} r={POINT} fill={pop.color} stroke="#fff" strokeWidth={1.5} />
+                                <title>{pts.length > 3 ? "Drag to move · double-click to remove" : "Drag to move"}</title>
+                              </g>
+                            ))}
+                        </g>
+                      );
+                    });
+                  })()}
+                {draft && (
+                  <g className="pointer-events-none">
+                    <polyline
+                      points={path([...draft, ...(cursor ? [cursor] : [])], false)}
+                      fill="rgba(15,23,42,0.05)"
+                      stroke="#0f172a"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 3"
+                    />
+                    {draft.map(([u, v], i) => (
+                      <circle
+                        key={i}
+                        cx={sx(u)}
+                        cy={sy(v)}
+                        r={i === 0 && draft.length >= 3 ? 6 : 3.5}
+                        fill={i === 0 && draft.length >= 3 ? "#fff" : "#0f172a"}
+                        stroke="#0f172a"
+                        strokeWidth={2}
+                      />
+                    ))}
+                  </g>
+                )}
+              </svg>
             </>
           )
         )}

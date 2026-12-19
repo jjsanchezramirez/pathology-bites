@@ -30,6 +30,7 @@ import { ColorField } from "./ColorField";
 import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
+import { History, undoKey } from "./history";
 import { suggestNames } from "./gate-names";
 import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
@@ -62,6 +63,12 @@ const readDraft = (id: string): Draft | CaseDef | null => {
     return null;
   }
 };
+/** What an undo goes back to. */
+interface Step {
+  work: CaseDef;
+  axes: Record<string, PanelDef>;
+  tube: string;
+}
 /** The saved case, next to its event data. */
 const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
 /** Colors the events the cleanup gates remove, while those gates are shown. */
@@ -134,8 +141,13 @@ export function FlowViewer({
     setViews((v) => ({ ...v, [id]: nextView(v[id], !!data?.channels.find((c) => c.id === id)?.scatter) }));
   };
 
+  /** Ctrl/Cmd+Z: the case and its switched axes before each edit, and the tube it was made on. */
+  const history = useRef(new History<Step>());
+  const grabs = useRef(0);
+
   const open = (c: CaseDef) => {
     held.current.clear();
+    history.current.clear();
     setWork(c);
     setTi((i) => Math.min(i, c.tubes.length - 1));
     setShow(perTube(c, (t) => t.show));
@@ -175,6 +187,10 @@ export function FlowViewer({
       localStorage.setItem(draftKey(def.id), JSON.stringify({ base: version, case: work } satisfies Draft));
   }, [work, dirty, version, def.id]);
 
+  const latest = useRef(work);
+  latest.current = work;
+  const latestAxes = useRef(axes);
+  latestAxes.current = axes;
   const tube = work.tubes[ti];
   const data = cache[tube.id];
   const [failed, setFailed] = useState(false);
@@ -288,15 +304,36 @@ export function FlowViewer({
     setAxes((a) => moveKeyed(a, tube.id, from, to));
     edit((t) => ({ ...t, panels: movePlot(t.panels, from, to) }));
   };
-  const edit = (fn: (t: TubeDef) => TubeDef) => {
+  /** Remember the case as it is, before changing it. Changes under one key are undone together. */
+  const remember = (key?: string) =>
+    history.current.record({ work: latest.current, axes: latestAxes.current, tube: tube.id }, key);
+  const edit = (fn: (t: TubeDef) => TubeDef, key?: string) => {
+    remember(key);
     setWork((w) => ({ ...w, tubes: w.tubes.map((t, i) => (i === ti ? fn(t) : t)) }));
     setDirty(true);
   };
-  const editPop = (id: string, fn: (p: PopDef) => PopDef) =>
+  const editPop = (id: string, fn: (p: PopDef) => PopDef, key?: string) =>
     edit((t) => {
       const each = (list: PopDef[]) => list.map((p) => (p.id === id ? fn(p) : p));
       return { ...t, populations: each(t.populations), ...(t.cleanup ? { cleanup: each(t.cleanup) } : {}) };
-    });
+    }, key);
+  /** One step back or forward, showing the tube it happened on. */
+  const step = (way: "undo" | "redo") => {
+    const to = history.current[way]({ work: latest.current, axes: latestAxes.current, tube: tube.id });
+    if (!to) return;
+    // Its Undo button would now put back something that is already there.
+    if (undoToast.current !== null) toast.dismiss(undoToast.current);
+    undoToast.current = null;
+    setWork(to.work);
+    setAxes(to.axes);
+    setDirty(true);
+    const at = to.work.tubes.findIndex((t) => t.id === to.tube);
+    if (at >= 0) setTi(at);
+    const t = to.work.tubes[at];
+    const pop = [...(t?.populations ?? []), ...(t?.cleanup ?? [])].find((p) => p.id === selected);
+    if (!pop) select(null);
+    else if (gateSel && !pop.gates[gateSel.gi]) select(pop.id);
+  };
   /** Colour on/off. The last population switched on is the one described under the tree. */
   const toggle = (id: string) => {
     const on = !tubeShow.includes(id);
@@ -316,7 +353,7 @@ export function FlowViewer({
   };
 
   const onGatePoly = (id: string, gi: number, poly: Pt[]) =>
-    editPop(id, (q) => ({ ...q, gates: q.gates.map((g, k) => (k === gi ? { ...g, poly } : g)) }));
+    editPop(id, (q) => ({ ...q, gates: q.gates.map((g, k) => (k === gi ? { ...g, poly } : g)) }), `drag:${grabs.current}`);
 
   const addPop = (pop: PopDef) => {
     edit((t) => ({ ...t, populations: [...t.populations, pop] }));
@@ -420,6 +457,17 @@ export function FlowViewer({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
+  useEffect(() => {
+    if (!author || dialogOpen || deleting) return;
+    const key = (e: KeyboardEvent) => {
+      const way = undoKey(e);
+      if (!way) return;
+      e.preventDefault();
+      step(way);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
 
   const discard = () => {
     localStorage.removeItem(draftKey(def.id));
@@ -429,8 +477,6 @@ export function FlowViewer({
     // The draft may have started from an older version than the one saved now.
     setReload((n) => n + 1);
   };
-  const latest = useRef(work);
-  latest.current = work;
   /** Save the case as it will open next: title, gates, plots, and the current color/highlight choices. */
   const save = async (over: string | null | undefined = version) => {
     if (over === undefined) return;
@@ -480,6 +526,7 @@ export function FlowViewer({
       // An Undo finds its tube by position, which is about to change.
       if (undoToast.current !== null) toast.dismiss(undoToast.current);
       undoToast.current = null;
+      history.current.clear();
       const without = (c: CaseDef) => ({ ...c, tubes: c.tubes.filter((t) => t.id !== gone) });
       setVersion(next);
       setBase(without);
@@ -501,6 +548,7 @@ export function FlowViewer({
     }
   };
   const editCase = (patch: Partial<CaseDef>) => {
+    remember(Object.keys(patch).join());
     setWork((w) => ({ ...w, ...patch }));
     setDirty(true);
   };
@@ -641,7 +689,7 @@ export function FlowViewer({
               onAll={setAll}
               onHover={setHovered}
               onFocusName={(id) => select(id)}
-              onEdit={(id, patch) => editPop(id, (p) => ({ ...p, ...patch }))}
+              onEdit={(id, patch) => editPop(id, (p) => ({ ...p, ...patch }), "name" in patch ? `name:${id}` : undefined)}
               onDelete={deletePop}
             />
             {cleanup.length > 0 && data && (
@@ -684,7 +732,7 @@ export function FlowViewer({
                   <GateList pop={selPop} pops={pops} selected={gateSel?.gi ?? null} onSelect={(gi) => select(selPop.id, gi)} onRemove={(gi) => deleteGate({ popId: selPop.id, gi })} />
                   <textarea
                     value={selPop.note ?? ""}
-                    onChange={(e) => editPop(selPop.id, (p) => ({ ...p, note: e.target.value || undefined }))}
+                    onChange={(e) => editPop(selPop.id, (p) => ({ ...p, note: e.target.value || undefined }), `note:${selPop.id}`)}
                     placeholder="Teaching note"
                     rows={3}
                     className="mt-2 w-full rounded-lg bg-muted p-2 text-sm"
@@ -699,7 +747,7 @@ export function FlowViewer({
             <p className="px-2 text-xs leading-relaxed text-muted-foreground">
               Press Auto and click a cluster, or press Gate and click to place points; Enter closes it. Drag a gate to
               move it. Click it once to show its points: drag a point, or drag the line to pull out a new one. Double-click
-              a point to remove it. Delete removes the selected gate.
+              a point to remove it. Delete removes the selected gate. Ctrl or ⌘ Z undoes, and Shift with it redoes.
             </p>
           )}
         </aside>
@@ -753,6 +801,7 @@ export function FlowViewer({
                   onSelect={select}
                   onHover={setHovered}
                   onGatePoly={onGatePoly}
+                  onGrab={() => grabs.current++}
                   onDrawn={(poly) => {
                     if (axes[key]) keep(pl);
                     setPending({ poly, x: pl.x, y: pl.y, source: pl.source });
