@@ -36,7 +36,8 @@ import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
 import { colorFor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
-import { ALL, PopulationTree } from "./PopulationTree";
+import { MarkerProfile } from "./MarkerProfile";
+import { PopulationTree } from "./PopulationTree";
 import { moveKeyed, movePlot } from "./plot-order";
 import { readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
@@ -281,6 +282,8 @@ export function FlowViewer({
   // Hover previews one population (everything else fades).
   const focusPop = allPops.find((p) => p.id === preview) ?? null;
   const focus = focusPop && masks ? masks[focusPop.id] : null;
+  /** The population the marker curves are about: the one pointed at, else the one selected. */
+  const profiled = focusPop ?? allPops.find((p) => p.id === selected) ?? null;
   const selCleanup = cleanup.some((p) => p.id === selected);
 
   const sensors = useSensors(
@@ -332,7 +335,7 @@ export function FlowViewer({
   /** Picked by name. A reader sees it colored at once; while editing, colors stay as they were set. */
   const pick = (id: string | null) => {
     select(id);
-    if (id && id !== ALL && !author && !tubeShow.includes(id)) toggle(id);
+    if (id && !author && !tubeShow.includes(id)) toggle(id);
   };
   const setAll = (on: boolean) => setShow((s) => ({ ...s, [tube.id]: on ? pops.map((p) => p.id) : [] }));
 
@@ -688,6 +691,22 @@ export function FlowViewer({
               />
             )}
           </Card>
+          {data && masks && (
+            <Card className="p-2">
+              <h2 className="flex items-baseline gap-2 px-2 pt-1 pb-1 text-base font-semibold">
+                Markers
+                <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">
+                  {profiled?.name ?? "All events"}
+                </span>
+              </h2>
+              <MarkerProfile
+                data={data}
+                clean={clean}
+                pop={profiled}
+                mask={profiled ? masks[profiled.id] : null}
+              />
+            </Card>
+          )}
           {author ? (
             <textarea
               value={work.summary ?? ""}
@@ -743,7 +762,7 @@ export function FlowViewer({
                   big={big}
                   gates={panelGates(pl)}
                   showGates={showGates || opened}
-                  selected={selected || null}
+                  selected={selected}
                   selectedGate={gateSel}
                   hovered={hovered}
                   author={author}
