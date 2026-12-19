@@ -1,6 +1,7 @@
 // The flow cytometry library in the private bucket (no domain, no r2.dev URL):
 //   library/index.json                       every exported case and its tubes
 //   library/<case>/<tube>/{channels.json,events.p12.br or events.u16}
+//   library/<case>/<tube>/umap.p12.br        where each event lies on the tube's UMAP, once one was made
 //   library/<case>/case.json                 title, gates and plots, as last saved
 //   history/<case>/<when saved>.json         every version a save replaced
 //   deleted/<case>/...                       a deleted case: its files, and entry.json (its index entry)
@@ -15,6 +16,7 @@ import {
 import { readSavedCase } from "@/features/public/flow-sim/saved-case";
 import { caseName, type FlowCase, type LibraryCase } from "@/features/public/flow-sim/library";
 import type { CaseDef } from "@/features/public/flow-sim/types";
+import { isMap, MAP_FILE } from "@/features/public/flow-sim/map-file";
 import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { CASE_ID, TUBE_ID } from "./case-schema";
 import { checkPlanes, type UploadTube } from "./upload-schema";
@@ -24,7 +26,7 @@ const LIBRARY = "cases/flow/library/";
 const HISTORY = "cases/flow/history/";
 const DELETED = "cases/flow/deleted/";
 const FILE = new RegExp(
-  `^(index\\.json|(lbcl|case-[0-9a-f]{12})/(case\\.json|tube\\d{1,2}/(channels\\.json|events\\.(u16|p12\\.br))))$`
+  `^(index\\.json|(lbcl|case-[0-9a-f]{12})/(case\\.json|tube\\d{1,2}/(channels\\.json|(events\\.(u16|p12\\.br)|umap\\.p12\\.br))))$`
 );
 
 export const readLibraryFile = async (path: string) =>
@@ -42,7 +44,7 @@ const fromSaved = (c: CaseDef): LibraryCase => ({
   id: c.id,
   tubes: c.tubes.map((t) => ({
     id: t.id,
-    channels: [...new Set(t.panels.flatMap((p) => [p.x, p.y]))],
+    channels: [...new Set(t.panels.filter((p) => !isMap(p)).flatMap((p) => [p.x, p.y]))],
   })),
 });
 
@@ -231,6 +233,37 @@ export async function deleteFlowTube(
   return { status: "deleted", version };
 }
 
+const compress = (bytes: Uint8Array) =>
+  brotliCompressSync(bytes, {
+    params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_LGWIN]: 24 },
+  });
+
+/**
+ * Store a tube's UMAP, as the browser worked it out: two positions per event, packed as events are.
+ * It follows from the events, so a later one simply replaces it.
+ */
+export async function putTubeMap(
+  id: string,
+  tubeId: string,
+  data: string
+): Promise<"stored" | "unknown-tube" | "bad-data"> {
+  const folder = `${id}/${tubeId}/`;
+  const meta = await readLibraryFile(`${folder}channels.json`);
+  if (!meta) return "unknown-tube";
+  const bytes = new Uint8Array(Buffer.from(data, "base64"));
+  if (checkPlanes(bytes, readJson(meta.body).events, 2)) return "bad-data";
+  const old = await readLibraryFile(folder + MAP_FILE);
+  // Losing to another copy being stored at the same moment is fine: either will do.
+  await putFileIfVersion(
+    BUCKET,
+    LIBRARY + folder + MAP_FILE,
+    new Uint8Array(compress(bytes)),
+    "application/octet-stream",
+    old?.version ?? null
+  );
+  return "stored";
+}
+
 /** A case id an upload may use: never one that is listed, saved or deleted. */
 async function isFreshId(id: string): Promise<boolean> {
   if (!/^case-[0-9a-f]{12}$/.test(id)) return false;
@@ -255,9 +288,7 @@ export async function putUploadedTube(
   if (!(await isFreshId(id))) return "taken";
   const bytes = new Uint8Array(Buffer.from(tube.data, "base64"));
   if (checkPlanes(bytes, tube.events, tube.channels.length)) return "bad-data";
-  const packed = brotliCompressSync(bytes, {
-    params: { [zlib.BROTLI_PARAM_QUALITY]: 9, [zlib.BROTLI_PARAM_LGWIN]: 24 },
-  });
+  const packed = compress(bytes);
   const meta = JSON.stringify({ format: "p12", events: tube.events, channels: tube.channels });
   const put = async (name: string, body: Uint8Array | string, type: string) => {
     const key = `${LIBRARY}${id}/${tubeId}/${name}`;

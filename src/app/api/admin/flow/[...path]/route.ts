@@ -4,16 +4,19 @@ import {
   deleteFlowCase,
   deleteFlowTube,
   publishUploadedCase,
+  putTubeMap,
   putUploadedTube,
   readLibraryFile,
   saveFlowCase,
 } from "@/features/admin/flow/flow-store";
 import {
   publishCaseSchema,
+  tubeMapSchema,
   uploadTubeSchema,
   type UploadTube,
 } from "@/features/admin/flow/upload-schema";
 import type { CaseDef } from "@/features/public/flow-sim/types";
+import { MAP_FILE } from "@/features/public/flow-sim/map-file";
 import { requireAdmin } from "@/shared/utils/api/api-guard";
 import { apiError, parseBody } from "@/shared/utils/api/parse-body";
 
@@ -68,8 +71,8 @@ export async function GET(request: Request, { params }: Context) {
  * @swagger
  * /api/admin/flow/{path}:
  *   put:
- *     summary: Save a flow cytometry case
- *     description: Saves a case's title, notes, gates and plots ({case id}/case.json). The version it replaces is kept. Refused with 409 if the case was saved since the version the edit started from. Admins only.
+ *     summary: Save a flow cytometry case, or a tube's UMAP
+ *     description: Saves a case's title, notes, gates and plots ({case id}/case.json). The version it replaces is kept. Refused with 409 if the case was saved since the version the edit started from. Also stores a tube's UMAP ({case id}/{tube id}/umap.p12.br), sent as {data}, the base64 of two positions per event. Admins only.
  *     tags:
  *       - Admin - Flow
  *     parameters:
@@ -108,10 +111,19 @@ export async function PUT(request: Request, { params }: Context) {
   const auth = requireAdmin(request);
   if (auth instanceof NextResponse) return auth;
 
+  const { path } = await params;
+  if (path.length === 3 && path[2] === MAP_FILE) {
+    const map = await parseBody(request, tubeMapSchema);
+    if (map instanceof NextResponse) return map;
+    const stored = await putTubeMap(path[0], path[1], map.data as string);
+    if (stored === "unknown-tube") return apiError("No such tube", 404);
+    if (stored === "bad-data") return apiError("The map does not match the tube", 400);
+    return NextResponse.json({ stored: true });
+  }
   const body = await parseBody(request, saveCaseSchema);
   if (body instanceof NextResponse) return body;
   const def = body.case as CaseDef;
-  if ((await params).path.join("/") !== `${def.id}/case.json`) return apiError("Not found", 404);
+  if (path.join("/") !== `${def.id}/case.json`) return apiError("Not found", 404);
 
   const result = await saveFlowCase(def, body.base ?? null);
   if (result.status === "unknown-case")

@@ -76,6 +76,10 @@ export const uploadTubeSchema = z
     data: z.string().max(Math.ceil((MAX_EVENTS * MAX_CHANNELS * 2 * 4) / 3) + 4),
   })
   .strict();
+/** A tube's UMAP: base64 of two 12-bit positions per event. */
+export const tubeMapSchema = z
+  .object({ data: z.string().max(Math.ceil((MAX_EVENTS * 2 * 2 * 4) / 3) + 4) })
+  .strict();
 /** Written out, since this project's zod types leave every field optional. */
 export interface UploadTube {
   events: number;

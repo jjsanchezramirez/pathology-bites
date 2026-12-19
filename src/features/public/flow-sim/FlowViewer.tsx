@@ -36,6 +36,7 @@ import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
 import { colorFor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
+import { MapPlot } from "./MapPlot";
 import { MarkerProfile } from "./MarkerProfile";
 import { PopulationTree } from "./PopulationTree";
 import { moveKeyed, movePlot } from "./plot-order";
@@ -43,6 +44,8 @@ import { readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { CaseDef, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
+import { isMap, MAP_PANEL } from "./map-file";
+import { useMap } from "./use-map";
 
 const draftKey = (id: string) => `flow-sim:draft:${id}`;
 /** An unsaved edit, kept in this browser with the saved version it started from. */
@@ -68,6 +71,8 @@ const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
 /** Colors the events the cleanup gates remove, while those gates are shown. */
 const REMOVED: PopDef = { id: "cleanup:removed", name: "Removed", color: "#e11d48", gates: [] };
 const NO_GATES: PopDef[] = [];
+/** Looks of the buttons that add a plot. */
+const ADD = "flex flex-1 flex-col items-center justify-center gap-1 rounded-lg hover:bg-muted hover:text-foreground";
 /** Share of all events below which a population gets big dots. */
 const SMALL = 0.01;
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
@@ -219,6 +224,8 @@ export function FlowViewer({
         : null,
     [data, pops, cleanup, clean]
   );
+  const hasMap = tube.panels.some(isMap);
+  const map = useMap(tube, hasMap, data, clean);
   /** Events that count: those the cleanup gates leave. */
   const total = useMemo(() => (clean ? count(clean) : (data?.n ?? 0)), [clean, data]);
   const opened = showCleanup && listed.length > 0;
@@ -299,6 +306,19 @@ export function FlowViewer({
     if (from === to || from >= own) return;
     setAxes((a) => moveKeyed(a, tube.id, from, to));
     edit((t) => ({ ...t, panels: movePlot(t.panels, from, to) }));
+  };
+  const removePlot = (i: number) => {
+    // Plots after this one move up a place, and their switched axes with them.
+    setAxes((a) =>
+      Object.fromEntries(
+        Object.entries(a).flatMap(([k, v]) => {
+          const [id, at] = [k.slice(0, k.lastIndexOf(":")), Number(k.slice(k.lastIndexOf(":") + 1))];
+          if (id !== tube.id || at < i) return [[k, v]];
+          return at === i ? [] : [[`${id}:${at - 1}`, v]];
+        })
+      )
+    );
+    edit((t) => ({ ...t, panels: t.panels.filter((_, k) => k !== i) }));
   };
   /** Remember the case as it is, before changing it. Changes under one key are undone together. */
   const remember = (key?: string) =>
@@ -743,7 +763,20 @@ export function FlowViewer({
                 };
                 return (
                 <SortablePlot key={key} id={`plot-${i}`} enabled={author && i < tube.panels.length}>
-                {(handle) => (
+                {(handle) => isMap(pl) ? (
+                <MapPlot
+                  state={map.state}
+                  onRetry={map.retry}
+                  handle={handle}
+                  onRemove={author ? () => removePlot(i) : undefined}
+                  source={opened ? null : clean}
+                  owner={owner}
+                  colours={colours}
+                  focus={focus}
+                  focusColour={focusPop?.color ?? null}
+                  big={big}
+                />
+                ) : (
                 <FlowPlot
                   handle={handle}
                   views={views}
@@ -804,37 +837,32 @@ export function FlowViewer({
                         reparent(i, np);
                         keep(np);
                       }}
-                      onRemove={
-                        i < tube.panels.length
-                          ? () => {
-                              // Plots after this one move up a place, and their switched axes with them.
-                              setAxes((a) =>
-                                Object.fromEntries(
-                                  Object.entries(a).flatMap(([k, v]) => {
-                                    const [id, at] = [k.slice(0, k.lastIndexOf(":")), Number(k.slice(k.lastIndexOf(":") + 1))];
-                                    if (id !== tube.id || at < i) return [[k, v]];
-                                    return at === i ? [] : [[`${id}:${at - 1}`, v]];
-                                  })
-                                )
-                              );
-                              edit((t) => ({ ...t, panels: t.panels.filter((_, k) => k !== i) }));
-                            }
-                          : undefined
-                      }
+                      onRemove={i < tube.panels.length ? () => removePlot(i) : undefined}
                     />
                 )}
                 </SortablePlot>
                 );
               })}
               {author && (
-                <button
-                  onClick={() =>
-                    edit((t) => ({ ...t, panels: [...t.panels, { x: data.channels[0].id, y: data.channels[2]?.id ?? data.channels[1].id }] }))
-                  }
-                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <Plus className="h-5 w-5" /> Add plot
-                </button>
+                <div className="flex aspect-square flex-col gap-2 rounded-xl border border-dashed border-border p-2 text-sm text-muted-foreground">
+                  <button
+                    onClick={() =>
+                      edit((t) => ({ ...t, panels: [...t.panels, { x: data.channels[0].id, y: data.channels[2]?.id ?? data.channels[1].id }] }))
+                    }
+                    className={ADD}
+                  >
+                    <Plus className="h-5 w-5" /> Add plot
+                  </button>
+                  {!hasMap && data.channels.filter((c) => !c.scatter).length > 2 && (
+                    <button
+                      onClick={() => edit((t) => ({ ...t, panels: [...t.panels, MAP_PANEL] }))}
+                      title="A map of all the markers at once: cells with similar markers lie close together"
+                      className={ADD}
+                    >
+                      <Plus className="h-5 w-5" /> Add UMAP
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             </SortableContext>

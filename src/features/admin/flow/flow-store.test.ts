@@ -51,6 +51,7 @@ import {
   deleteFlowTube,
   listFlowCases,
   publishUploadedCase,
+  putTubeMap,
   putUploadedTube,
   readLibraryFile,
   saveFlowCase,
@@ -303,6 +304,33 @@ describe("uploading a case", () => {
     expect(await putUploadedTube(NEW, "tube1", { ...tube, events: 101 })).toBe("bad-data");
     expect(await putUploadedTube(NEW, "../x", tube)).toBe("bad-data");
     expect([...files.keys()].some((k) => k.includes(NEW))).toBe(false);
+  });
+});
+
+describe("storing a tube's UMAP", () => {
+  const map = Buffer.alloc(5 * 2 * 2).toString("base64");
+  const key = `${LIB}${ID}/tube1/umap.p12.br`;
+  beforeEach(() => {
+    files.set(`${LIB}${ID}/tube1/channels.json`, {
+      body: JSON.stringify({ events: 5, channels: [] }),
+      version: "c",
+    });
+  });
+
+  it("stores it next to the events, replaces it, and lets it be read", async () => {
+    expect(await readLibraryFile(`${ID}/tube1/umap.p12.br`)).toBeNull();
+    expect(await putTubeMap(ID, "tube1", map)).toBe("stored");
+    const first = files.get(key)!.version;
+    expect(await putTubeMap(ID, "tube1", map)).toBe("stored");
+    expect(files.get(key)!.version).not.toBe(first);
+    expect(await readLibraryFile(`${ID}/tube1/umap.p12.br`)).not.toBeNull();
+  });
+
+  it("refuses one for another number of events, an unknown tube, or a path trick", async () => {
+    expect(await putTubeMap(ID, "tube1", "AAAA")).toBe("bad-data");
+    expect(await putTubeMap(ID, "tube2", map)).toBe("unknown-tube");
+    expect(await putTubeMap("..", "tube1", map)).toBe("unknown-tube");
+    expect(files.has(key)).toBe(false);
   });
 });
 
