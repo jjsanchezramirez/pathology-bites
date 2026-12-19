@@ -19,3 +19,17 @@ export function unpackEvents(bytes: Uint8Array, events: number, channels: number
   }
   return a;
 }
+
+/** The inverse of `unpackEvents`. */
+export function packEvents(a: Uint16Array, events: number, channels: number): Uint8Array {
+  const bytes = new Uint8Array(events * channels * 2);
+  for (let c = 0; c < channels; c++) {
+    const high = c * events * 2;
+    for (let e = 0; e < events; e++) {
+      const v = Math.round((a[e * channels + c] * 4095) / 65535);
+      bytes[high + e] = v >> 8;
+      bytes[high + events + e] = v & 255;
+    }
+  }
+  return bytes;
+}

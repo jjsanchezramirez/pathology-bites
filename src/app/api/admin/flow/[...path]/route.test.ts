@@ -10,7 +10,11 @@ const deleteFlowTube = vi.fn(async (_id: string, tube: string, base: string | nu
 );
 const putUploadedTube = vi.fn(async () => "stored");
 const publishUploadedCase = vi.fn(async () => "published");
+const putTubeMap = vi.fn(async (_id: string, tube: string) =>
+  tube === "tube1" ? "stored" : "unknown-tube"
+);
 vi.mock("@/features/admin/flow/flow-store", () => ({
+  putTubeMap: (id: string, tube: string) => putTubeMap(id, tube),
   putUploadedTube: () => putUploadedTube(),
   publishUploadedCase: () => publishUploadedCase(),
   deleteFlowTube: (id: string, tube: string, base: string | null) => deleteFlowTube(id, tube, base),
@@ -19,7 +23,7 @@ vi.mock("@/features/admin/flow/flow-store", () => ({
   saveFlowCase: vi.fn(),
 }));
 
-import { DELETE, POST } from "./route";
+import { DELETE, POST, PUT } from "./route";
 
 const ADMIN = { "x-user-id": "u1", "x-user-role": "admin" };
 const call = async (path: string[], headers: Record<string, string>) =>
@@ -108,5 +112,29 @@ describe("POST /api/admin/flow (upload)", () => {
     expect((await post(["case-0123456789ab", "tube1"], named, ADMIN)).status).toBe(400);
     expect((await post(["case-0123456789ab"], { tubes: ["tube1"] }, ADMIN)).status).toBe(200);
     expect(putUploadedTube).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PUT /api/admin/flow/{case}/{tube}/umap.p12.br", () => {
+  const put = async (tube: string, body: unknown, headers: Record<string, string>) =>
+    (
+      await PUT(
+        new Request("http://x/api/admin/flow", {
+          method: "PUT",
+          headers,
+          body: JSON.stringify(body),
+        }),
+        { params: Promise.resolve({ path: ["case-0123456789ab", tube, "umap.p12.br"] }) }
+      )
+    ).status;
+
+  it("stores a map for admins only", async () => {
+    expect(await put("tube1", { data: "AA==" }, { "x-user-id": "u1", "x-user-role": "user" })).toBe(
+      403
+    );
+    expect(putTubeMap).not.toHaveBeenCalled();
+    expect(await put("tube1", { data: "AA==" }, ADMIN)).toBe(200);
+    expect(await put("tube9", { data: "AA==" }, ADMIN)).toBe(404);
+    expect(await put("tube1", { data: "AA==", name: "x" }, ADMIN)).toBe(400);
   });
 });
