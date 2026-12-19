@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
+import { isMapChannel } from "./map-file";
 import type { EventData } from "./types";
 
 /** Tap an axis name to choose its channel: markers first, scatter and time underneath. */
@@ -37,7 +38,7 @@ export function AxisPicker({
         }}
       />
     );
-  const groups = [data.channels.filter((c) => !c.scatter), data.channels.filter((c) => c.scatter)];
+  const groups = [data.channels.filter((c) => !c.scatter), data.channels.filter((c) => c.scatter && !isMapChannel(c.id))];
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

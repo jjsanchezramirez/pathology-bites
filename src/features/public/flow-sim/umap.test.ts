@@ -1,7 +1,10 @@
+import { computeMasks } from "./gate-math";
+import { MAP_PANEL, withMap } from "./map-file";
+import { markersOf } from "./phenotype";
 import { describe, expect, it } from "vitest";
 import { packEvents, unpackEvents } from "./packed-events";
 import { makeMap } from "./umap";
-import type { EventData } from "./types";
+import type { EventData, Gate } from "./types";
 
 const ch = (id: string, scatter = false) => ({ id, scatter, ticks: [] });
 /** 300 events in two clear groups by CD3 and CD19; scatter and time are noise. */
@@ -51,5 +54,19 @@ describe("makeMap", () => {
   it("is stored and read back to within a hair", () => {
     const back = unpackEvents(packEvents(map, N, 2), N, 2);
     back.forEach((v, i) => expect(Math.abs(v - map[i])).toBeLessThan(9));
+  });
+});
+
+describe("gating on the map", () => {
+  it("adds each event's place as two channels a gate can use, which are no markers", () => {
+    const d: EventData = { n: 2, channels: [{ id: "CD3", scatter: false, ticks: [] }], a: Uint16Array.from([7, 9]) };
+    const m = withMap(d, Uint16Array.from([10000, 10000, 60000, 60000]));
+    expect([...m.a]).toEqual([7, 10000, 10000, 9, 60000, 60000]);
+    expect(markersOf(m).map((c) => c.id)).toEqual(["CD3"]);
+    const gate: Gate = { ...MAP_PANEL, poly: [[0.8, 0.8], [1, 0.8], [1, 1], [0.8, 1]] };
+    const pop = { id: "g", name: "G", color: "#000000", gates: [gate] };
+    expect([...computeMasks(m, [pop]).g]).toEqual([0, 1]);
+    // Without its map a gate takes in nothing, rather than everything.
+    expect([...computeMasks(d, [pop]).g]).toEqual([0, 0]);
   });
 });

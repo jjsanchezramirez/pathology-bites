@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colorFor, LINEAGES, lineageColor } from "./palette";
+import { colorFor, LINEAGES, lineageColor, recolored } from "./palette";
 
 const of = (n: string) => LINEAGES.find((l) => l.color === lineageColor(n))?.name;
 
@@ -49,4 +49,12 @@ describe("lineageColor", () => {
   });
 
   it("leaves unknown names alone", () => expect(lineageColor("CD19 bright")).toBeUndefined());
+});
+
+describe("recolored", () => {
+  const pop = (color: string) => ({ id: "x", name: "B cells", color, gates: [] });
+  it("follows the name, unless the color was chosen by hand", () => {
+    expect(recolored(pop(lineageColor("B cells")!), "T cells", [])).toBe(lineageColor("T cells"));
+    expect(recolored(pop("#00a814"), "T cells", [])).toBe("#00a814");
+  });
 });

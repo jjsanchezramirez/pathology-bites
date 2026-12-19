@@ -10,6 +10,7 @@ import { undoKey } from "./history";
 import { keysTaken, movePoly, nearestOnOutline, smallestAt } from "./edit-gate";
 import { drawPlot, M } from "./render";
 import { AxisPicker } from "./AxisPicker";
+import { isMap } from "./map-file";
 import { fitScale, fitTicks, markerTicks, scaleFor, scaleOf, viewName, type AxisView } from "./scale";
 import type { EventData, Gate, PanelDef, PopDef, Pt } from "./types";
 
@@ -445,7 +446,7 @@ export function FlowPlot(props: Props) {
                 className="absolute top-0 left-0 rounded-md"
               />
               {/* Under the gates, so a gate's points near an axis can still be grabbed. */}
-              {!draft && !picking && (
+              {!draft && !picking && !isMap(panel) && (
                 <>
                   <AxisPicker
                     side="right"

@@ -35,14 +35,14 @@ export function treeOrder(pops: PopDef[]): TreeRow[] {
   return out;
 }
 
-/** The population and everything inside it. */
+/** The population and everything that depends on it: what lies inside it, and what is combined from it. */
 export function subtree(pops: PopDef[], id: string): Set<string> {
   const s = new Set([id]);
   let grew = true;
   while (grew) {
     grew = false;
     for (const p of pops) {
-      if (!s.has(p.id) && p.parent && s.has(p.parent)) {
+      if (!s.has(p.id) && [p.parent, ...(p.combo?.in ?? []), ...(p.combo?.out ?? [])].some((q) => q && s.has(q))) {
         s.add(p.id);
         grew = true;
       }
@@ -78,7 +78,7 @@ export function cleanMask(d: EventData, cleanup: PopDef[] = []): Uint8Array | nu
   return Uint8Array.from({ length: d.n }, (_, e) => (tests.every((t) => t(e)) ? 1 : 0));
 }
 
-/** Membership of every population: inside its parent and its gates, among the `clean` events. */
+/** Membership of every population: inside its parent and its gates (or combination), among the `clean` events. */
 export function computeMasks(
   d: EventData,
   pops: PopDef[],
@@ -93,6 +93,17 @@ export function computeMasks(
     if (out[id]) return out[id];
     const m = (out[id] = new Uint8Array(d.n)); // set before recursing, so a loop ends as empty
     const par = pop.parent ? visit(pop.parent) : undefined;
+    if (pop.combo) {
+      const { in: some, out: none, all } = pop.combo;
+      const ins = some.map(visit);
+      const outs = none.map(visit);
+      const inside = (e: number) => (q: Uint8Array | undefined) => !!q?.[e];
+      for (let e = 0; e < d.n; e++) {
+        if ((clean && !clean[e]) || (par && !par[e]) || outs.some(inside(e))) continue;
+        if (!ins.length || (all ? ins.every(inside(e)) : ins.some(inside(e)))) m[e] = 1;
+      }
+      return m;
+    }
     // A gate on a channel this tube lacks matches nothing, rather than silently everything.
     const ways = waysIn(pop.gates)
       .map((gates) => gates.map((g) => gateTest(d, g)))
@@ -105,6 +116,13 @@ export function computeMasks(
     return m;
   };
   for (const p of pops) visit(p.id);
+  return out;
+}
+
+/** Events in any of these. */
+export function union(n: number, masks: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(n);
+  for (const m of masks) for (let e = 0; e < n; e++) out[e] |= m[e];
   return out;
 }
 

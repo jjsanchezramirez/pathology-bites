@@ -18,14 +18,23 @@ const gate = z.object({
     .max(500),
   or: z.boolean().optional(),
 });
-const population = z.object({
-  id,
-  name: text(200).min(1),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
-  parent: id.optional(),
-  // Without a gate it would count everything in its parent.
-  gates: z.array(gate).min(1).max(50),
-});
+const population = z
+  .object({
+    id,
+    name: text(200).min(1),
+    color: z.string().regex(/^#[0-9a-f]{6}$/i),
+    parent: id.optional(),
+    gates: z.array(gate).max(50),
+    combo: z
+      .object({ in: z.array(id).max(200), out: z.array(id).max(200), all: z.boolean().optional() })
+      .optional(),
+    big: z.boolean().optional(),
+  })
+  // With neither it would count everything in its parent.
+  .refine(
+    (p) => (p.combo ? p.combo.in.length + p.combo.out.length > 0 : p.gates.length > 0),
+    "nothing defines it"
+  );
 const tube = z.object({
   id: z.string().regex(TUBE_ID),
   label: text(500),

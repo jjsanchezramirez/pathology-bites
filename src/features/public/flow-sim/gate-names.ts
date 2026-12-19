@@ -1,10 +1,10 @@
-import { Logicle } from "./logicle";
+import { ancestors } from "./gate-groups";
+import { subtree } from "./gate-math";
+import { isMapChannel } from "./map-file";
+import { cutoff, markerLabel as label, median, stored } from "./phenotype";
 import type { EventData, PopDef } from "./types";
 
-const logicle = new Logicle(262144, 1, 4.5, 0);
-/** Where a marker turns positive when its events do not split into two clear groups. */
-const POSITIVE = logicle.fastForward()(1000);
-const BRIGHT = logicle.fastForward()(8000);
+const BRIGHT = stored(8000);
 
 /** How the gated cells look on each channel. Scatter runs 0..1; a missing marker is absent. */
 interface Look {
@@ -12,53 +12,6 @@ interface Look {
   pos: (id: string) => boolean;
   neg: (id: string) => boolean;
   bright: (id: string) => boolean;
-}
-
-function median(d: EventData, channel: number, mask: Uint8Array | null): number {
-  const bins = new Uint32Array(1024);
-  let n = 0;
-  for (let e = 0; e < d.n; e++) {
-    if (mask && !mask[e]) continue;
-    bins[d.a[e * d.channels.length + channel] >> 6]++;
-    n++;
-  }
-  let seen = 0;
-  for (let b = 0; b < 1024; b++) if ((seen += bins[b]) * 2 >= n) return (b + 0.5) / 1024;
-  return 0;
-}
-
-/** The value that best splits a channel's events into two groups (Otsu), kept near the usual cut-off. */
-function cutoff(d: EventData, channel: number, mask: Uint8Array | null): number {
-  const bins = new Float64Array(256);
-  let n = 0;
-  let sum = 0;
-  let squares = 0;
-  for (let e = 0; e < d.n; e++) {
-    if (mask && !mask[e]) continue;
-    const b = d.a[e * d.channels.length + channel] >> 8;
-    bins[b]++;
-    n++;
-    sum += b;
-    squares += b * b;
-  }
-  const spread = squares / n - (sum / n) ** 2;
-  let best = 0;
-  let at = 0;
-  let below = 0;
-  let belowSum = 0;
-  for (let b = 0; b < 255; b++) {
-    below += bins[b];
-    belowSum += b * bins[b];
-    if (!below || below === n) continue;
-    const gap = belowSum / below - (sum - belowSum) / (n - below);
-    const between = (below / n) * (1 - below / n) * gap * gap;
-    if (between > best) {
-      best = between;
-      at = (b + 1) / 256;
-    }
-  }
-  if (!(best > 0.7 * spread)) return POSITIVE;
-  return Math.min(POSITIVE + 0.1, Math.max(POSITIVE - 0.08, at));
 }
 
 function lookOf(d: EventData, inside: Uint8Array, clean: Uint8Array | null): Look {
@@ -97,6 +50,19 @@ function kindOf(name: string): string | null {
   return null;
 }
 
+const ABNORMAL = /abnormal|atypical|neoplastic|malignant|clonal|leuk|lymphoma|blast/i;
+
+/** Populations to judge the others by: those whose names don't call them abnormal. */
+export const background = (pops: PopDef[]) => pops.filter((p) => !ABNORMAL.test(p.name));
+
+/** The normal populations of the same kind as an abnormal one: normal B cells, for abnormal B cells. */
+export function counterparts(pops: PopDef[], pop: PopDef): PopDef[] {
+  const kind = kindOf(pop.name);
+  if (!kind || !ABNORMAL.test(pop.name)) return [];
+  const related = new Set([...subtree(pops, pop.id), ...ancestors(pops, pop.id).map((p) => p.id)]);
+  return background(pops).filter((p) => kindOf(p.name) === kind && !related.has(p.id));
+}
+
 /** The lineages the markers fit, likeliest first. */
 function lineages(k: Look): string[] {
   const out: string[] = [];
@@ -128,8 +94,6 @@ function regions(k: Look): string[] {
   return bright ? ["Lymphocytes"] : ["Lymphocytes", "Blasts", "CD45-dim cells"];
 }
 
-/** "CD16+57" is one marker for two antigens; its own plus would read as a result. */
-const label = (id: string) => id.replace("+", "/");
 const sign = (k: Look, id: string) => `${label(id)}${k.pos(id) ? "+" : "−"}`;
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -165,7 +129,7 @@ export function suggestNames({
   const k = lookOf(data, inside, clean);
   const axes = [x, y];
   const on = (a: string, b: string) => axes.includes(a) && axes.includes(b);
-  const markers = axes.filter((id) => !/^(FSC|SSC)|^Time$/.test(id));
+  const markers = axes.filter((id) => !/^(FSC|SSC)|^Time$/.test(id) && !isMapChannel(id));
   const parentKind = parent ? kindOf(parent.name) : null;
   const found = lineages(k);
   const out: string[] = [];
@@ -198,6 +162,7 @@ export function suggestNames({
     if (k.pos("TCR-αβ") || k.pos("TCR-γδ"))
       out.push(k.at("TCR-αβ")! > k.at("TCR-γδ")! ? "Alpha-beta T cells" : "Gamma-delta T cells");
   } else if (axes.includes("TRBC1")) out.push(`TRBC1${k.pos("TRBC1") ? "+" : "−"} T cells`);
+  else if (isMapChannel(x)) out.push(...found.map(capital), ...(kind ? [`Abnormal ${kind}`] : []));
   else if (markers.length === 1 && markers[0] === "CD45") out.push(...regions(k));
   else if (!markers.length) {
     const area = k.at("CD45") === undefined ? [] : regions(k);

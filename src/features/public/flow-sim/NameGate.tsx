@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { newId } from "./combine";
 import { canWiden } from "./gate-groups";
 import { colorFor, lineageColor } from "./palette";
 import type { Gate, PopDef } from "./types";
@@ -42,11 +43,8 @@ export function NameGate({
     if (!nm) return;
     const same = known.find((p) => p.name.trim().toLowerCase() === nm.toLowerCase());
     if (same) return onWiden(same.id);
-    const base = nm.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90) || "pop";
-    let id = base;
-    for (let k = 2; pops.some((p) => p.id === id); k++) id = `${base}-${k}`;
     const color = colorFor(nm, pops.map((p) => p.color));
-    onCreate({ id, name: nm, color, parent: pending.source, gates: [pending.gate] });
+    onCreate({ id: newId(pops, nm), name: nm, color, parent: pending.source, gates: [pending.gate] });
   };
   const rows = [
     ...(query ? [] : ideas.slice(1)).map((n) => ({ key: `new:${n}`, name: n, color: lineageColor(n), old: false, pick: () => create(n) })),

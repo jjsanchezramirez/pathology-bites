@@ -9,6 +9,14 @@ export interface Gate {
   or?: boolean;
 }
 
+/** A population made of others: events in any (or all) of `in`, and in none of `out`. */
+export interface Combo {
+  in: string[];
+  out: string[];
+  /** Must be in all of `in`, rather than any of them. */
+  all?: boolean;
+}
+
 /**
  * A population: an optional parent plus its own gates, each drawn on its own plot.
  * Membership = inside the parent AND inside its gates (any one of them, once a gate is marked "or").
@@ -19,7 +27,11 @@ export interface PopDef {
   name: string;
   color: string;
   parent?: string;
+  /** Empty for a combined population. */
   gates: Gate[];
+  combo?: Combo;
+  /** Drawn with big dots, or not; omitted = when it is small (see FlowViewer). */
+  big?: boolean;
 }
 
 /** A fixed plot in a tube's grid: two channels, showing only the events of `source`. */

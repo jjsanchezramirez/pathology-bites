@@ -42,4 +42,4 @@ export function ancestors(pops: PopDef[], id: string | undefined): PopDef[] {
  * would let in events the plot did not show.
  */
 export const canWiden = (pops: PopDef[], source: string | undefined): PopDef[] =>
-  pops.filter((p) => !source || ancestors(pops, p.id).some((a) => a.id === source));
+  pops.filter((p) => !p.combo && (!source || ancestors(pops, p.id).some((a) => a.id === source)));
