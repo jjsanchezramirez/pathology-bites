@@ -1,5 +1,6 @@
 import { flowDataUrl } from "./data-url";
 import { unpackEvents } from "./packed-events";
+import { waysIn } from "./gate-groups";
 import type { EventData, Gate, PopDef, Pt } from "./types";
 
 export function inPoly(p: Pt[], x: number, y: number): boolean {
@@ -34,15 +35,14 @@ export function treeOrder(pops: PopDef[]): TreeRow[] {
   return out;
 }
 
-/** The population and everything that depends on it: its children and any combination using it. */
+/** The population and everything inside it. */
 export function subtree(pops: PopDef[], id: string): Set<string> {
   const s = new Set([id]);
   let grew = true;
   while (grew) {
     grew = false;
     for (const p of pops) {
-      const refs = [p.parent, ...(p.combine?.add ?? []), ...(p.combine?.subtract ?? [])];
-      if (!s.has(p.id) && refs.some((r) => r && s.has(r))) {
+      if (!s.has(p.id) && p.parent && s.has(p.parent)) {
         s.add(p.id);
         grew = true;
       }
@@ -78,7 +78,7 @@ export function cleanMask(d: EventData, cleanup: PopDef[] = []): Uint8Array | nu
   return Uint8Array.from({ length: d.n }, (_, e) => (tests.every((t) => t(e)) ? 1 : 0));
 }
 
-/** Membership of every population: inside its parent, its combination (if any) and all of its own gates, among the `clean` events. */
+/** Membership of every population: inside its parent and its gates, among the `clean` events. */
 export function computeMasks(
   d: EventData,
   pops: PopDef[],
@@ -86,26 +86,21 @@ export function computeMasks(
 ): Record<string, Uint8Array> {
   const byId = new Map(pops.map((p) => [p.id, p]));
   const out: Record<string, Uint8Array> = {};
-  /** Computes what a population depends on first; undefined if there is no such population. */
+  /** Computes the parent first; undefined if there is no such population. */
   const visit = (id: string): Uint8Array | undefined => {
     const pop = byId.get(id);
     if (!pop) return undefined;
     if (out[id]) return out[id];
     const m = (out[id] = new Uint8Array(d.n)); // set before recursing, so a loop ends as empty
     const par = pop.parent ? visit(pop.parent) : undefined;
-    const c = pop.combine;
-    const add = c?.add.map(visit) ?? [];
-    const subtract = c?.subtract.map(visit) ?? [];
-    if (c && (!add.length || [...add, ...subtract].some((x) => !x))) return m;
-    const tests = pop.gates.map((g) => gateTest(d, g));
     // A gate on a channel this tube lacks matches nothing, rather than silently everything.
-    if (tests.some((t) => t === null)) return m;
+    const ways = waysIn(pop.gates)
+      .map((gates) => gates.map((g) => gateTest(d, g)))
+      .filter((tests) => tests.every((t) => t !== null));
+    if (pop.gates.length && !ways.length) return m;
     for (let e = 0; e < d.n; e++) {
       if ((clean && !clean[e]) || (par && !par[e])) continue;
-      if (c && (!add.some((x) => x![e]) || subtract.some((x) => x![e]))) continue;
-      let ok = true;
-      for (const t of tests) if (!t!(e)) { ok = false; break; }
-      if (ok) m[e] = 1;
+      if (!ways.length || ways.some((tests) => tests.every((t) => t(e)))) m[e] = 1;
     }
     return m;
   };

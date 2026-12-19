@@ -2,8 +2,10 @@
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, PenLine, Wand2, X } from "lucide-react";
+import { Popover, PopoverAnchor, PopoverContent } from "@/shared/components/ui/popover";
 import { toast } from "@/shared/utils/ui/toast";
 import { gateAround } from "./autogate";
+import { ancestors } from "./gate-groups";
 import { undoKey } from "./history";
 import { keysTaken, movePoly, nearestOnOutline, smallestAt } from "./edit-gate";
 import { drawPlot, M } from "./render";
@@ -41,17 +43,12 @@ function densify(pts: Pt[], closed: boolean): Pt[] {
   return out;
 }
 
-/** Parents of a population, outermost first. */
-function ancestors(pops: PopDef[], pop?: PopDef): PopDef[] {
-  const out: PopDef[] = [];
-  let id = pop?.parent;
-  while (id) {
-    const p = pops.find((q) => q.id === id);
-    if (!p || out.includes(p)) break;
-    out.unshift(p);
-    id = p.parent;
-  }
-  return out;
+/** The box around some points. */
+function around(pts: Pt[]) {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
 }
 
 /** Stored range (0..1) of each channel that its axis is zoomed to. */
@@ -66,8 +63,8 @@ export interface PlotGate {
   pop: PopDef;
   gate: Gate;
   gi: number;
-  /** % of parent, for the label. */
-  pct: number;
+  /** % of parent, for the label; null on a plot that does not show the parent. */
+  pct: number | null;
 }
 
 interface Props {
@@ -87,7 +84,6 @@ interface Props {
   selected: string | null;
   hovered: string | null;
   author: boolean;
-  onToggle: (popId: string) => void;
   /** The one gate Delete removes; its population is `selected`. */
   selectedGate: GateRef | null;
   onSelect: (popId: string | null, gi?: number) => void;
@@ -97,6 +93,8 @@ interface Props {
   /** A press on a gate: the changes until the next one are one step to undo. */
   onGrab: () => void;
   onDrawn: (poly: Pt[]) => void;
+  /** The gate just drawn here, while its name is being asked for. */
+  naming: { poly: Pt[]; box: ReactNode; onCancel: () => void } | null;
   onPanel: (p: PanelDef) => void;
   /** Absent for automatic plots, which stay as long as their population does. */
   onRemove?: () => void;
@@ -405,11 +403,11 @@ export function FlowPlot(props: Props) {
                   <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
                 </>
               )}
-              {ancestors(props.pops, sourcePop).map((a) => (
+              {ancestors(props.pops, sourcePop?.id).reverse().map((a) => (
                 <Fragment key={a.id}>
                   <button
                     className="truncate text-muted-foreground hover:text-foreground"
-                    onClick={() => props.onToggle(a.id)}
+                    onClick={() => props.onSelect(a.id)}
                     onMouseEnter={() => props.onHover(a.id)}
                     onMouseLeave={() => props.onHover(null)}
                   >
@@ -422,7 +420,7 @@ export function FlowPlot(props: Props) {
                 className="shrink-0 font-semibold"
                 disabled={!sourcePop}
                 title={`${props.sourceCount.toLocaleString()} events`}
-                onClick={() => sourcePop && props.onToggle(sourcePop.id)}
+                onClick={() => sourcePop && props.onSelect(sourcePop.id)}
                 onMouseEnter={() => sourcePop && props.onHover(sourcePop.id)}
                 onMouseLeave={() => props.onHover(null)}
               >
@@ -559,7 +557,8 @@ export function FlowPlot(props: Props) {
                             paintOrder="stroke"
                             className="pointer-events-none select-none"
                           >
-                            {pop.name} {pct.toFixed(1)}%
+                            {pop.name}
+                            {pct !== null && ` ${pct.toFixed(1)}%`}
                           </text>
 
                           {editable && (
@@ -599,6 +598,15 @@ export function FlowPlot(props: Props) {
                       );
                     });
                   })()}
+                {props.naming && (
+                  <polygon
+                    points={path(props.naming.poly, true)}
+                    fill="rgba(15,23,42,0.05)"
+                    stroke="#0f172a"
+                    strokeWidth={1.5}
+                    className="pointer-events-none"
+                  />
+                )}
                 {draft && (
                   <g className="pointer-events-none">
                     <polyline
@@ -622,6 +630,18 @@ export function FlowPlot(props: Props) {
                   </g>
                 )}
               </svg>
+              {props.naming && (
+                <Popover open onOpenChange={(o) => !o && props.naming?.onCancel()}>
+                  <PopoverAnchor
+                    className="pointer-events-none absolute"
+                    style={around(props.naming.poly.map(([u, v]) => [sx(u), sy(v)]))}
+                  />
+                  {/* A click elsewhere must not lose the gate; Escape drops it. */}
+                  <PopoverContent side="right" align="start" className="w-60 p-2" onInteractOutside={(e) => e.preventDefault()}>
+                    {props.naming.box}
+                  </PopoverContent>
+                </Popover>
+              )}
             </>
           )
         )}

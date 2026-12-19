@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Trash2 } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import type { PopDef } from "./types";
 
 interface Props {
@@ -11,10 +11,9 @@ interface Props {
   hidden: number;
   open: boolean;
   onOpen: (open: boolean) => void;
-  author: boolean;
+  selected: string | null;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
-  onDelete: (id: string) => void;
 }
 
 /** "−2.5%"; a handful of events is not rounded down to nothing. */
@@ -47,7 +46,7 @@ export function CleanupList(p: Props) {
           return (
             <div
               key={g.id}
-              className="group flex items-center gap-1 rounded-lg pr-2 pl-8 hover:bg-muted"
+              className={`flex items-center gap-1 rounded-lg pr-2 pl-8 hover:bg-muted ${p.selected === g.id ? "bg-muted text-foreground" : ""}`}
               onMouseEnter={() => p.onHover(g.id)}
               onMouseLeave={() => p.onHover(null)}
             >
@@ -57,16 +56,6 @@ export function CleanupList(p: Props) {
               <span title={`${out.toLocaleString()} events outside this gate`} className="tabular-nums">
                 {share(out, p.total)}
               </span>
-              {p.author && (
-                <button
-                  onClick={() => p.onDelete(g.id)}
-                  aria-label={`Delete the ${g.name} gate`}
-                  title="Delete this gate and keep its events"
-                  className="hidden shrink-0 rounded p-0.5 group-hover:block hover:text-destructive"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
             </div>
           );
         })}

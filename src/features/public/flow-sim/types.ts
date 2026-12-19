@@ -5,17 +5,14 @@ export interface Gate {
   x: string;
   y: string;
   poly: Pt[];
-}
-
-/** Population ids: everything in any of `add`, minus everything in any of `subtract`. */
-export interface Combine {
-  add: string[];
-  subtract: string[];
+  /** Another way into the population, rather than a further condition (gate-groups.ts). */
+  or?: boolean;
 }
 
 /**
  * A population: an optional parent plus its own gates, each drawn on its own plot.
- * Membership = inside the parent AND inside every own gate (top level starts from all events).
+ * Membership = inside the parent AND inside its gates (any one of them, once a gate is marked "or").
+ * Top level starts from all events.
  */
 export interface PopDef {
   id: string;
@@ -23,10 +20,6 @@ export interface PopDef {
   color: string;
   parent?: string;
   gates: Gate[];
-  /** Boolean population, built from others instead of (or before) gates, e.g. lymphocytes - B cells + monocytes. */
-  combine?: Combine;
-  /** Teaching note shown when the population is selected (phenotype, why it matters). */
-  note?: string;
 }
 
 /** A fixed plot in a tube's grid: two channels, showing only the events of `source`. */
@@ -47,8 +40,6 @@ export interface TubeDef {
   panels: PanelDef[];
   /** Populations coloured when the tube opens. */
   show: string[];
-  /** Populations drawn with big dots when the tube opens. */
-  highlight?: string[];
 }
 
 export interface CaseDef {

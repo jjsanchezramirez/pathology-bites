@@ -1,129 +1,126 @@
 "use client";
 
-import { Palette, Trash2 } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
-import { ColorField } from "./ColorField";
+import { useState } from "react";
 import type { TreeRow } from "./gate-math";
-import type { PopDef } from "./types";
+
+/** Selecting "All events" gives every percentage out of all events. */
+export const ALL = "";
 
 interface Props {
   rows: TreeRow[];
   counts: Record<string, number>;
   total: number;
-  /** Coloured populations. */
+  /** Colored populations. */
   show: string[];
-  /** Populations drawn with big dots. */
-  highlight: string[];
+  /** A population, ALL, or nothing. */
+  selected: string | null;
   author: boolean;
   onToggle: (id: string) => void;
-  onHighlight: (id: string) => void;
+  onSelect: (id: string | null) => void;
+  onRename: (id: string, name: string) => void;
   onAll: (on: boolean) => void;
   onHover: (id: string | null) => void;
-  onFocusName: (id: string) => void;
-  onEdit: (id: string, patch: Partial<PopDef>) => void;
-  onDelete: (id: string) => void;
 }
 
+const share = (n: number, of: number) => (of ? `${((100 * n) / of).toFixed(1)}%` : "–");
+
+/**
+ * The gating tree. The dot colors a population. Its name selects it, and then everything inside it is
+ * given as a % of it; otherwise each is a % of the population it lies in.
+ */
 export function PopulationTree(p: Props) {
+  const [renaming, setRenaming] = useState<string | null>(null);
   const allOn = p.rows.length > 0 && p.rows.every((r) => p.show.includes(r.pop.id));
+  // Only a population with others inside it has something to be a % of.
+  const base = p.rows.find((r) => r.pop.id === p.selected && p.rows.some((q) => q.pop.parent === r.pop.id))?.pop;
+  const pops = p.rows.map((r) => r.pop);
+  const within = (id: string | undefined): boolean =>
+    !!id && (id === base?.id || within(pops.find((q) => q.id === id)?.parent));
+  const percent = (id: string, parent: string | undefined) => {
+    const n = p.counts[id] ?? 0;
+    if (p.selected === ALL) return share(n, p.total);
+    if (!base || !within(id)) return base ? "" : share(n, parent ? (p.counts[parent] ?? 0) : p.total);
+    return share(n, p.counts[base.id] ?? 0);
+  };
+  const row = "flex w-full items-baseline gap-2 py-1 pr-2 text-left text-sm";
+  const numbers = (n: number, pct: string) => (
+    <span className="ml-auto flex shrink-0 text-xs tabular-nums text-muted-foreground">
+      {n.toLocaleString()}
+      <span className="w-12 text-right">{pct}</span>
+    </span>
+  );
   return (
     <div>
-      {p.rows.length > 0 && (
-        <div className="flex px-2">
-          <button className="ml-auto text-xs font-medium text-primary hover:underline" onClick={() => p.onAll(!allOn)}>
+      <div className="flex items-baseline justify-between gap-3 px-2 pb-1 text-xs text-muted-foreground">
+        {p.rows.length > 0 && (
+          <button className="shrink-0 hover:text-foreground" onClick={() => p.onAll(!allOn)}>
             {allOn ? "Clear colors" : "Color all"}
           </button>
-        </div>
-      )}
-      <div className="flex items-center gap-2.5 py-1.5 pr-2 pl-2 text-sm">
-        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-neutral-400" />
-        <span className="flex-1">All events</span>
-        <span className="tabular-nums text-muted-foreground">{p.total.toLocaleString()}</span>
+        )}
+        <span className="ml-auto truncate">% of {base?.name ?? (p.selected === ALL ? "all events" : "parent")}</span>
       </div>
-      {p.rows.length === 0 && <p className="px-2 py-1 text-sm text-muted-foreground">No gates on this tube yet.</p>}
+      <button
+        onClick={() => p.onSelect(p.selected === ALL ? null : ALL)}
+        aria-pressed={p.selected === ALL}
+        title="All events that pass the cleanup gates"
+        className={`${row} rounded-lg pl-2 ${p.selected === ALL ? "bg-muted" : "hover:bg-muted"}`}
+      >
+        All events {numbers(p.total, p.selected === ALL ? "100%" : "")}
+      </button>
       {p.rows.map(({ pop, depth }) => {
-        const n = p.counts[pop.id] ?? 0;
-        const par = pop.parent ? (p.counts[pop.parent] ?? 0) : p.total;
         const on = p.show.includes(pop.id);
-        const big = p.highlight.includes(pop.id);
-        const stats = `${n.toLocaleString()} events, ${((100 * n) / Math.max(1, p.total)).toFixed(2)}% of all`;
-        const dot = (
-          <span
-            className="block h-2.5 w-2.5 shrink-0 rounded-full ring-[1.5px] ring-inset"
-            style={{ background: on ? pop.color : "transparent", ["--tw-ring-color" as string]: pop.color }}
-          />
-        );
-        const percent = (
-          <span className="w-12 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
-            {par ? ((100 * n) / par).toFixed(1) : "0.0"}%
-          </span>
-        );
+        const sel = p.selected === pop.id;
         return (
           <div
             key={pop.id}
-            title={stats}
             onMouseEnter={() => p.onHover(pop.id)}
             onMouseLeave={() => p.onHover(null)}
-            className="group flex items-center gap-1 rounded-lg pr-2 hover:bg-muted"
-            style={{ paddingLeft: 8 + (depth + 1) * 14 }}
+            className={`flex items-start rounded-lg ${sel ? "" : "hover:bg-muted"}`}
+            style={{ paddingLeft: depth * 12, background: sel ? `${pop.color}26` : undefined }}
           >
-            {p.author ? (
-              <>
-                <button onClick={() => p.onToggle(pop.id)} aria-pressed={on} aria-label={`Color ${pop.name}`} className="py-2">
-                  {dot}
-                </button>
-                <input
-                  value={pop.name}
-                  onChange={(e) => p.onEdit(pop.id, { name: e.target.value })}
-                  onFocus={() => p.onFocusName(pop.id)}
-                  className="ml-1 min-w-0 flex-1 rounded bg-transparent px-1 text-sm focus:bg-background focus:outline focus:outline-1"
-                />
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      aria-label={`Color of ${pop.name}`}
-                      title="Change color"
-                      className="hidden shrink-0 rounded p-0.5 text-muted-foreground group-hover:block hover:text-foreground data-[state=open]:block"
-                    >
-                      <Palette className="h-3.5 w-3.5" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-3">
-                    <ColorField value={pop.color} onChange={(color) => p.onEdit(pop.id, { color })} />
-                  </PopoverContent>
-                </Popover>
-              </>
+            <button
+              onClick={() => p.onToggle(pop.id)}
+              aria-pressed={on}
+              aria-label={`Color ${pop.name}`}
+              className="flex h-7 w-7 shrink-0 items-center justify-center"
+            >
+              <span
+                className="block h-2.5 w-2.5 rounded-full ring-[1.5px] ring-inset"
+                style={{ background: on ? pop.color : "transparent", ["--tw-ring-color" as string]: pop.color }}
+              />
+            </button>
+            {renaming === pop.id ? (
+              <input
+                autoFocus
+                defaultValue={pop.name}
+                aria-label="Population name"
+                maxLength={200}
+                onFocus={(e) => e.target.select()}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") e.currentTarget.value = pop.name;
+                  if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                }}
+                onBlur={(e) => {
+                  setRenaming(null);
+                  const name = e.target.value.trim();
+                  if (name && name !== pop.name) p.onRename(pop.id, name);
+                }}
+                className="my-0.5 mr-2 min-w-0 flex-1 rounded border bg-background px-1 text-sm"
+              />
             ) : (
               <button
-                onClick={() => p.onToggle(pop.id)}
-                aria-pressed={on}
-                className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 text-left text-sm"
+                onClick={(e) => e.detail < 2 && p.onSelect(sel ? null : pop.id)}
+                onDoubleClick={() => {
+                  if (!p.author) return;
+                  p.onSelect(pop.id);
+                  setRenaming(pop.id);
+                }}
+                aria-pressed={sel}
+                title={p.author ? "Double-click to rename" : undefined}
+                className={row}
               >
-                {dot}
-                <span className={`min-w-0 flex-1 truncate ${on ? "text-foreground" : "text-muted-foreground"}`}>
-                  {pop.name}
-                </span>
-              </button>
-            )}
-            <button
-              onClick={() => p.onHighlight(pop.id)}
-              aria-pressed={big}
-              aria-label={`Big dots for ${pop.name}`}
-              title="Big dots"
-              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${
-                big ? "" : p.author ? "hidden opacity-40 group-hover:flex" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-40"
-              }`}
-            >
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: pop.color }} />
-            </button>
-            {percent}
-            {p.author && (
-              <button
-                onClick={() => p.onDelete(pop.id)}
-                title="Delete population (and anything built from it)"
-                className="hidden shrink-0 rounded p-0.5 text-muted-foreground group-hover:block hover:text-destructive"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
+                <span className={`min-w-0 break-words ${sel ? "font-medium" : ""}`}>{pop.name}</span>
+                {numbers(p.counts[pop.id] ?? 0, percent(pop.id, pop.parent))}
               </button>
             )}
           </div>

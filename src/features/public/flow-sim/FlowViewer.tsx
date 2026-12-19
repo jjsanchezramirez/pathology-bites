@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Combine, GripVertical, Layers, Plus, Trash2, X } from "lucide-react";
+import { GripVertical, Layers, Plus, Trash2 } from "lucide-react";
 import {
   DndContext,
   KeyboardSensor,
@@ -26,29 +26,22 @@ import {
 } from "@/shared/components/ui/dialog";
 import { toast } from "@/shared/utils/ui/toast";
 import { CleanupList } from "./CleanupList";
-import { ColorField } from "./ColorField";
-import { CombineDialog, formula } from "./CombineDialog";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
 import { History, undoKey } from "./history";
+import { removeGate, widen } from "./gate-groups";
+import { NameGate, type Pending } from "./NameGate";
 import { suggestNames } from "./gate-names";
 import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
-import { lineageColor, spareColor, withLineageColors } from "./palette";
+import { colorFor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
-import { PopulationTree } from "./PopulationTree";
+import { ALL, PopulationTree } from "./PopulationTree";
 import { moveKeyed, movePlot } from "./plot-order";
 import { readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { CaseDef, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
-
-interface Pending {
-  poly: Pt[];
-  x: string;
-  y: string;
-  source?: string;
-}
 
 const draftKey = (id: string) => `flow-sim:draft:${id}`;
 /** An unsaved edit, kept in this browser with the saved version it started from. */
@@ -74,6 +67,8 @@ const savedUrl = (id: string) => flowDataUrl(`/data/flow-sim/${id}/case.json`);
 /** Colors the events the cleanup gates remove, while those gates are shown. */
 const REMOVED: PopDef = { id: "cleanup:removed", name: "Removed", color: "#e11d48", gates: [] };
 const NO_GATES: PopDef[] = [];
+/** Share of all events below which a population gets big dots. */
+const SMALL = 0.01;
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
 
 export function FlowViewer({
@@ -106,7 +101,6 @@ export function FlowViewer({
   const [ti, setTi] = useState(() => Math.min(initialTube, def.tubes.length - 1));
   const [cache, setCache] = useState<Record<string, EventData>>({});
   const [show, setShow] = useState<Record<string, string[]>>(() => perTube(def, (t) => t.show));
-  const [highlight, setHighlight] = useState<Record<string, string[]>>(() => perTube(def, (t) => t.highlight ?? []));
   const [selected, setSelected] = useState<string | null>(null);
   /** The one gate Delete removes, once it has been clicked. */
   const [gateSel, setGateSel] = useState<GateRef | null>(null);
@@ -127,7 +121,8 @@ export function FlowViewer({
   const [showCleanup, setShowCleanup] = useState(false);
   const [author, setAuthor] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [combining, setCombining] = useState(false);
+  /** Asking whether to throw away every unsaved change. */
+  const [discarding, setDiscarding] = useState(false);
   /** Asking whether to delete the tube on screen. */
   const [dropping, setDropping] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -151,7 +146,6 @@ export function FlowViewer({
     setWork(c);
     setTi((i) => Math.min(i, c.tubes.length - 1));
     setShow(perTube(c, (t) => t.show));
-    setHighlight(perTube(c, (t) => t.highlight ?? []));
   };
 
   // The saved case, then any unsaved draft (edits survive reloads until saved or discarded).
@@ -268,15 +262,15 @@ export function FlowViewer({
     });
   }, [data, masks, views, pops, tube.id, panels, axes]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
-  const tubeBig = useMemo(() => highlight[tube.id] ?? [], [highlight, tube.id]);
+  /** Populations too small to see among the rest are drawn with big dots. */
   const big = useMemo(
     () =>
       masks
         ? rows
-            .filter((r) => tubeBig.includes(r.pop.id))
+            .filter((r) => tubeShow.includes(r.pop.id) && counts[r.pop.id] < SMALL * total)
             .map((r) => ({ mask: masks[r.pop.id], colour: r.pop.color }))
         : [],
-    [rows, masks, tubeBig]
+    [rows, masks, tubeShow, counts, total]
   );
   const shown = useMemo(
     () => [...(opened ? [REMOVED] : []), ...rows.map((r) => r.pop).filter((p) => tubeShow.includes(p.id))],
@@ -287,7 +281,6 @@ export function FlowViewer({
   // Hover previews one population (everything else fades).
   const focusPop = allPops.find((p) => p.id === preview) ?? null;
   const focus = focusPop && masks ? masks[focusPop.id] : null;
-  const selPop = allPops.find((p) => p.id === selected) ?? null;
   const selCleanup = cleanup.some((p) => p.id === selected);
 
   const sensors = useSensors(
@@ -334,23 +327,14 @@ export function FlowViewer({
     if (!pop) select(null);
     else if (gateSel && !pop.gates[gateSel.gi]) select(pop.id);
   };
-  /** Colour on/off. The last population switched on is the one described under the tree. */
-  const toggle = (id: string) => {
-    const on = !tubeShow.includes(id);
-    const next = on ? [...tubeShow, id] : tubeShow.filter((x) => x !== id);
-    setShow((s) => ({ ...s, [tube.id]: next }));
-    if (on) select(id);
-    else if (selected === id) select(next[next.length - 1] ?? null);
+  const toggle = (id: string) =>
+    setShow((s) => ({ ...s, [tube.id]: tubeShow.includes(id) ? tubeShow.filter((x) => x !== id) : [...tubeShow, id] }));
+  /** Picked by name. A reader sees it colored at once; while editing, colors stay as they were set. */
+  const pick = (id: string | null) => {
+    select(id);
+    if (id && id !== ALL && !author && !tubeShow.includes(id)) toggle(id);
   };
-  const toggleBig = (id: string) =>
-    setHighlight((h) => {
-      const cur = h[tube.id] ?? [];
-      return { ...h, [tube.id]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] };
-    });
-  const setAll = (on: boolean) => {
-    setShow((s) => ({ ...s, [tube.id]: on ? pops.map((p) => p.id) : [] }));
-    if (!on) select(null);
-  };
+  const setAll = (on: boolean) => setShow((s) => ({ ...s, [tube.id]: on ? pops.map((p) => p.id) : [] }));
 
   const onGatePoly = (id: string, gi: number, poly: Pt[]) =>
     editPop(id, (q) => ({ ...q, gates: q.gates.map((g, k) => (k === gi ? { ...g, poly } : g)) }), `drag:${grabs.current}`);
@@ -398,11 +382,15 @@ export function FlowViewer({
     const pop = allPops.find((p) => p.id === popId);
     const gate = pop?.gates[gi];
     if (!pop || !gate) return;
-    if (pop.gates.length === 1 && !pop.combine) return deletePop(popId);
-    editPop(popId, (p) => ({ ...p, gates: p.gates.filter((_, k) => k !== gi) }));
+    if (pop.gates.length === 1) return deletePop(popId);
+    editPop(popId, (p) => ({ ...p, gates: removeGate(p.gates, gi) }));
     select(popId);
     offerUndo(`Removed the ${gate.y} vs ${gate.x} gate from ${pop.name}`, () =>
-      editPop(popId, (p) => ({ ...p, gates: [...p.gates.slice(0, gi), gate, ...p.gates.slice(gi)] }))
+      editPop(popId, (p) => ({
+        ...p,
+        // The gate after it may have taken over, or lost, its "or".
+        gates: [...p.gates.slice(0, gi), gate, ...p.gates.slice(gi).map((g, k) => (k ? g : { ...g, or: pop.gates[gi + 1]?.or }))],
+      }))
     );
   };
   /**
@@ -413,12 +401,10 @@ export function FlowViewer({
     const was = panels[i];
     const shownNow = axes[`${tube.id}:${i}`] ?? was;
     const pop = gateSel && pops.find((p) => p.id === gateSel.popId);
-    if (!pop || pop.combine || shownNow.source === np.source || !samePlot(np, shownNow)) return false;
+    if (!pop || shownNow.source === np.source || !samePlot(np, shownNow)) return false;
     if (!pop.gates[gateSel.gi] || !samePlot(pop.gates[gateSel.gi], np) || pop.parent === np.source) return false;
-    if (np.source && subtree(pops, pop.id).has(np.source)) {
-      toast.warning(`${pops.find((p) => p.id === np.source)?.name} is built from ${pop.name}, so ${pop.name} can't go inside it.`);
-      return false;
-    }
+    // Showing the population itself, or one inside it, is only looking.
+    if (np.source && subtree(pops, pop.id).has(np.source)) return false;
     const before = { parent: pop.parent, panels: tube.panels };
     editPop(pop.id, (p) => ({ ...p, parent: np.source }));
     offerUndo(`${pop.name} is now inside ${pops.find((p) => p.id === np.source)?.name ?? "all events"}`, () =>
@@ -430,15 +416,15 @@ export function FlowViewer({
     );
     return true;
   };
-  /** Suggested names for the gate just drawn, as if it lay inside `parent`. */
-  const namesFor = (g: Pending, parent: string | undefined): string[] => {
+  /** Suggested names for the gate just drawn. */
+  const namesFor = ({ gate, source: parent }: Pending): string[] => {
     if (!data) return [];
     const id = "new gate";
-    const pop: PopDef = { id, name: "", color: "", parent, gates: [{ x: g.x, y: g.y, poly: g.poly }] };
+    const pop: PopDef = { id, name: "", color: "", parent, gates: [gate] };
     return suggestNames({
       data,
-      x: g.x,
-      y: g.y,
+      x: gate.x,
+      y: gate.y,
       inside: computeMasks(data, [...pops, pop], clean)[id],
       from: parent ? (masks?.[parent] ?? null) : clean,
       clean,
@@ -446,13 +432,17 @@ export function FlowViewer({
       used: pops.map((p) => p.name),
     });
   };
-  const dialogOpen = combining || dropping || pending !== null || conflict !== null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per gate
+  const ideas = useMemo(() => (pending ? namesFor(pending) : []), [pending]);
+  const dialogOpen = discarding || dropping || pending !== null || conflict !== null;
   useEffect(() => {
-    if (!author || !gateSel || dialogOpen) return;
+    if (!author || !selected || dialogOpen) return;
     const key = (e: KeyboardEvent) => {
       if ((e.key !== "Delete" && e.key !== "Backspace") || e.repeat || e.defaultPrevented || keysTaken(e)) return;
       e.preventDefault();
-      deleteGate(gateSel);
+      // The gate that was clicked, or the whole population when its name was.
+      if (gateSel) deleteGate(gateSel);
+      else deletePop(selected);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -477,7 +467,7 @@ export function FlowViewer({
     // The draft may have started from an older version than the one saved now.
     setReload((n) => n + 1);
   };
-  /** Save the case as it will open next: title, gates, plots, and the current color/highlight choices. */
+  /** Save the case as it will open next: title, gates, plots, and the colors now on. */
   const save = async (over: string | null | undefined = version) => {
     if (over === undefined) return;
     const snap: CaseDef = {
@@ -486,7 +476,6 @@ export function FlowViewer({
       tubes: work.tubes.map((t) => ({
         ...t,
         show: show[t.id] ?? [],
-        highlight: highlight[t.id]?.length ? highlight[t.id] : undefined,
       })),
     };
     setSaving(true);
@@ -574,7 +563,9 @@ export function FlowViewer({
         if (samePlot(gate, pl)) {
           if (!author && (pop.parent ?? undefined) !== pl.source && hasPlot(pop, gate)) return;
           const par = pop.parent ? counts[pop.parent] : total;
-          out.push({ pop, gate, gi, pct: par ? (100 * (counts[pop.id] ?? 0)) / par : 0 });
+          // Its % is of its parent, so it only belongs where the parent is on view.
+          const here = (pop.parent ?? undefined) === pl.source;
+          out.push({ pop, gate, gi, pct: !here ? null : par ? (100 * (counts[pop.id] ?? 0)) / par : 0 });
         }
       });
     }
@@ -627,19 +618,22 @@ export function FlowViewer({
         )}
         <div className="ml-auto flex items-center gap-2">
           {dirty && (
-            <Button variant="ghost" size="sm" onClick={discard}>
+            <Button variant="ghost" size="sm" onClick={() => setDiscarding(true)}>
               Discard changes
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowGates((v) => !v)}
-            aria-pressed={showGates}
-            className={showGates ? "border-primary bg-primary/10 text-primary" : ""}
-          >
-            Gates
-          </Button>
+          {/* Gates are always on view while editing. */}
+          {!author && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowGates((v) => !v)}
+              aria-pressed={showGates}
+              className={showGates ? "border-primary bg-primary/10 text-primary" : ""}
+            >
+              Gates
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -659,20 +653,7 @@ export function FlowViewer({
       </header>
 
       <div className="grid flex-1 content-start gap-4 p-4 pb-10 sm:px-6 lg:grid-cols-[270px_minmax(0,1fr)]">
-        <aside className="space-y-3 lg:sticky lg:top-[76px] lg:self-start">
-          {author ? (
-            <textarea
-              value={work.summary ?? ""}
-              onChange={(e) => editCase({ summary: e.target.value || undefined })}
-              aria-label="Case notes"
-              placeholder="Case notes: history, diagnosis, teaching points. No patient details."
-              maxLength={5000}
-              rows={4}
-              className="w-full rounded-lg border bg-background p-3 text-sm"
-            />
-          ) : (
-            work.summary && <p className="px-2 text-sm leading-relaxed whitespace-pre-line">{work.summary}</p>
-          )}
+        <aside className="space-y-3 lg:sticky lg:top-[76px] lg:max-h-[calc(100dvh-92px)] lg:self-start lg:overflow-y-auto">
           <Card className="p-2">
             <h2 className="flex items-center gap-2 px-2 pt-1 pb-2 text-base font-semibold">
               <Layers className="h-4 w-4" /> Populations
@@ -682,15 +663,13 @@ export function FlowViewer({
               counts={counts}
               total={total}
               show={tubeShow}
-              highlight={tubeBig}
+              selected={selected}
               author={author}
               onToggle={toggle}
-              onHighlight={toggleBig}
+              onSelect={pick}
+              onRename={(id, name) => editPop(id, (p) => ({ ...p, name, color: colorFor(name, pops.filter((q) => q.id !== id).map((q) => q.color)) }))}
               onAll={setAll}
               onHover={setHovered}
-              onFocusName={(id) => select(id)}
-              onEdit={(id, patch) => editPop(id, (p) => ({ ...p, ...patch }), "name" in patch ? `name:${id}` : undefined)}
-              onDelete={deletePop}
             />
             {cleanup.length > 0 && data && (
               <CleanupList
@@ -703,52 +682,23 @@ export function FlowViewer({
                   setShowCleanup(on);
                   if (!on && selCleanup) select(null);
                 }}
-                author={author}
-                onSelect={(id) => select(id, 0)}
+                selected={selected}
+                onSelect={(id) => select(id === selected ? null : id, id === selected ? undefined : 0)}
                 onHover={setHovered}
-                onDelete={deleteCleanup}
               />
             )}
-            {author && pops.length > 1 && (
-              <button
-                onClick={() => setCombining(true)}
-                disabled={!data}
-                className="mt-1 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Combine className="h-3.5 w-3.5" /> Combine
-              </button>
-            )}
           </Card>
-          {selPop && (
-            <Card className="p-4 text-sm">
-              <p className="font-medium">{selPop.name}</p>
-              <p className="mt-1 text-muted-foreground">
-                {pct(counts[selPop.id], selPop.parent ? counts[selPop.parent] : selCleanup ? data?.n : total)} of{" "}
-                {pops.find((p) => p.id === selPop.parent)?.name ?? "all events"} (
-                {(counts[selPop.id] ?? 0).toLocaleString()} events)
-              </p>
-              {author ? (
-                <>
-                  <GateList pop={selPop} pops={pops} selected={gateSel?.gi ?? null} onSelect={(gi) => select(selPop.id, gi)} onRemove={(gi) => deleteGate({ popId: selPop.id, gi })} />
-                  <textarea
-                    value={selPop.note ?? ""}
-                    onChange={(e) => editPop(selPop.id, (p) => ({ ...p, note: e.target.value || undefined }), `note:${selPop.id}`)}
-                    placeholder="Teaching note"
-                    rows={3}
-                    className="mt-2 w-full rounded-lg bg-muted p-2 text-sm"
-                  />
-                </>
-              ) : (
-                selPop.note && <p className="mt-2 leading-relaxed">{selPop.note}</p>
-              )}
-            </Card>
-          )}
-          {author && (
-            <p className="px-2 text-xs leading-relaxed text-muted-foreground">
-              Press Auto and click a cluster, or press Gate and click to place points; Enter closes it. Drag a gate to
-              move it. Click it once to show its points: drag a point, or drag the line to pull out a new one. Double-click
-              a point to remove it. Delete removes the selected gate. Ctrl or ⌘ Z undoes, and Shift with it redoes.
-            </p>
+          {author ? (
+            <textarea
+              value={work.summary ?? ""}
+              onChange={(e) => editCase({ summary: e.target.value || undefined })}
+              aria-label="Case notes"
+              placeholder="Add case notes. No patient details."
+              maxLength={5000}
+              className="[field-sizing:content] w-full resize-none rounded-lg bg-transparent px-2 py-1 text-sm leading-relaxed hover:bg-muted focus:bg-background"
+            />
+          ) : (
+            work.summary && <p className="px-2 text-sm leading-relaxed whitespace-pre-line">{work.summary}</p>
           )}
         </aside>
 
@@ -793,19 +743,43 @@ export function FlowViewer({
                   big={big}
                   gates={panelGates(pl)}
                   showGates={showGates || opened}
-                  selected={selected}
+                  selected={selected || null}
                   selectedGate={gateSel}
                   hovered={hovered}
                   author={author}
-                  onToggle={toggle}
-                  onSelect={select}
+                  onSelect={(id, gi) => (gi === undefined ? pick(id) : select(id, gi))}
                   onHover={setHovered}
                   onGatePoly={onGatePoly}
                   onGrab={() => grabs.current++}
                   onDrawn={(poly) => {
                     if (axes[key]) keep(pl);
-                    setPending({ poly, x: pl.x, y: pl.y, source: pl.source });
+                    setPending({ gate: { x: pl.x, y: pl.y, poly }, source: pl.source, plot: key });
                   }}
+                  naming={
+                    pending?.plot === key
+                      ? {
+                          poly: pending.gate.poly,
+                          box: (
+                            <NameGate
+                              pending={pending}
+                              pops={pops}
+                              ideas={ideas}
+                              onCreate={(pop) => {
+                                addPop(pop);
+                                setPending(null);
+                              }}
+                              onWiden={(id) => {
+                                const pop = pops.find((p) => p.id === id);
+                                editPop(id, (p) => ({ ...p, gates: widen(p.gates, pending.gate) }));
+                                select(id, pop?.gates.length);
+                                setPending(null);
+                              }}
+                            />
+                          ),
+                          onCancel: () => setPending(null),
+                        }
+                      : null
+                  }
                   onPanel={(np) => {
                         if (!author) return setAxes((a) => ({ ...a, [key]: np }));
                         reparent(i, np);
@@ -850,20 +824,30 @@ export function FlowViewer({
         </main>
       </div>
 
-      {combining && data && (
-        <CombineDialog
-          data={data}
-          pops={pops}
-          clean={clean}
-          initial={selCleanup ? undefined : selPop?.id}
-          color={spareColor(pops.map((p) => p.color))}
-          onClose={() => setCombining(false)}
-          onCreate={(pop) => {
-            addPop(pop);
-            setCombining(false);
-          }}
-        />
-      )}
+      <Dialog open={discarding} onOpenChange={setDiscarding}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Discard your changes?</DialogTitle>
+            <DialogDescription>
+              The case goes back to how it was last saved. Undo can&apos;t bring your changes back.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDiscarding(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setDiscarding(false);
+                discard();
+              }}
+            >
+              Discard changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={dropping} onOpenChange={(o) => !o && !deleting && setDropping(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -915,21 +899,6 @@ export function FlowViewer({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <NewGateDialog
-        pending={pending}
-        pops={pops}
-        namesFor={namesFor}
-        onClose={() => setPending(null)}
-        onCreate={(pop) => {
-          addPop(pop);
-          setPending(null);
-        }}
-        onNarrow={(id, poly, x, y) => {
-          editPop(id, (p) => ({ ...p, gates: [...p.gates, { x, y, poly }] }));
-          select(id, pops.find((p) => p.id === id)?.gates.length);
-          setPending(null);
-        }}
-      />
     </div>
   );
 }
@@ -978,10 +947,6 @@ function SortablePlot({
   );
 }
 
-function pct(n: number | undefined, of: number | undefined) {
-  return of ? `${((100 * (n ?? 0)) / of).toFixed(1)}%` : "–";
-}
-
 /** Put deleted populations back where they were, keeping anything changed since. */
 function restoreDeleted(t: TubeDef, before: TubeDef, gone: Set<string>): TubeDef {
   const now = new Map(t.populations.map((p) => [p.id, p]));
@@ -997,193 +962,4 @@ function restoreDeleted(t: TubeDef, before: TubeDef, gone: Set<string>): TubeDef
       return !pl.source && was?.source && gone.has(was.source) && was.x === pl.x && was.y === pl.y ? was : pl;
     }),
   };
-}
-
-/** What defines a population: where it starts, and the gates an event must all be inside. */
-function GateList({
-  pop,
-  pops,
-  selected,
-  onSelect,
-  onRemove,
-}: {
-  pop: PopDef;
-  pops: PopDef[];
-  selected: number | null;
-  onSelect: (gi: number) => void;
-  onRemove: (gi: number) => void;
-}) {
-  const name = (id: string) => pops.find((p) => p.id === id)?.name ?? "?";
-  const start = pop.combine ? formula(pop.combine, name) : pop.parent ? name(pop.parent) : "All events";
-  return (
-    <div className="mt-2 text-xs">
-      <p className="text-muted-foreground">
-        {start}
-        {pop.gates.length > 1 ? `, inside ${pop.gates.length === 2 ? "both" : `all ${pop.gates.length}`} gates:` : pop.gates.length ? ", inside:" : ""}
-      </p>
-      {pop.gates.map((g, gi) => (
-        <div key={gi} className={`mt-1 flex items-center rounded ${selected === gi ? "bg-muted" : "hover:bg-muted"}`}>
-          <button onClick={() => onSelect(gi)} aria-pressed={selected === gi} className="min-w-0 flex-1 truncate px-2 py-1 text-left">
-            {gi > 0 && <span className="font-semibold">and </span>}
-            {g.y} vs {g.x}
-          </button>
-          {(pop.gates.length > 1 || pop.combine) && (
-            <button
-              onClick={() => onRemove(gi)}
-              aria-label={`Remove the ${g.y} vs ${g.x} gate`}
-              title="Remove this gate"
-              className="p-1 text-muted-foreground hover:text-destructive"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
-        </div>
-      ))}
-      {pop.gates.length > 1 && (
-        <p className="mt-1 text-muted-foreground">For “either gate”, make two populations and use Combine.</p>
-      )}
-    </div>
-  );
-}
-
-function NewGateDialog({
-  pending,
-  pops,
-  namesFor,
-  onClose,
-  onCreate,
-  onNarrow,
-}: {
-  pending: Pending | null;
-  pops: PopDef[];
-  namesFor: (g: Pending, parent: string | undefined) => string[];
-  onClose: () => void;
-  onCreate: (p: PopDef) => void;
-  onNarrow: (id: string, poly: Pt[], x: string, y: string) => void;
-}) {
-  const [mode, setMode] = useState<"new" | "narrow">("new");
-  const [typed, setName] = useState<string | null>(null);
-  const [parent, setParent] = useState<string>("");
-  const [target, setTarget] = useState<string>("");
-  const [picked, setPicked] = useState<string | null>(null);
-  const ideas = useMemo(
-    () => (pending ? namesFor(pending, parent || undefined) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pending, parent]
-  );
-  // The likeliest name stands in the box, selected, until one is typed or picked.
-  const name = typed ?? ideas[0] ?? "";
-  // Follows the name as it is typed, until a swatch is chosen.
-  const color = picked ?? lineageColor(name) ?? spareColor(pops.map((p) => p.color));
-
-  useEffect(() => {
-    if (!pending) return;
-    setMode("new");
-    setName(null);
-    setParent(pending.source ?? "");
-    setTarget(pops[0]?.id ?? "");
-    setPicked(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending]);
-
-  if (!pending) return null;
-  const submit = () => {
-    if (mode === "narrow") {
-      if (target) onNarrow(target, pending.poly, pending.x, pending.y);
-      return;
-    }
-    const nm = name.trim();
-    if (!nm) return;
-    const base = nm.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "pop";
-    let id = base;
-    for (let k = 2; pops.some((p) => p.id === id); k++) id = `${base}-${k}`;
-    onCreate({ id, name: nm, color, parent: parent || undefined, gates: [{ x: pending.x, y: pending.y, poly: pending.poly }] });
-  };
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New gate on {pending.y} vs {pending.x}</DialogTitle>
-          <DialogDescription>Make it a population, or narrow one that already exists: events must then be inside all of its gates.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 text-sm">
-          <div className="flex rounded-md border p-0.5">
-            {(["new", "narrow"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                disabled={m === "narrow" && !pops.length}
-                className={`flex-1 rounded px-2 py-1 ${mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-              >
-                {m === "new" ? "New population" : "Add to a population"}
-              </button>
-            ))}
-          </div>
-          {mode === "new" ? (
-            <>
-              <label className="block">
-                <span className="text-xs text-muted-foreground">Name</span>
-                <input
-                  autoFocus
-                  onFocus={(e) => typed === null && e.target.select()}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && submit()}
-                  placeholder="e.g. Lambda B cells"
-                  className="mt-0.5 w-full rounded border bg-background px-2 py-1.5"
-                />
-              </label>
-              {ideas.length > 1 && (
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggested names">
-                  {ideas.map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setName(n)}
-                      aria-pressed={n === name}
-                      className={`rounded-full border px-2 py-0.5 text-xs ${n === name ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <label className="block">
-                <span className="text-xs text-muted-foreground">Inside</span>
-                <select value={parent} onChange={(e) => setParent(e.target.value)} className="mt-0.5 w-full rounded-md border bg-background px-2 py-1.5">
-                  <option value="">All events</option>
-                  {pops.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <ColorField value={color} onChange={setPicked} />
-            </>
-          ) : (
-            <label className="block">
-              <span className="text-xs text-muted-foreground">Population (events must also fall inside this gate)</span>
-              <select value={target} onChange={(e) => setTarget(e.target.value)} className="mt-0.5 w-full rounded border bg-background px-2 py-1.5">
-                {pops.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={submit} disabled={mode === "new" ? !name.trim() : !target}>
-            {mode === "new" ? "Create population" : "Add gate"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }

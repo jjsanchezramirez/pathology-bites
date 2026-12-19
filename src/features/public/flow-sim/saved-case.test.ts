@@ -1,21 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { readSavedCase } from "./saved-case";
 import type { CaseDef } from "./types";
 
-const withCombine = (combine: unknown) =>
-  ({
+it("drops populations built with the old Combine, and what lies inside them", () => {
+  const pop = (id: string, more = {}) => ({ id, name: id, color: "#000000", gates: [], ...more });
+  const tube = readSavedCase({
     id: "c",
     title: "c",
-    tubes: [{ id: "t", label: "t", dataUrl: "", panels: [], populations: [{ id: "n", name: "n", color: "#000", gates: [], combine }] }],
-  }) as unknown as CaseDef;
-const combineOf = (c: CaseDef) => c.tubes[0].populations[0].combine;
-
-describe("readSavedCase", () => {
-  it("turns the old 'a not b' into add a, subtract b", () => {
-    expect(combineOf(readSavedCase(withCombine({ op: "not", a: "pc", b: "abn" })))).toEqual({ add: ["pc"], subtract: ["abn"] });
-  });
-  it("leaves the current format and plain populations alone", () => {
-    expect(combineOf(readSavedCase(withCombine({ add: ["a"], subtract: ["b"] })))).toEqual({ add: ["a"], subtract: ["b"] });
-    expect(combineOf(readSavedCase(withCombine(undefined)))).toBeUndefined();
-  });
+    tubes: [
+      {
+        id: "t",
+        label: "t",
+        dataUrl: "",
+        populations: [pop("a"), pop("mix", { combine: { add: ["a"], subtract: [] } }), pop("in-mix", { parent: "mix" })],
+        panels: [{ x: "A", y: "B" }, { x: "A", y: "B", source: "in-mix" }],
+        show: ["a", "mix"],
+      },
+    ],
+  } as unknown as CaseDef).tubes[0];
+  expect(tube.populations.map((p) => p.id)).toEqual(["a"]);
+  expect(tube.panels).toEqual([{ x: "A", y: "B" }]);
+  expect(tube.show).toEqual(["a"]);
 });
