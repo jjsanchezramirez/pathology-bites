@@ -3,16 +3,12 @@
 import { useState } from "react";
 import type { TreeRow } from "./gate-math";
 
-/** Selecting "All events" gives every percentage out of all events. */
-export const ALL = "";
-
 interface Props {
   rows: TreeRow[];
   counts: Record<string, number>;
   total: number;
   /** Colored populations. */
   show: string[];
-  /** A population, ALL, or nothing. */
   selected: string | null;
   author: boolean;
   onToggle: (id: string) => void;
@@ -22,26 +18,53 @@ interface Props {
   onHover: (id: string | null) => void;
 }
 
-const share = (n: number, of: number) => (of ? `${((100 * n) / of).toFixed(1)}%` : "–");
+const share = (n: number, of: number) => {
+  if (!of) return "–";
+  const pct = (100 * n) / of;
+  return `${pct.toFixed(n && pct < 1 ? 2 : 1)}%`;
+};
+
+/** Width of one level, and the middle of the dot: the lines of the tree run from dot to dot. */
+const STEP = 18;
+const MID = 14;
+
+/** The lines joining a row to its parent, and to the rows inside it. */
+function Branches({ rows, at }: { rows: TreeRow[]; at: number }) {
+  const { depth } = rows[at];
+  /** Whether another row hangs from the same line further down. */
+  const goesOn = (level: number) => {
+    const next = rows.slice(at + 1).find((r) => r.depth <= level);
+    return next?.depth === level;
+  };
+  const line = "pointer-events-none absolute border-muted-foreground/40";
+  const x = (level: number) => level * STEP + MID;
+  return (
+    <>
+      {Array.from({ length: depth }, (_, k) => k + 1).map((level) =>
+        goesOn(level) ? (
+          <span key={level} className={`${line} inset-y-0 border-l`} style={{ left: x(level - 1) }} />
+        ) : null
+      )}
+      {depth > 0 && (
+        <span
+          className={`${line} top-0 rounded-bl border-b border-l`}
+          style={{ left: x(depth - 1), height: MID, width: STEP - 7 }}
+        />
+      )}
+      {rows[at + 1]?.depth > depth && (
+        <span className={`${line} bottom-0 border-l`} style={{ left: x(depth), top: MID + 7 }} />
+      )}
+    </>
+  );
+}
 
 /**
- * The gating tree. The dot colors a population. Its name selects it, and then everything inside it is
- * given as a % of it; otherwise each is a % of the population it lies in.
+ * The gating tree: each population with its events and their % of all events. The dot colors a
+ * population, its name selects it.
  */
 export function PopulationTree(p: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const allOn = p.rows.length > 0 && p.rows.every((r) => p.show.includes(r.pop.id));
-  // Only a population with others inside it has something to be a % of.
-  const base = p.rows.find((r) => r.pop.id === p.selected && p.rows.some((q) => q.pop.parent === r.pop.id))?.pop;
-  const pops = p.rows.map((r) => r.pop);
-  const within = (id: string | undefined): boolean =>
-    !!id && (id === base?.id || within(pops.find((q) => q.id === id)?.parent));
-  const percent = (id: string, parent: string | undefined) => {
-    const n = p.counts[id] ?? 0;
-    if (p.selected === ALL) return share(n, p.total);
-    if (!base || !within(id)) return base ? "" : share(n, parent ? (p.counts[parent] ?? 0) : p.total);
-    return share(n, p.counts[base.id] ?? 0);
-  };
   const row = "flex w-full items-baseline gap-2 py-1 pr-2 text-left text-sm";
   const numbers = (n: number, pct: string) => (
     <span className="ml-auto flex shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -51,23 +74,15 @@ export function PopulationTree(p: Props) {
   );
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 px-2 pb-1 text-xs text-muted-foreground">
-        {p.rows.length > 0 && (
-          <button className="shrink-0 hover:text-foreground" onClick={() => p.onAll(!allOn)}>
-            {allOn ? "Clear colors" : "Color all"}
-          </button>
-        )}
-        <span className="ml-auto truncate">% of {base?.name ?? (p.selected === ALL ? "all events" : "parent")}</span>
+      {p.rows.length > 0 && (
+        <button className="px-2 pb-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => p.onAll(!allOn)}>
+          {allOn ? "Clear colors" : "Color all"}
+        </button>
+      )}
+      <div className={`${row} pl-2`} title="All events that pass the cleanup gates">
+        All events {numbers(p.total, "100%")}
       </div>
-      <button
-        onClick={() => p.onSelect(p.selected === ALL ? null : ALL)}
-        aria-pressed={p.selected === ALL}
-        title="All events that pass the cleanup gates"
-        className={`${row} rounded-lg pl-2 ${p.selected === ALL ? "bg-muted" : "hover:bg-muted"}`}
-      >
-        All events {numbers(p.total, p.selected === ALL ? "100%" : "")}
-      </button>
-      {p.rows.map(({ pop, depth }) => {
+      {p.rows.map(({ pop, depth }, at) => {
         const on = p.show.includes(pop.id);
         const sel = p.selected === pop.id;
         return (
@@ -75,9 +90,10 @@ export function PopulationTree(p: Props) {
             key={pop.id}
             onMouseEnter={() => p.onHover(pop.id)}
             onMouseLeave={() => p.onHover(null)}
-            className={`flex items-start rounded-lg ${sel ? "" : "hover:bg-muted"}`}
-            style={{ paddingLeft: depth * 12, background: sel ? `${pop.color}26` : undefined }}
+            className={`relative flex items-start rounded-lg ${sel ? "" : "hover:bg-muted"}`}
+            style={{ paddingLeft: depth * STEP, background: sel ? `${pop.color}26` : undefined }}
           >
+            <Branches rows={p.rows} at={at} />
             <button
               onClick={() => p.onToggle(pop.id)}
               aria-pressed={on}
@@ -120,7 +136,7 @@ export function PopulationTree(p: Props) {
                 className={row}
               >
                 <span className={`min-w-0 break-words ${sel ? "font-medium" : ""}`}>{pop.name}</span>
-                {numbers(p.counts[pop.id] ?? 0, percent(pop.id, pop.parent))}
+                {numbers(p.counts[pop.id] ?? 0, share(p.counts[pop.id] ?? 0, p.total))}
               </button>
             )}
           </div>
