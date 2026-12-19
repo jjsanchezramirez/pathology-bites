@@ -57,28 +57,6 @@ export async function deleteFlowCase(id: string): Promise<void> {
   if (!r.ok) throw new Error(`delete flow case: ${r.status}`);
 }
 
-/** A deleted case, or a deleted tube of a case still in the library, whose files are still kept. */
-export interface DeletedFlow {
-  id: string;
-  /** null for a whole case. */
-  tube: string | null;
-  title: string;
-  deletedAt: string;
-}
-
-export async function fetchDeletedFlow(): Promise<DeletedFlow[]> {
-  const r = await fetch("/api/admin/flow/deleted", { cache: "no-store" });
-  if (!r.ok) throw new Error(`deleted flow cases: ${r.status}`);
-  return r.json();
-}
-
-/** Erase a deleted case or tube for good, with its edit history. */
-export async function eraseDeletedFlow({ id, tube }: DeletedFlow): Promise<void> {
-  const query = new URLSearchParams({ case: id, ...(tube && { tube }) });
-  const r = await fetch(`/api/admin/flow/deleted?${query}`, { method: "DELETE" });
-  if (!r.ok) throw new Error(`erase flow case: ${r.status}`);
-}
-
 /** Delete one tube of a case still at saved version `base`. Returns the case's new version. */
 export async function deleteFlowTube(id: string, tube: string, base: string | null): Promise<string | null> {
   const query = base === null ? "" : `?base=${encodeURIComponent(base)}`;

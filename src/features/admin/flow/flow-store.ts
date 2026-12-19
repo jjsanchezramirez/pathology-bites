@@ -5,7 +5,6 @@
 //   history/<case>/<when saved>.json         every version a save replaced
 //   deleted/<case>/...                       a deleted case: its files, and entry.json (its index entry)
 //   deleted/<case>/<tube>/...                a deleted tube: its files, and entry.json ({listed, saved})
-// Erasing what is in deleted/ for good is in deleted-store.ts.
 import {
   copyR2Object,
   deleteFromR2,
@@ -20,10 +19,10 @@ import { brotliCompressSync, constants as zlib } from "node:zlib";
 import { CASE_ID, TUBE_ID } from "./case-schema";
 import { checkPlanes, type UploadTube } from "./upload-schema";
 
-export const BUCKET = "pathology-bites-sources";
+const BUCKET = "pathology-bites-sources";
 const LIBRARY = "cases/flow/library/";
-export const HISTORY = "cases/flow/history/";
-export const DELETED = "cases/flow/deleted/";
+const HISTORY = "cases/flow/history/";
+const DELETED = "cases/flow/deleted/";
 const FILE = new RegExp(
   `^(index\\.json|(lbcl|case-[0-9a-f]{12})/(case\\.json|tube\\d{1,2}/(channels\\.json|events\\.(u16|p12\\.br))))$`
 );
@@ -31,9 +30,9 @@ const FILE = new RegExp(
 export const readLibraryFile = async (path: string) =>
   FILE.test(path) ? getVersionedFile(BUCKET, LIBRARY + path) : null;
 
-export const readJson = (body: Uint8Array) => JSON.parse(new TextDecoder().decode(body));
+const readJson = (body: Uint8Array) => JSON.parse(new TextDecoder().decode(body));
 
-export async function readIndex(): Promise<LibraryCase[]> {
+async function readIndex(): Promise<LibraryCase[]> {
   const file = await readLibraryFile("index.json");
   return file ? readJson(file.body) : [];
 }

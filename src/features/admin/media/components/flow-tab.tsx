@@ -32,11 +32,18 @@ import {
   markersOf,
   type FlowCase,
 } from "@/features/public/flow-sim/library";
+import { PAGE_FIGURES } from "@/features/public/flow-sim/page-figures";
 import { toast } from "@/shared/utils/ui/toast";
-import { FlowDeletedSection } from "./flow-deleted-section";
 import { FlowUploadDialog } from "./flow-upload-dialog";
+import { UsageCards } from "./usage-cards";
 
 const markers = (c: FlowCase) => [...new Set(c.tubes.flatMap((t) => markersOf(t.channels)))];
+
+/** Knowledge pages with a figure made from this case. */
+const pagesWith = (id: string) =>
+  Object.keys(PAGE_FIGURES)
+    .filter((slug) => PAGE_FIGURES[slug].caseId === id)
+    .map((slug) => `/e/${slug}`);
 
 export function FlowTab() {
   // Last visit's list shows at once; the fresh one replaces it when it arrives.
@@ -45,8 +52,6 @@ export function FlowTab() {
   const [search, setSearch] = useState("");
   const [toDelete, setToDelete] = useState<FlowCase | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // Counts deletes, so the deleted list below loads again after each.
-  const [deletes, setDeletes] = useState(0);
 
   useEffect(() => {
     fetchFlowCases().then(setCases, () => setFailed(true));
@@ -64,7 +69,6 @@ export function FlowTab() {
       });
       toast.success(`Deleted "${toDelete.title}"`);
       setToDelete(null);
-      setDeletes((n) => n + 1);
     } catch {
       toast.error("The case could not be deleted. Try again.");
     } finally {
@@ -79,6 +83,12 @@ export function FlowTab() {
 
   return (
     <>
+      {cases && (
+        <UsageCards
+          label="Flow Cases"
+          files={cases.map((c) => ({ name: c.title, usedIn: pagesWith(c.id) }))}
+        />
+      )}
       <SectionCard
         title="Flow Cytometry Cases"
         description="De-identified cases. Open one to view its plots, draw gates and edit its title and notes."
@@ -158,9 +168,8 @@ export function FlowTab() {
             <DialogHeader>
               <DialogTitle>Delete this flow case?</DialogTitle>
               <DialogDescription>
-                &ldquo;{toDelete?.title}&rdquo; will leave the library, with its gates and notes. It
-                moves to the Deleted list, where you can delete it permanently. The site has no
-                button to bring a case back.
+                &ldquo;{toDelete?.title}&rdquo; will leave the library, with its gates and notes.
+                The files stay in private storage, but the site has no button to bring a case back.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -175,7 +184,6 @@ export function FlowTab() {
           </DialogContent>
         </Dialog>
       </SectionCard>
-      <FlowDeletedSection refresh={deletes} />
     </>
   );
 }
