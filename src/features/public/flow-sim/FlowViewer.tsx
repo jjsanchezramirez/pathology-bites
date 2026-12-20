@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Combine, GripVertical, Layers, Plus, Trash2, WandSparkles } from "lucide-react";
 import {
   DndContext,
@@ -41,6 +41,7 @@ import { colorFor, recolored, spareColor, withLineageColors } from "./palette";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { MapPlot } from "./MapPlot";
 import { MarkerProfile } from "./MarkerProfile";
+import { Enlarge, gridOf, PerRow, usePerRow } from "./PlotSize";
 import { PopulationTree } from "./PopulationTree";
 import { moveKeyed, movePlot } from "./plot-order";
 import { readSavedCase } from "./saved-case";
@@ -144,6 +145,9 @@ export function FlowViewer({
   /** The cleanup gates are on view, with the events they remove. */
   const [showCleanup, setShowCleanup] = useState(false);
   const [author, setAuthor] = useState(false);
+  const [perRow, setPerRow] = usePerRow();
+  /** The plot that fills the space of all of them. */
+  const [enlarged, setEnlarged] = useState<{ tube: string; at: number } | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   /** Asking whether to throw away every unsaved change. */
   const [discarding, setDiscarding] = useState(false);
@@ -268,6 +272,14 @@ export function FlowViewer({
       : [];
     return [...own, ...missing.map(({ x, y }): PanelDef => ({ x, y }))];
   }, [tube.panels, pops, data, opened, listed]);
+  const large = enlarged?.tube === tube.id && enlarged.at < panels.length ? enlarged.at : null;
+  // Back among the others, a plot that was large is still the one on screen.
+  const wasLarge = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const cell = document.getElementById(`flow-plot-${large ?? wasLarge.current}`);
+    if (cell) cell.scrollIntoView({ block: large === null ? "center" : "start" });
+    wasLarge.current = large;
+  }, [large]);
   // An axis on view "fit" zooms to the events its plot shows, plus the gates drawn there.
   // The range is worked out once and then held, until the axis is fitted again.
   const ranges = useMemo<(Ranges | null)[]>(() => {
@@ -351,6 +363,7 @@ export function FlowViewer({
     edit((t) => ({ ...t, panels: movePlot(t.panels, from, to) }));
   };
   const removePlot = (i: number) => {
+    setEnlarged(null);
     // Plots after this one move up a place, and their switched axes with them.
     setAxes((a) =>
       Object.fromEntries(
@@ -587,6 +600,13 @@ export function FlowViewer({
     return () => window.removeEventListener("keydown", key);
   });
 
+  useEffect(() => {
+    if (large === null || dialogOpen) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !keysTaken(e) && setEnlarged(null);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [large, dialogOpen]);
+
   const combining = combo !== null;
   useEffect(() => {
     if (!combining) return;
@@ -765,6 +785,13 @@ export function FlowViewer({
               Discard changes
             </Button>
           )}
+          <PerRow
+            value={perRow}
+            onChange={(n) => {
+              setPerRow(n);
+              setEnlarged(null);
+            }}
+          />
           {/* Gates are always on view while editing. */}
           {!author && (
             <Button
@@ -945,7 +972,7 @@ export function FlowViewer({
           ) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onPlotDrop}>
             <SortableContext items={panels.map((_, i) => `plot-${i}`)} strategy={rectSortingStrategy}>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+            <div className="grid" style={gridOf(large === null ? perRow : 1)}>
               {panels.map((saved, i) => {
                 const key = `${tube.id}:${i}`;
                 const pl = axes[key] ?? saved;
@@ -957,8 +984,16 @@ export function FlowViewer({
                     panels: i < t.panels.length ? t.panels.map((q, k) => (k === i ? np : q)) : [...t.panels, np],
                   }));
                 };
+                const enlarge = (
+                  <Enlarge on={large === i} onClick={() => setEnlarged(large === i ? null : { tube: tube.id, at: i })} />
+                );
                 return (
-                <SortablePlot key={key} id={`plot-${i}`} enabled={author && i < tube.panels.length}>
+                <SortablePlot
+                  key={key}
+                  id={`plot-${i}`}
+                  enabled={author && large === null && i < tube.panels.length}
+                  hidden={large !== null && large !== i}
+                >
                 {(handle) => isMap(pl) && map.state.status !== "ready" ? (
                 <MapPlot
                   state={map.state}
@@ -969,6 +1004,7 @@ export function FlowViewer({
                 ) : (
                 <FlowPlot
                   handle={handle}
+                  enlarge={enlarge}
                   views={views}
                   ranges={ranges[i] ?? null}
                   onNextView={toNextView}
@@ -1033,7 +1069,7 @@ export function FlowViewer({
                 </SortablePlot>
                 );
               })}
-              {author && (
+              {author && large === null && (
                 <div className="flex aspect-square flex-col gap-2 rounded-xl border border-dashed border-border p-2 text-sm text-muted-foreground">
                   <button
                     onClick={() =>
@@ -1151,10 +1187,13 @@ const samePlot = (g: { x: string; y: string }, pl: PanelDef) =>
 function SortablePlot({
   id,
   enabled,
+  hidden,
   children,
 }: {
   id: string;
   enabled: boolean;
+  /** Out of sight while another plot is large, but kept as it is. */
+  hidden: boolean;
   children: (handle: ReactNode) => ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -1176,8 +1215,10 @@ function SortablePlot({
   return (
     <div
       ref={setNodeRef}
+      id={`flow-${id}`}
+      hidden={hidden}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={isDragging ? "relative z-10 opacity-80 shadow-lg" : undefined}
+      className={`scroll-mt-24 ${isDragging ? "relative z-10 opacity-80 shadow-lg" : ""}`}
     >
       {children(handle)}
     </div>
