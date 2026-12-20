@@ -28,3 +28,17 @@ export const readSavedCase = (c: CaseDef): CaseDef =>
     title: c.title.toLowerCase() === c.id ? caseName(c.id) : c.title,
     tubes: c.tubes.map(dropCombined),
   });
+
+/**
+ * An unsaved draft, fitted to the case as it is now: tubes deleted since it was made go (their
+ * events are gone, and the case could not be saved with them), and a tube that has gained its
+ * cleanup gates since takes them.
+ */
+export function fitDraft(draft: CaseDef, now: CaseDef): CaseDef {
+  const tubes = draft.tubes.flatMap((t) => {
+    const here = now.tubes.find((u) => u.id === t.id);
+    if (!here) return [];
+    return [t.cleanup?.length || !here.cleanup?.length ? t : { ...t, cleanup: here.cleanup }];
+  });
+  return tubes.length ? { ...draft, tubes } : now;
+}
