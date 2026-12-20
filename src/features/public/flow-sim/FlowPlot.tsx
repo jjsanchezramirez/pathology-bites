@@ -97,6 +97,8 @@ interface Props {
   /** The gate just drawn here, while its name is being asked for. */
   naming: { poly: Pt[]; box: ReactNode; onCancel: () => void } | null;
   onPanel: (p: PanelDef) => void;
+  /** The button that enlarges this plot. */
+  enlarge: ReactNode;
   /** Absent for automatic plots, which stay as long as their population does. */
   onRemove?: () => void;
   /** What each channel's axes show; absent = the full range. */
@@ -255,7 +257,11 @@ export function FlowPlot(props: Props) {
       if (undoKey(e) === "undo" && draft.length) {
         e.preventDefault();
         undo();
-      } else if (e.key === "Escape") setDraft(null);
+      } else if (e.key === "Escape") {
+        // Taken: an enlarged plot stays large.
+        e.preventDefault();
+        setDraft(null);
+      }
       else if (e.key === "Enter") finish();
       else if (e.key === "Backspace" || e.key === "Delete") {
         e.preventDefault();
@@ -352,6 +358,8 @@ export function FlowPlot(props: Props) {
   };
 
   const missing = xi < 0 || yi < 0;
+  /** Wide enough for words on its buttons. */
+  const roomy = size >= 230;
 
   return (
     <div
@@ -380,6 +388,7 @@ export function FlowPlot(props: Props) {
               ))}
             </select>
             <button
+              aria-label="Auto"
               title={picking ? "Cancel" : "Click a cluster to gate it automatically"}
               aria-pressed={picking}
               onClick={() => {
@@ -389,9 +398,10 @@ export function FlowPlot(props: Props) {
               }}
               className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${picking ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
-              <Wand2 className="h-3 w-3" /> Auto
+              <Wand2 className="h-3 w-3" /> {roomy && "Auto"}
             </button>
             <button
+              aria-label="Gate"
               title={draft ? "Cancel (Esc)" : "Draw a gate: click around the cells, then click the first point or press Enter to close it. Backspace takes back a point."}
               onClick={() => {
                 setPicking(false);
@@ -400,8 +410,9 @@ export function FlowPlot(props: Props) {
               }}
               className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${draft ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
             >
-              <PenLine className="h-3 w-3" /> Gate
+              <PenLine className="h-3 w-3" /> {roomy && "Gate"}
             </button>
+            {props.enlarge}
             {props.onRemove && (
 <button
               title="Remove plot"
@@ -448,6 +459,7 @@ export function FlowPlot(props: Props) {
                 {sourcePop?.name ?? "All events"}
               </button>
             </span>
+            <span className="-mr-1.5 ml-auto flex">{props.enlarge}</span>
           </>
         )}
       </div>
