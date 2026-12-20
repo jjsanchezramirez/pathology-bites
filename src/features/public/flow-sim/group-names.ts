@@ -1,11 +1,10 @@
-import { markerLabel, NOT_A_MARKER, type MarkerStat } from "./phenotype";
+import { markerLabel, NOT_A_MARKER, stored, type MarkerStat } from "./phenotype";
 
 /** One group of cells, as far as its name goes. */
 export interface GroupLook {
   stats: MarkerStat[];
-  /** Middle of its side scatter, 0..1, and how far apart its quarters lie. */
-  ssc: number;
-  sscSpread: number;
+  /** Its side scatter, 0..1: the lower quarter, the middle and the upper quarter. */
+  ssc: [number, number, number];
 }
 
 export const UNCLEAR = "Unclear";
@@ -14,7 +13,7 @@ const CD45_DIM = 2500;
 /** Side scatter of lymphocytes ends about here, and that of granulocytes starts. */
 const LOW_SSC = 0.15;
 const HIGH_SSC = 0.25;
-/** Quarters further apart than this are more than one kind of cell. */
+/** Quarters further apart than this are more than one kind of cell, unless all of them are granular. */
 const WIDE = 0.25;
 /** Share of the markers at which a group stains for everything, as dead and clumped cells do. */
 const ALL = 0.75;
@@ -25,7 +24,7 @@ const sign = (pct: number) => (pct >= 65 ? "+" : pct <= 35 ? "−" : "");
  * What a group of cells most likely is, from its markers and side scatter. It names the kind of cell
  * and never calls one abnormal. Whatever fits no rule, or two at once, is "Unclear".
  */
-export function groupName({ stats, ssc, sscSpread }: GroupLook): string {
+export function groupName({ stats, ssc: [low, ssc, high] }: GroupLook): string {
   const find = (id: string) => stats.find((s) => s.id === id || s.id.split("+").includes(id));
   const has = (id: string) => !!find(id);
   const pos = (id: string) => find(id)?.extent === "positive";
@@ -37,7 +36,7 @@ export function groupName({ stats, ssc, sscSpread }: GroupLook): string {
 
   const b = pos("CD19") || pos("CD20") || pos("CD22");
   const everything = stats.length > 4 && stats.filter((s) => s.extent === "positive").length >= ALL * stats.length;
-  if (everything || sscSpread > WIDE) return UNCLEAR;
+  if (everything || (high - low > WIDE && low < HIGH_SSC)) return UNCLEAR;
   if (b && (pos("CD3") || (pos("Kappa") && pos("Lambda")))) return UNCLEAR;
 
   if (pos("CD3")) return tCells(find);
@@ -59,17 +58,19 @@ export function groupName({ stats, ssc, sscSpread }: GroupLook): string {
       return `${seen.map((id) => `${markerLabel(find(id)!.id)}+`).join(" ")} NK cells`;
   }
   // Monocytes carry some CD4, and scatter more than lymphocytes.
-  if (neg("CD3") && (pos("CD4") || pos("CD64")) && none("CD5", "CD7", "CD8") && ssc > 0.1 && ssc < HIGH_SSC)
+  if (neg("CD3") && (pos("CD4") || pos("CD64")) && few("CD5", "CD7", "CD8") && ssc > 0.1 && ssc < HIGH_SSC)
     return "Monocytes";
   if (!has("CD3") && ssc < LOW_SSC && none("CD117")) {
     if (pos("CD5")) return tCells(find);
     if (pos("CD2") && !few("CD7")) return "T or NK cells";
   }
 
-  // Granulocytes glow a little by themselves, so a few of them pass any cutoff.
-  if (!few("CD2", "CD5", "CD7", "CD8", "CD56", "CD4", "CD117", "CD19", "CD20")) return UNCLEAR;
+  const others = ["CD2", "CD5", "CD7", "CD8", "CD56", "CD4"];
   const cd45 = find("CD45");
-  if (ssc >= HIGH_SSC && cd45?.extent !== "negative") return "Granulocytes";
+  if (!few("CD3", "CD117", "CD19", "CD20")) return UNCLEAR;
+  // Granulocytes glow by themselves, so up to half of them may pass the cutoff of a marker they lack.
+  if (ssc >= HIGH_SSC && cd45?.extent !== "negative") return others.some((id) => has(id) && most(id)) ? UNCLEAR : "Granulocytes";
+  if (!few(...others)) return UNCLEAR;
   if (!cd45) return UNCLEAR;
   if (cd45.extent === "negative") return "CD45− cells";
   if (ssc >= LOW_SSC || cd45.extent !== "positive" || pos("CD16")) return UNCLEAR;
@@ -94,32 +95,42 @@ function tCells(find: (id: string) => MarkerStat | undefined): string {
   return [...parts, "T cells"].join(" ");
 }
 
-/** Share of a group, in percentage points, by which a marker must differ to tell two apart. */
-const APART = 30;
+/** How much a marker must differ to tell two groups apart: in % of their cells, and in its middle on the stored scale. */
+const APART = { pct: 30, middle: 0.08 };
 
-/** Names for groups side by side: those that would read the same get the marker that tells them apart, or a number. */
-export function tellApart(groups: { name: string; stats: MarkerStat[] }[], used: string[]): string[] {
+/**
+ * Names for groups side by side. Those that would read the same get the marker that tells them
+ * apart. Groups that still share a name differ in nothing the tube can show.
+ */
+export function tellApart(groups: { name: string; stats: MarkerStat[] }[], rounds = 2): string[] {
   const names = groups.map((g) => g.name);
   for (const name of new Set(names)) {
     const same = groups.flatMap((g, i) => (g.name === name ? [i] : []));
-    if (same.length < 2) continue;
+    if (same.length < 2 || name === UNCLEAR) continue;
+    const range = (values: number[]) => Math.max(...values) - Math.min(...values);
     const gap = (m: number) => {
-      if (NOT_A_MARKER.test(groups[same[0]].stats[m].id)) return 0;
-      const shares = same.map((i) => groups[i].stats[m].pct);
-      return Math.max(...shares) - Math.min(...shares);
+      const all = same.map((i) => groups[i].stats[m]);
+      if (NOT_A_MARKER.test(all[0].id) || range(all.map((s) => stored(s.mfi))) < APART.middle) return 0;
+      // One of them has to be clearly positive, and another not: a faint signal in some cells is often just glow.
+      const signs = new Set(all.map((s) => sign(s.pct)));
+      if (!signs.has("+") || signs.size < 2) return 0;
+      return range(all.map((s) => s.pct));
     };
     const best = groups[same[0]].stats.reduce((top, _, m) => (gap(m) > gap(top) ? m : top), 0);
-    if (gap(best) < APART) continue;
+    if (gap(best) < APART.pct) continue;
     for (const i of same) {
       const s = groups[i].stats[best];
       names[i] = `${name}, ${markerLabel(s.id)}${sign(s.pct) || " partial"}`;
     }
   }
+  const named = groups.map((g, i) => ({ ...g, name: names[i] }));
+  return rounds > 1 && names.some((n, i) => n !== groups[i].name) ? tellApart(named, rounds - 1) : names;
+}
+
+/** The name, or with a number after it if that is taken. */
+export function freeName(name: string, used: string[]): string {
   const taken = new Set(used.map((n) => n.toLowerCase()));
-  return names.map((name) => {
-    let out = name;
-    for (let k = 2; taken.has(out.toLowerCase()); k++) out = `${name} ${k}`;
-    taken.add(out.toLowerCase());
-    return out;
-  });
+  let out = name;
+  for (let k = 2; taken.has(out.toLowerCase()); k++) out = `${name} ${k}`;
+  return out;
 }

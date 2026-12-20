@@ -85,6 +85,9 @@ const ENOUGH = 50;
 /** Spreads above the middle of cells without the marker at which it counts as present. */
 const SPREADS = 3;
 
+/** Nearly every cell has some CD45, so its cutoff lies below the dim ones: they are no background. */
+const CD45 = stored(700);
+
 /** The markers of a tube: every channel but scatter and time. */
 export const markersOf = (d: EventData) =>
   d.channels.flatMap((c, i) => (c.scatter || c.id === "Time" ? [] : [{ id: c.id, i }]));
@@ -110,7 +113,7 @@ function past(d: EventData, channel: number, mask: Uint8Array | null, at: number
 export const cutoffs = (d: EventData, clean: Uint8Array | null, background: Uint8Array[] = []): Record<string, Cut> =>
   Object.fromEntries(
     markersOf(d).map(({ id, i }) => {
-      const usual = cutoff(d, i, clean);
+      const usual = id === "CD45" ? Math.min(CD45, cutoff(d, i, clean)) : cutoff(d, i, clean);
       const [best] = background
         .map((mask) => ({ mask, ...past(d, i, mask, usual) }))
         .filter((b) => b.n >= ENOUGH && b.pct < SOME / 2)
