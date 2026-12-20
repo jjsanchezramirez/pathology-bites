@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { autoPopulations, liveGate, living } from "./auto-groups";
 import { computeMasks, count } from "./gate-math";
-import { groupName, tellApart, type GroupLook } from "./group-names";
+import { freeName, groupName, tellApart, type GroupLook } from "./group-names";
 import { MAP_AXES, withMap } from "./map-file";
 import { stored, type MarkerStat } from "./phenotype";
 import type { EventData } from "./types";
@@ -82,6 +82,13 @@ describe("autoPopulations", () => {
     expect(liveGate(d, null)).toBeNull();
   });
 
+  it("makes one population of islands that look the same", () => {
+    const two = tube([CD4, { ...CD4, at: [0.6, 0.7] }, B]);
+    const made = autoPopulations(two, null, []);
+    expect(made.map((p) => p.name)).toEqual(["CD4+ T cells", "B cells"]);
+    expect(count(computeMasks(two, made)[made[0].id])).toBeGreaterThan(1580);
+  });
+
   it("counts only what the cleanup gates leave", () => {
     const clean = new Uint8Array(d.n).map((_, e) => (e < 800 ? 0 : 1));
     expect(autoPopulations(d, clean, []).map((p) => p.name)).not.toContain("CD4+ T cells");
@@ -99,7 +106,7 @@ const look = (on: string, ssc = 0.07, panel = PANEL, mfi = 6000): GroupLook => {
     const yes = seen.includes(id);
     return { id, cut: 0.4, pct: yes ? 97 : 2, mfi: yes ? mfi : 50, extent: yes ? "positive" : "negative", strength: null };
   });
-  return { stats, ssc, sscSpread: 0.03 };
+  return { stats, ssc: [ssc - 0.02, ssc, ssc + 0.02] };
 };
 
 describe("groupName", () => {
@@ -119,7 +126,8 @@ describe("groupName", () => {
     const b = ["CD19", "CD20", "Kappa", "Lambda", "CD5", "CD10", "CD45"];
     expect(groupName(look("CD19 CD20 Kappa CD45", 0.07, b))).toBe("Kappa B cells");
     expect(groupName(look("CD19 Kappa Lambda CD45", 0.07, b))).toBe("Unclear");
-    expect(groupName({ ...look("CD4 CD45", 0.15), sscSpread: 0.4 })).toBe("Unclear");
+    expect(groupName({ ...look("CD16+57 CD45"), ssc: [0.1, 0.4, 0.6] })).toBe("Unclear");
+    expect(groupName({ ...look("CD16+57 CD45"), ssc: [0.3, 0.45, 0.6] })).toBe("Granulocytes");
   });
 
   it("calls cells with little CD45 and no lineage dim, not blasts", () => {
@@ -129,8 +137,21 @@ describe("groupName", () => {
 
 describe("tellApart", () => {
   const nk = (on: string) => ({ name: "NK cells", stats: look(on).stats });
-  it("adds the marker that differs, or else a number", () => {
-    expect(tellApart([nk("CD2 CD7"), nk("CD2")], [])).toEqual(["NK cells, CD7+", "NK cells, CD7−"]);
-    expect(tellApart([nk("CD2"), nk("CD2")], ["nk cells"])).toEqual(["NK cells 2", "NK cells 3"]);
+  it("adds the markers that differ, and leaves groups alike with one name", () => {
+    expect(tellApart([nk("CD2 CD7"), nk("CD2")])).toEqual(["NK cells, CD7+", "NK cells, CD7−"]);
+    expect(tellApart([nk("CD2"), nk("CD2")])).toEqual(["NK cells", "NK cells"]);
+    expect(new Set(tellApart([nk("CD2 CD7"), nk("CD2"), nk("CD7")])).size).toBe(3);
+  });
+
+  it("ignores a marker that only straddles its cutoff", () => {
+    const at = (pct: number, mfi: number) => ({
+      name: "T cells",
+      stats: [{ id: "CD8", cut: 0.3, pct, mfi, extent: "negative", strength: null } as MarkerStat],
+    });
+    expect(tellApart([at(20, 20), at(60, 60)])).toEqual(["T cells", "T cells"]);
+  });
+
+  it("numbers a name that is taken", () => {
+    expect(freeName("NK cells", ["nk cells", "T cells"])).toBe("NK cells 2");
   });
 });

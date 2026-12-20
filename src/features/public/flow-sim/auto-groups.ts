@@ -1,7 +1,7 @@
 import { islands } from "./autogate";
 import { newId } from "./combine";
 import { computeMasks, count } from "./gate-math";
-import { groupName, tellApart, UNCLEAR } from "./group-names";
+import { freeName, groupName, tellApart, UNCLEAR } from "./group-names";
 import { MAP_AXES } from "./map-file";
 import { shadeFor } from "./palette";
 import { cutoffs, markerStats, median } from "./phenotype";
@@ -105,6 +105,7 @@ function trims(d: EventData, mask: Uint8Array, name: string): Gate[] {
 /** The order of the list: like with like, then the cells no lineage marker names. */
 const ORDER = [/CD4\+.*T cells/, /CD8\+.*T cells/, /T cells/, /NK cells/, /B cells/, /Plasma/, /Monocytes/, /Granulocytes/];
 const place = (name: string) => {
+  if (name === UNCLEAR) return ORDER.length + 1;
   const at = ORDER.findIndex((r) => r.test(name));
   return at < 0 ? ORDER.length : at;
 };
@@ -136,25 +137,28 @@ export function autoPopulations(d: EventData, clean: Uint8Array | null, pops: Po
     .map(({ gate, mask }) => {
       const stats = markerStats(d, mask, cuts, null).filter((s) => !VIABILITY.test(s.id));
       const at = (share: number) => (ssc < 0 ? 0 : median(d, ssc, mask, share));
-      const name = groupName({ stats, ssc: at(0.5), sscSpread: at(0.75) - at(0.25) });
+      const name = groupName({ stats, ssc: [at(0.25), at(0.5), at(0.75)] });
       return { gate, more: ssc < 0 || name === UNCLEAR ? [] : trims(d, mask, name), stats, name };
     });
 
   const out: PopDef[] = [];
-  const add = (name: string, gates: Gate[], parent?: string) => {
-    const id = newId([...pops, ...out], name);
-    out.push({ id, name, color: shadeFor(name.replace(/(?<=CD[48]\+ )TRBC1./, ""), [...pops, ...out].map((p) => p.color)), gates, ...(parent ? { parent } : {}) });
+  const add = (kind: string, gates: Gate[], parent?: string) => {
+    const others = [...pops, ...out];
+    const name = freeName(kind, others.map((p) => p.name));
+    const id = newId(others, name);
+    const color = shadeFor(name.replace(/(?<=CD[48]\+ )TRBC1./, ""), others.map((p) => p.color));
+    out.push({ id, name, color, gates, ...(parent ? { parent } : {}) });
     return id;
   };
   if (!groups.length) return out;
   const same = live && pops.find((p) => /^(live|viable)\b/i.test(p.name));
   const parent = same ? same.id : live ? add("Live cells", [live]) : undefined;
-  const clear = groups.filter((g) => g.name !== UNCLEAR).sort((a, b) => place(a.name) - place(b.name));
-  const names = tellApart(clear, pops.map((p) => p.name));
-  clear.forEach((g, i) => add(names[i], [g.gate, ...g.more], parent));
-  // All the unclear ones are one population, so they don't fill the list.
-  const unclear = groups.filter((g) => g.name === UNCLEAR).slice(0, 50);
-  const ways = unclear.map(({ gate }, i): Gate => (i ? { ...gate, or: true } : gate));
-  if (ways.length) add(tellApart([{ name: UNCLEAR, stats: [] }], pops.map((p) => p.name))[0], ways, parent);
+  const names = tellApart(groups);
+  const kinds = [...new Set(names)].sort((a, b) => place(a) - place(b));
+  // Islands of one name are one population with several ways in. "Unclear" ones too, so they don't fill the list.
+  for (const kind of kinds) {
+    const ways = groups.filter((_, i) => names[i] === kind).map((g) => [g.gate, ...g.more]);
+    add(kind, ways.flatMap(([first, ...more], i) => [i ? { ...first, or: true } : first, ...more]).slice(0, 50), parent);
+  }
   return out;
 }
