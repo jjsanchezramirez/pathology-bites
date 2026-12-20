@@ -38,13 +38,14 @@ import { suggestNames } from "./gate-names";
 import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
 import { lightChainPanels } from "./light-chains";
 import { colorFor, recolored, spareColor, withLineageColors } from "./palette";
+import { nextLook } from "./dot-cycle";
 import { FlowPlot, type GateRef, type PlotGate, type Ranges } from "./FlowPlot";
 import { MapPlot } from "./MapPlot";
 import { MarkerProfile } from "./MarkerProfile";
 import { Enlarge, gridOf, PerRow, usePerRow } from "./PlotSize";
 import { PopulationTree } from "./PopulationTree";
 import { moveKeyed, movePlot } from "./plot-order";
-import { readSavedCase } from "./saved-case";
+import { fitDraft, readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
 import type { CaseDef, Combo, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
@@ -87,6 +88,8 @@ const HEAD =
 /** Share of all events below which a population gets big dots. */
 const SMALL = 0.01;
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
+/** Populations highlighted by hand, as saved. */
+const brightOf = (t: TubeDef) => [...t.populations, ...(t.cleanup ?? [])].filter((p) => p.big === true).map((p) => p.id);
 
 export function FlowViewer({
   def,
@@ -118,6 +121,8 @@ export function FlowViewer({
   const [ti, setTi] = useState(() => Math.min(initialTube, def.tubes.length - 1));
   const [cache, setCache] = useState<Record<string, EventData>>({});
   const [show, setShow] = useState<Record<string, string[]>>(() => perTube(def, (t) => t.show));
+  /** Highlighted by hand: kept, like the colors on, until the case is saved. */
+  const [bright, setBright] = useState<Record<string, string[]>>(() => perTube(def, brightOf));
   const [selected, setSelected] = useState<string | null>(null);
   /** The one gate Delete removes, once it has been clicked. */
   const [gateSel, setGateSel] = useState<GateRef | null>(null);
@@ -174,6 +179,7 @@ export function FlowViewer({
     setWork(c);
     setTi((i) => Math.min(i, c.tubes.length - 1));
     setShow(perTube(c, (t) => t.show));
+    setBright(perTube(c, brightOf));
   };
 
   // The saved case, then any unsaved draft (edits survive reloads until saved or discarded).
@@ -192,7 +198,8 @@ export function FlowViewer({
       const draft = readDraft(def.id);
       if (draft) {
         if ("case" in draft) from = draft.base;
-        open(readSavedCase("case" in draft ? draft.case : draft));
+        // Fitted to the case as saved (or as listed, if never saved): tubes deleted since go.
+        open(fitDraft(readSavedCase("case" in draft ? draft.case : draft), saved ? readSavedCase(saved) : def));
         setDirty(true);
       }
       setVersion(from);
@@ -203,6 +210,8 @@ export function FlowViewer({
       if (undoToast.current !== null) toast.dismiss(undoToast.current);
       undoToast.current = null;
     };
+    // Loaded once per case: a new def object for the same case must not reload it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [def.id, reload]);
   useEffect(() => {
     if (dirty && version !== undefined)
@@ -308,11 +317,14 @@ export function FlowViewer({
     });
   }, [data, masks, views, pops, tube.id, panels, axes]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
-  /** Drawn with big dots: as set by hand, or else when too small to see among the rest. */
-  const bigIds = useMemo(
-    () => new Set(pops.filter((p) => p.big ?? (total > 0 && counts[p.id] < SMALL * total)).map((p) => p.id)),
+  const tubeBright = useMemo(() => bright[tube.id] ?? [], [bright, tube.id]);
+  /** Too small to see among the rest, so drawn with big dots whenever shown (unless set not to be). */
+  const tinyIds = useMemo(
+    () => new Set(pops.filter((p) => p.big !== false && total > 0 && counts[p.id] < SMALL * total).map((p) => p.id)),
     [pops, counts, total]
   );
+  /** Drawn with big dots: highlighted by hand, or too small to see. */
+  const bigIds = useMemo(() => new Set([...tinyIds, ...tubeBright]), [tinyIds, tubeBright]);
   const big = useMemo(
     () =>
       masks
@@ -413,7 +425,21 @@ export function FlowViewer({
     select(id);
     if (id && !author && !tubeShow.includes(id)) toggle(id);
   };
-  const setAll = (on: boolean) => setShow((s) => ({ ...s, [tube.id]: on ? pops.map((p) => p.id) : [] }));
+  const setAll = (on: boolean) => {
+    setShow((s) => ({ ...s, [tube.id]: on ? pops.map((p) => p.id) : [] }));
+    if (!on) setBright((b) => ({ ...b, [tube.id]: [] }));
+  };
+  /** One click on a population's dot: show it, then highlight it, then hide it. */
+  const cycle = (id: string) => {
+    const now = { shown: tubeShow.includes(id), bright: tubeBright.includes(id) };
+    const next = nextLook(now, tinyIds.has(id));
+    if (next.shown !== now.shown) toggle(id);
+    if (next.bright !== now.bright)
+      setBright((b) => {
+        const list = (b[tube.id] ?? []).filter((x) => x !== id);
+        return { ...b, [tube.id]: next.bright ? [...list, id] : list };
+      });
+  };
 
   const onGatePoly = (id: string, gi: number, poly: Pt[]) =>
     editPop(id, (q) => ({ ...q, gates: q.gates.map((g, k) => (k === gi ? { ...g, poly } : g)) }), `drag:${grabs.current}`);
@@ -630,10 +656,20 @@ export function FlowViewer({
     const snap: CaseDef = {
       ...work,
       title: work.title.trim() || def.title,
-      tubes: work.tubes.map((t) => ({
-        ...t,
-        show: show[t.id] ?? [],
-      })),
+      tubes: work.tubes.map((t) => {
+        const lit = new Set(bright[t.id] ?? []);
+        // Highlighted by hand is saved as big; a population set never to be drawn big stays so.
+        const big = (p: PopDef): PopDef => {
+          const { big: was, ...rest } = p;
+          return lit.has(p.id) ? { ...rest, big: true } : was === false ? { ...rest, big: false } : rest;
+        };
+        return {
+          ...t,
+          populations: t.populations.map(big),
+          ...(t.cleanup ? { cleanup: t.cleanup.map(big) } : {}),
+          show: show[t.id] ?? [],
+        };
+      }),
     };
     setSaving(true);
     try {
@@ -880,7 +916,9 @@ export function FlowViewer({
                   return { ...f, [tube.id]: next };
                 })
               }
-              onToggle={toggle}
+              onCycle={cycle}
+              tiny={tinyIds}
+              bright={tubeBright}
               onSelect={pick}
               onRename={(id, name) =>
                 editPop(id, (p) => ({ ...p, name, color: recolored(p, name, pops.filter((q) => q.id !== id).map((q) => q.color)) }))
@@ -888,11 +926,6 @@ export function FlowViewer({
               onColor={(id, color) => {
                 editPop(id, (p) => ({ ...p, color }));
                 if (!tubeShow.includes(id)) toggle(id);
-              }}
-              onBig={(id) => {
-                const on = !bigIds.has(id);
-                editPop(id, (p) => ({ ...p, big: on }));
-                if (on && !tubeShow.includes(id)) toggle(id);
               }}
               onCombo={(id) => {
                 const p = pops.find((q) => q.id === id);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Combine, Minus, MoreHorizontal, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Combine, Minus, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { comboText } from "./combine";
+import { nextLabel } from "./dot-cycle";
 import { subtree, type TreeRow } from "./gate-math";
 import { LINEAGES } from "./palette";
 import type { Combo, PopDef } from "./types";
@@ -22,6 +23,10 @@ interface Props {
   show: string[];
   /** Those drawn with big dots. */
   big: Set<string>;
+  /** Highlighted by hand. */
+  bright: string[];
+  /** Drawn big as soon as shown, being too small to see. */
+  tiny: Set<string>;
   selected: string | null;
   author: boolean;
   /** Populations whose rows inside them are folded away. */
@@ -32,11 +37,11 @@ interface Props {
   comboOf?: string;
   onPick: (id: string, side: "in" | "out") => void;
   onFold: (id: string) => void;
-  onToggle: (id: string) => void;
+  /** A click on the dot: show, then highlight, then hide. */
+  onCycle: (id: string) => void;
   onSelect: (id: string | null) => void;
   onRename: (id: string, name: string) => void;
   onColor: (id: string, color: string) => void;
-  onBig: (id: string) => void;
   onCombo: (id: string) => void;
   onDelete: (id: string) => void;
   onAll: (on: boolean) => void;
@@ -123,9 +128,6 @@ function RowMenu({ pop, p, onRename }: { pop: PopDef; p: Props; onRename: () => 
           ))}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => p.onBig(pop.id)}>
-          <Sparkles /> {p.big.has(pop.id) ? "Stop highlighting" : "Highlight"}
-        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => (then.current = onRename)}>
           <Pencil /> Rename
         </DropdownMenuItem>
@@ -232,10 +234,11 @@ export function PopulationTree(p: Props) {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                p.onToggle(pop.id);
+                p.onCycle(pop.id);
               }}
               aria-pressed={on}
-              aria-label={`Color ${pop.name}`}
+              aria-label={`${nextLabel({ shown: on, bright: p.bright.includes(pop.id) }, p.tiny.has(pop.id))} ${pop.name}`}
+              title={nextLabel({ shown: on, bright: p.bright.includes(pop.id) }, p.tiny.has(pop.id))}
               className="relative flex h-7 w-7 shrink-0 items-center justify-center"
             >
               <span
