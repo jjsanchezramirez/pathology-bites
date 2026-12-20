@@ -29,6 +29,42 @@ export function gateAround(
   seed: Pt,
   tune = TUNING
 ): Pt[] | null {
+  const { density, basin, peaks } = clusters(data, xi, yi, mask, tune);
+
+  const cell = (u: number) => Math.min(N - 1, Math.max(0, Math.floor(u * N)));
+  const clicked = basin[cell(seed[1]) * N + cell(seed[0])];
+  if (clicked < 0) return null;
+  const peak = peaks[clicked];
+  const top = density[peak];
+  // A few events' worth of density is noise, not a cluster.
+  if (top < 0.15) return null;
+
+  return simplify(outline(spread(peak, (j) => basin[j] === clicked && density[j] >= top * tune.level)));
+}
+
+/** On a map, groups with thin bridges between them are one group; a deep valley makes two. */
+const ISLANDS = { valley: 0.85, smooth: 1 };
+/** How far, in stored plot space, an island's outline may stray from the cells of the grid it follows. */
+const STRAY = 0.007;
+
+/** An outline around every cluster of a plot, whole: nothing is cut off at the edges. Largest peak first. */
+export function islands(data: EventData, xi: number, yi: number, mask: Uint8Array | null): Pt[][] {
+  const { basin, peaks } = clusters(data, xi, yi, mask, ISLANDS);
+  return [...new Set(basin)]
+    .filter((k) => k >= 0)
+    .sort((a, b) => a - b)
+    .map((k) => straighten(outline(spread(peaks[k], (j) => basin[j] === k)), STRAY))
+    .filter((poly) => poly.length > 2);
+}
+
+/** A plot as a density map, split into one basin per peak. */
+function clusters(
+  data: EventData,
+  xi: number,
+  yi: number,
+  mask: Uint8Array | null,
+  tune: { valley: number; smooth: number }
+) {
   const P = data.channels.length;
   const hist = new Float32Array(N * N);
   let total = 0;
@@ -39,26 +75,44 @@ export function gateAround(
   }
   // Sparse plots need more smoothing before a cluster holds together.
   const density = blur(hist, total < 3000 ? tune.smooth + 1 : tune.smooth);
-  const { basin, peaks } = basins(density, tune.valley);
+  return { density, ...basins(density, tune.valley) };
+}
 
-  const cell = (u: number) => Math.min(N - 1, Math.max(0, Math.floor(u * N)));
-  const clicked = basin[cell(seed[1]) * N + cell(seed[0])];
-  if (clicked < 0) return null;
-  const peak = peaks[clicked];
-  const top = density[peak];
-  // A few events' worth of density is noise, not a cluster.
-  if (top < 0.15) return null;
+/** The connected cells around `from` that belong. */
+function spread(from: number, belongs: (cell: number) => boolean): Set<number> {
+  const region = new Set([from]);
+  const queue = [from];
+  while (queue.length)
+    for (const j of neighbors(queue.pop()!))
+      if (!region.has(j) && belongs(j)) {
+        region.add(j);
+        queue.push(j);
+      }
+  return region;
+}
 
-  const region = new Set([peak]);
-  const queue = [peak];
-  while (queue.length) {
-    for (const j of neighbors(queue.pop()!)) {
-      if (region.has(j) || basin[j] !== clicked || density[j] < top * tune.level) continue;
-      region.add(j);
-      queue.push(j);
+/** Drop the corners of a loop that lie within `far` of the line between those kept (Douglas-Peucker). */
+function straighten(loop: Pt[], far: number): Pt[] {
+  const half = (from: number, to: number): Pt[] => {
+    const [a, b] = [loop[from], loop[to % loop.length]];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    let most = far;
+    let at = -1;
+    for (let i = from + 1; i < to; i++) {
+      const off = Math.abs(cross(a, b, loop[i])) / length;
+      if (off > most) {
+        most = off;
+        at = i;
+      }
     }
-  }
-  return simplify(outline(region));
+    return at < 0 ? [a] : [...half(from, at), ...half(at, to)];
+  };
+  if (loop.length < 4) return loop;
+  // Split at the corner farthest from the first, so that both halves have length.
+  let turn = 1;
+  const away = ([x, y]: Pt) => Math.hypot(x - loop[0][0], y - loop[0][1]);
+  loop.forEach((p, i) => away(p) > away(loop[turn]) && (turn = i));
+  return [...half(0, turn), ...half(turn, loop.length)];
 }
 
 /**

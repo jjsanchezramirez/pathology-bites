@@ -85,6 +85,21 @@ export function spareColor(used: string[]): string {
 /** Color of a population called `name`, given the others' colors. */
 export const colorFor = (name: string, used: string[]): string => lineageColor(name) ?? spareColor(used);
 
+const mix = (color: string, other: number, share: number) =>
+  "#" +
+  [1, 3, 5]
+    .map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * (1 - share) + other * share))
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("");
+
+/** The usual color, or a lighter or darker shade of it while that is taken: several kinds of NK cells stay violet. */
+export function shadeFor(name: string, used: string[]): string {
+  const usual = lineageColor(name);
+  if (!usual) return spareColor(used);
+  const shades = [usual, mix(usual, 255, 0.45), mix(usual, 0, 0.4), mix(usual, 255, 0.25), mix(usual, 0, 0.2)];
+  return shades.find((c) => !used.includes(c)) ?? usual;
+}
+
 /** The color after a new name: one chosen by hand stays, one that came from the old name follows the new one. */
 export const recolored = (p: PopDef, name: string, used: string[]): string =>
   p.color === lineageColor(p.name) || SPARE.includes(p.color) ? colorFor(name, used) : p.color;

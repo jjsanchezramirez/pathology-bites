@@ -129,6 +129,26 @@ const SLOP = 3;
 /** Radius of a gate's point, and of the area around it that grabs it. */
 const POINT = 5;
 const GRAB = 10;
+/** Text size of a gate's label. */
+const LABEL = 10.5;
+/**
+ * The gates whose labels fit next to each other, largest population first. The others show theirs
+ * when pointed at or selected.
+ */
+function roomFor(gates: PlotGate[], labels: Map<PlotGate, { text: string; x: number; y: number; right: boolean }>) {
+  const out = new Set<PlotGate>();
+  const taken: { from: number; to: number; y: number }[] = [];
+  for (const g of [...gates].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))) {
+    const { text, x, y, right } = labels.get(g)!;
+    const wide = text.length * LABEL * 0.55;
+    const [from, to] = right ? [x - wide, x] : [x, x + wide];
+    if (taken.some((t) => from < t.to && to > t.from && Math.abs(y - t.y) < LABEL)) continue;
+    taken.push({ from, to, y });
+    out.add(g);
+  }
+  return out;
+}
+
 /** The plot's padding, which gates past its edge may also use. */
 const PAD = 8;
 const flip = (pts: Pt[], swap: boolean) => (swap ? pts.map(([u, v]) => [v, u] as Pt) : pts);
@@ -509,12 +529,23 @@ export function FlowPlot(props: Props) {
                     const ordered = active
                       ? [...gates.filter((g) => g.pop.id !== active), ...gates.filter((g) => g.pop.id === active)]
                       : gates;
+                    const labelOf = ({ pop, gate, pct }: PlotGate) => {
+                      const top = flip(gate.poly, gate.x !== panel.x).reduce((b, p) => (p[1] > b[1] ? p : b));
+                      const right = sx(top[0]) > M.l + pw * 0.55;
+                      return {
+                        text: pop.name + (pct !== null ? ` ${pct.toFixed(1)}%` : ""),
+                        x: right ? Math.min(sx(top[0]), M.l + pw - 2) : Math.max(sx(top[0]), M.l) + 4,
+                        y: Math.min(Math.max(sy(top[1]) - 4, M.t + 10), M.t + ph - 4),
+                        right,
+                      };
+                    };
+                    const labels = new Map(gates.map((g) => [g, labelOf(g)]));
+                    const readable = roomFor(gates, labels);
                     return ordered.map((g) => {
-                      const { pop, gate, gi, pct } = g;
+                      const { pop, gate, gi } = g;
                       const swap = gate.x !== panel.x;
                       const pts = flip(gate.poly, swap);
-                      const top = pts.reduce((b, p) => (p[1] > b[1] ? p : b), pts[0]);
-                      const right = sx(top[0]) > M.l + pw * 0.55;
+                      const label = labels.get(g)!;
                       const inView = ([u, v]: Pt) =>
                         [sx(u), sy(v)].every((p) => p >= -PAD && p <= size + PAD);
                       const sel = props.selected === pop.id;
@@ -544,23 +575,24 @@ export function FlowPlot(props: Props) {
                             onMouseEnter={() => props.onHover(pop.id)}
                             onMouseLeave={() => props.onHover(null)}
                           />
-                          <text
-                            x={right ? Math.min(sx(top[0]), M.l + pw - 2) : Math.max(sx(top[0]), M.l) + 4}
-                            y={Math.min(Math.max(sy(top[1]) - 4, M.t + 10), M.t + ph - 4)}
-                            textAnchor={right ? "end" : "start"}
-                            fontSize={10.5}
-                            fontWeight={600}
-                            fill={pop.color}
-                            fillOpacity={dim ? 0.45 : 1}
-                            stroke="#fff"
-                            strokeOpacity={dim ? 0.5 : 1}
-                            strokeWidth={3}
-                            paintOrder="stroke"
-                            className="pointer-events-none select-none"
-                          >
-                            {pop.name}
-                            {pct !== null && ` ${pct.toFixed(1)}%`}
-                          </text>
+                          {(hot || readable.has(g)) && (
+                            <text
+                              x={label.x}
+                              y={label.y}
+                              textAnchor={label.right ? "end" : "start"}
+                              fontSize={LABEL}
+                              fontWeight={600}
+                              fill={pop.color}
+                              fillOpacity={dim ? 0.45 : 1}
+                              stroke="#fff"
+                              strokeOpacity={dim ? 0.5 : 1}
+                              strokeWidth={3}
+                              paintOrder="stroke"
+                              className="pointer-events-none select-none"
+                            >
+                              {label.text}
+                            </text>
+                          )}
 
                           {editable && (
                             <polygon

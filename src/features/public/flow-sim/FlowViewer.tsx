@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Combine, GripVertical, Layers, Plus, Trash2 } from "lucide-react";
+import { Combine, GripVertical, Layers, Plus, Trash2, WandSparkles } from "lucide-react";
 import {
   DndContext,
   KeyboardSensor,
@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { toast } from "@/shared/utils/ui/toast";
+import { autoPopulations, living } from "./auto-groups";
 import { CleanupList } from "./CleanupList";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
@@ -79,6 +80,9 @@ const COMBINED = "#1a4dff";
 const DRAFT = "combination being made";
 /** Looks of the buttons that add a plot. */
 const ADD = "flex flex-1 flex-col items-center justify-center gap-1 rounded-lg hover:bg-muted hover:text-foreground";
+/** And of those over the list of populations. */
+const HEAD =
+  "flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none";
 /** Share of all events below which a population gets big dots. */
 const SMALL = 0.01;
 const perTube = (c: CaseDef, f: (t: TubeDef) => string[]) => Object.fromEntries(c.tubes.map((t) => [t.id, f(t)]));
@@ -230,7 +234,10 @@ export function FlowViewer({
   const clean = useMemo(() => (events ? cleanMask(events, cleanup) : null), [events, cleanup]);
   const hasMap = tube.panels.some(isMap);
   const onMap = useMemo(() => pops.filter((p) => p.gates.some(isMap)), [pops]);
-  const map = useMap(tube, hasMap || onMap.length > 0, events, clean);
+  /** The tube waiting for its map, to be gated automatically. */
+  const [auto, setAuto] = useState<string | null>(null);
+  const alive = useMemo(() => (events ? living(events, clean) : null), [events, clean]);
+  const map = useMap(tube, hasMap || onMap.length > 0 || auto === tube.id, events, alive);
   const places = map.state.status === "ready" ? map.state.map : null;
   const data = useMemo(() => (events && places ? withMap(events, places) : events), [events, places]);
   const masks = useMemo(
@@ -403,6 +410,44 @@ export function FlowViewer({
     setShow((s) => ({ ...s, [tube.id]: [...(s[tube.id] ?? []), pop.id] }));
     select(pop.id, pop.gates.length ? 0 : undefined);
   };
+
+  const runAuto = () => {
+    setAuto(null);
+    if (!data) return;
+    const made = autoPopulations(data, clean, pops);
+    if (!made.length) return void toast.info("Every group on the UMAP already has a population.");
+    const ids = new Set(made.map((p) => p.id));
+    const addMap = !hasMap;
+    edit((t) => ({
+      ...t,
+      populations: [...t.populations, ...made],
+      panels: addMap ? [...t.panels, MAP_PANEL] : t.panels,
+    }));
+    setShow((s) => ({ ...s, [tube.id]: [...(s[tube.id] ?? []), ...ids] }));
+    offerUndo(made.length > 1 ? `Added ${made.length} populations. Check them before saving.` : "Added 1 population. Check it before saving.", () =>
+      edit((t) => {
+        const gone = new Set([...ids].flatMap((id) => [...subtree(t.populations, id)]));
+        return {
+          ...t,
+          populations: t.populations.filter((p) => !gone.has(p.id)),
+          panels: t.panels
+            .filter((pl) => !(addMap && isMap(pl)))
+            .map((pl) => (pl.source && gone.has(pl.source) ? { ...pl, source: undefined } : pl)),
+        };
+      })
+    );
+  };
+  const autoNow = auto === tube.id && author && places !== null;
+  useEffect(() => {
+    if (autoNow) runAuto();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the map is there
+  }, [autoNow]);
+  const mapFailed = map.state.status === "failed";
+  useEffect(() => {
+    if (!auto || !mapFailed) return;
+    setAuto(null);
+    toast.error("The UMAP could not be made, so nothing was gated. Try again.");
+  }, [auto, mapFailed]);
 
   const finishCombo = () => {
     if (!combo) return;
@@ -738,6 +783,7 @@ export function FlowViewer({
             onClick={() => {
               setAuthor((v) => !v);
               setCombo(null);
+              setAuto(null);
             }}
             disabled={version === undefined}
             aria-pressed={author}
@@ -758,14 +804,34 @@ export function FlowViewer({
           <Card className="p-2">
             <h2 className="flex items-center gap-2 px-2 pt-1 pb-2 text-base font-semibold">
               <Layers className="h-4 w-4" /> Populations
-              {author && data && pops.length > 0 && !combo && (
-                <button
-                  onClick={() => setCombo({ in: [], out: [] })}
-                  title="Make a population out of others: any of them, all of them, or leaving some out"
-                  className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <Combine className="h-3.5 w-3.5" /> Combine
-                </button>
+              {author && data && !combo && (
+                <span className="ml-auto flex">
+                  {data.channels.filter((c) => !c.scatter).length > 2 && (
+                    <button
+                      onClick={() => {
+                        if (mapFailed) map.retry();
+                        setAuto(tube.id);
+                      }}
+                      disabled={auto === tube.id}
+                      title="Gate and name every group on the UMAP. Populations you have already stay as they are."
+                      className={HEAD}
+                    >
+                      <WandSparkles className="h-3.5 w-3.5" />
+                      {auto !== tube.id
+                        ? "Auto"
+                        : `Working${map.state.status === "working" && map.state.progress ? ` ${Math.round(map.state.progress * 100)}%` : ""}…`}
+                    </button>
+                  )}
+                  {pops.length > 0 && (
+                    <button
+                      onClick={() => setCombo({ in: [], out: [] })}
+                      title="Make a population out of others: any of them, all of them, or leaving some out"
+                      className={HEAD}
+                    >
+                      <Combine className="h-3.5 w-3.5" /> Combine
+                    </button>
+                  )}
+                </span>
               )}
             </h2>
             <PopulationTree

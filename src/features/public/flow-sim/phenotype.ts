@@ -156,7 +156,7 @@ export function markerStats(
 }
 
 /** Channels that say nothing about the cell's phenotype: a viability dye, or a color with no antibody named. */
-const NOT_A_MARKER = /^(7-?AAD|DAPI|PI|Live.*|Viability.*|FITC|PE|PerCP|APC|AF\d+|BU?V\d+|V\d{3})([- ].*)?$/i;
+export const NOT_A_MARKER = /^(7-?AAD|DAPI|PI|Live.*|Viability.*|FITC|PE|PerCP|APC|AF\d+|BU?V\d+|V\d{3})([- ].*)?$/i;
 
 /** "CD16+57" is one marker for two antigens; its own plus would read as a result. */
 export const markerLabel = (id: string) => id.replace("+", "/");
