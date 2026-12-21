@@ -17,7 +17,8 @@ export interface Pending {
 
 /**
  * The one question a new gate asks. A new name makes a population inside the one the plot shows; the
- * name of a population already there gives that population another gate.
+ * name of a population already there gives that population another gate; on a plot of a population's
+ * own cells, it can instead clean that population: keep only its cells inside the gate.
  */
 export function NameGate({
   pending,
@@ -25,12 +26,15 @@ export function NameGate({
   ideas,
   onCreate,
   onWiden,
+  onTrim,
 }: {
   pending: Pending;
   pops: PopDef[];
   ideas: string[];
   onCreate: (p: PopDef) => void;
   onWiden: (id: string) => void;
+  /** Clean the population whose plot this is: keep only its cells inside the gate. */
+  onTrim: (id: string) => void;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
   const [at, setAt] = useState(-1);
@@ -46,7 +50,11 @@ export function NameGate({
     const color = colorFor(nm, pops.map((p) => p.color));
     onCreate({ id: newId(pops, nm), name: nm, color, parent: pending.source, gates: [pending.gate] });
   };
+  const own = pops.find((p) => p.id === pending.source && !p.combo);
   const rows = [
+    ...(own && !query
+      ? [{ key: "trim", name: `Clean ${own.name}: keep only these`, color: own.color as string | undefined, old: false, pick: () => onTrim(own.id) }]
+      : []),
     ...(query ? [] : ideas.slice(1)).map((n) => ({ key: `new:${n}`, name: n, color: lineageColor(n), old: false, pick: () => create(n) })),
     ...known
       .filter((p) => p.name.toLowerCase().includes(query))

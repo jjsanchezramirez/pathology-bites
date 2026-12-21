@@ -172,7 +172,8 @@ export function* autoSteps(
     }
     const id = newId(others, name);
     const color = shadeFor(name.replace(/(?<=CD[48]\+ )TRBC1./, ""), others.map((p) => p.color));
-    out.pops.push({ id, name, color, gates });
+    // The first gate finds the group; each one after it cleans what that let in.
+    out.pops.push({ id, name, color, gates: gates.map((g, i) => (i ? { ...g, trim: true } : g)) });
     out.match[id] = match;
   }
   return out;

@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { comboText } from "./combine";
+import type { Piece } from "./gate-words";
 import { nextLabel } from "./dot-cycle";
 import { subtree, type TreeRow } from "./gate-math";
 import { LINEAGES } from "./palette";
@@ -45,6 +46,10 @@ interface Props {
   onCombo: (id: string) => void;
   onDelete: (id: string) => void;
   onAll: (on: boolean) => void;
+  /** Each population's gates in words, for those with more than one. */
+  logic: Record<string, Piece[]>;
+  /** Switch a gate between "another way in" and "every cell must pass it". */
+  onFlip: (id: string, gi: number) => void;
   onHover: (id: string | null) => void;
 }
 
@@ -214,6 +219,7 @@ export function PopulationTree(p: Props) {
       {visible.map(({ pop, depth }, at) => {
         const on = p.show.includes(pop.id);
         const sel = p.selected === pop.id && !p.combo;
+        const line = !p.combo && p.logic[pop.id];
         const closed = p.folded.has(pop.id);
         const off = barred?.has(pop.id);
         const Arrow = closed ? ChevronRight : ChevronDown;
@@ -266,18 +272,43 @@ export function PopulationTree(p: Props) {
               />
             ) : (
               <>
-                <button
-                  onDoubleClick={() => {
-                    if (!p.author || p.combo) return;
-                    p.onSelect(pop.id);
-                    setRenaming(pop.id);
-                  }}
-                  aria-pressed={sel}
-                  title={pop.combo ? comboText(pops, pop.combo) : p.author && !p.combo ? "Double-click to rename" : undefined}
-                  className={`min-w-0 py-1 text-left text-sm break-words ${sel ? "font-medium" : ""}`}
-                >
-                  {pop.name}
-                </button>
+                <span className="min-w-0">
+                  <button
+                    onDoubleClick={() => {
+                      if (!p.author || p.combo) return;
+                      p.onSelect(pop.id);
+                      setRenaming(pop.id);
+                    }}
+                    aria-pressed={sel}
+                    title={pop.combo ? comboText(pops, pop.combo) : p.author && !p.combo ? "Double-click to rename" : undefined}
+                    className={`block py-1 text-left text-sm break-words ${sel ? "font-medium" : ""}`}
+                  >
+                    {pop.name}
+                  </button>
+                  {line && (
+                    <span className="-mt-1 block pb-1 text-xs text-muted-foreground">
+                      {line.map((piece, k) =>
+                        piece.flip !== undefined && p.author ? (
+                          <button
+                            key={k}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              p.onFlip(pop.id, piece.flip!);
+                            }}
+                            title={piece.text.trim() === "or" ? "Make every cell pass this gate" : "Make this gate another way in"}
+                            className="whitespace-pre underline decoration-dotted underline-offset-2 hover:text-foreground"
+                          >
+                            {piece.text}
+                          </button>
+                        ) : (
+                          <span key={k} className="whitespace-pre-wrap">
+                            {piece.text}
+                          </span>
+                        )
+                      )}
+                    </span>
+                  )}
+                </span>
                 {parents.has(pop.id) && (
                   <button
                     onClick={(e) => {

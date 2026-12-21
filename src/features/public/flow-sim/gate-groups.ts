@@ -7,13 +7,30 @@ import type { Gate, PopDef } from "./types";
  */
 export function waysIn(gates: Gate[]): Gate[][] {
   const out: Gate[][] = [];
-  for (const g of gates)
+  for (const g of gates.filter((q) => !q.trim))
     if (g.or || !out.length) out.push([g]);
     else out[out.length - 1].push(g);
   return out;
 }
 
 const mark = ({ or: _, ...g }: Gate, or: boolean): Gate => (or ? { ...g, or } : g);
+
+/** The gates every cell of a population must pass, whichever way it came in. */
+export const trimsOf = (gates: Gate[]): Gate[] => gates.filter((g) => g.trim);
+
+/** A gate made a trim, or a trim made another way in. */
+export function flipTrim(gates: Gate[], at: number): Gate[] {
+  return gates.map((g, i) => {
+    if (i !== at) return g;
+    const { or: _, trim, ...rest } = g;
+    return trim ? { ...rest, or: true } : { ...rest, trim: true };
+  });
+}
+
+export const addTrim = (gates: Gate[], gate: Gate): Gate[] => {
+  const { or: _, ...g } = gate;
+  return [...gates, { ...g, trim: true }];
+};
 
 export const widen = (gates: Gate[], gate: Gate): Gate[] => [...gates, mark(gate, gates.length > 0)];
 

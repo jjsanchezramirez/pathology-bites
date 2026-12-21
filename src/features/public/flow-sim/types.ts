@@ -7,6 +7,11 @@ export interface Gate {
   poly: Pt[];
   /** Another way into the population, rather than a further condition (gate-groups.ts). */
   or?: boolean;
+  /**
+   * A trim: every cell of the population must also pass it, whichever way it came in. Drawn on a plot
+   * of the population's own cells, which is where it shows.
+   */
+  trim?: boolean;
 }
 
 /** A population made of others: events in any (or all) of `in`, and in none of `out`. */
