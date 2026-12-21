@@ -26,7 +26,9 @@ export function useMap(
   tube: { id: string; dataUrl: string },
   wanted: boolean,
   data: EventData | undefined,
-  clean: Uint8Array | null
+  clean: Uint8Array | null,
+  /** Worked out here and never stored: the tube is the visitor's own (local-tubes.ts). */
+  local = false
 ): { state: MapState; retry: () => void; settle: (tube: string) => Promise<void> } {
   const [states, setStates] = useState<Record<string, MapState>>({});
   const started = useRef(new Map<string, Worker | null>());
@@ -52,6 +54,7 @@ export function useMap(
     const live = () => jobs.has(tube.id);
     const fail = () => live() && set({ status: "failed" });
     const store = async (map: Uint16Array) => {
+      if (local) return;
       const r = await fetch(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -63,12 +66,12 @@ export function useMap(
     jobs.set(tube.id, null);
     set({ status: "loading" });
     (async () => {
-      const r = await fetch(url);
-      if (r.ok) {
+      const r = local ? null : await fetch(url);
+      if (r?.ok) {
         const map = unpackEvents(new Uint8Array(await r.arrayBuffer()), data.n, 2);
         return live() && set({ status: "ready", map });
       }
-      if (r.status !== 404) throw new Error(String(r.status));
+      if (r && r.status !== 404) throw new Error(String(r.status));
       if (!live()) return;
       const worker = new Worker(new URL("./umap.worker.ts", import.meta.url), { type: "module" });
       jobs.set(tube.id, worker);
@@ -86,7 +89,7 @@ export function useMap(
       };
       worker.postMessage({ data, clean: latestClean.current });
     })().catch(fail);
-  }, [wanted, data, tube.id, tube.dataUrl, state]);
+  }, [wanted, data, tube.id, tube.dataUrl, state, local]);
 
   const retry = useCallback(() => {
     started.current.delete(tube.id);

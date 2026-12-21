@@ -100,7 +100,8 @@ export function makeTube(
   const channels = chosen.map((c, k) => {
     const p = f.params[c.index];
     const get = accessor(f, comp, c.index, true);
-    const kind = kindOf(c.id)!;
+    // A name not on the list (the public viewer keeps every channel) is read as a marker.
+    const kind = kindOf(c.id) ?? "marker";
     for (let e = 0; e < n; e++) u[e] = get(order[e]);
     let ticks: Tick[];
     if (kind === "marker") {

@@ -59,6 +59,11 @@ const tools = [
         label: "Lupus Anticoagulant Calculator",
         desc: "Interpret LAC assay results",
       },
+      {
+        href: "/tools/flow",
+        label: "Flow Cytometry Viewer",
+        desc: "Gate your own FCS files, read only on your computer",
+      },
     ],
   },
   {

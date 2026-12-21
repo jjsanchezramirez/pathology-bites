@@ -100,6 +100,7 @@ export function FlowViewer({
   back,
   onTitle,
   onTubeDeleted,
+  local = false,
 }: {
   def: CaseDef;
   initialTube?: number;
@@ -110,6 +111,11 @@ export function FlowViewer({
   /** Called with the title after a save. */
   onTitle?: (title: string) => void;
   onTubeDeleted?: (tube: string) => void;
+  /**
+   * The visitor's own files, read on their computer: always editable, and nothing is loaded from
+   * or saved to the library, not even a draft.
+   */
+  local?: boolean;
 }) {
   const [base, setBase] = useState<CaseDef>(() => withLineageColors(def));
   const [work, setWork] = useState<CaseDef>(() => withLineageColors(def));
@@ -151,7 +157,7 @@ export function FlowViewer({
   const [showGates, setShowGates] = useState(false);
   /** The cleanup gates are on view, with the events they remove. */
   const [showCleanup, setShowCleanup] = useState(false);
-  const [author, setAuthor] = useState(false);
+  const [author, setAuthor] = useState(local);
   const [perRow, setPerRow] = usePerRow();
   /** The plot that fills the space of all of them. */
   const [enlarged, setEnlarged] = useState<{ tube: string; at: number } | null>(null);
@@ -186,6 +192,7 @@ export function FlowViewer({
 
   // The saved case, then any unsaved draft (edits survive reloads until saved or discarded).
   useEffect(() => {
+    if (local) return setVersion(null);
     let live = true;
     (async () => {
       const r = await fetch(savedUrl(def.id), { cache: "no-store" });
@@ -216,9 +223,9 @@ export function FlowViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [def.id, reload]);
   useEffect(() => {
-    if (dirty && version !== undefined)
+    if (dirty && version !== undefined && !local)
       localStorage.setItem(draftKey(def.id), JSON.stringify({ base: version, case: work } satisfies Draft));
-  }, [work, dirty, version, def.id]);
+  }, [work, dirty, version, def.id, local]);
 
   const latest = useRef(work);
   latest.current = work;
@@ -255,7 +262,15 @@ export function FlowViewer({
   const [gating, setGating] = useState<{ done: number; of: number } | null>(null);
   const tubeNow = useRef(tube.id);
   tubeNow.current = tube.id;
-  const map = useMap(tube, hasMap || onMap.length > 0 || auto === tube.id, events, clean);
+  const map = useMap(tube, hasMap || onMap.length > 0 || auto === tube.id, events, clean, local);
+  // The visitor's work is kept nowhere, so leaving the page asks first.
+  const anyGates = work.tubes.some((t) => t.populations.length > 0);
+  useEffect(() => {
+    if (!local || !anyGates) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [local, anyGates]);
   const places = map.state.status === "ready" ? map.state.map : null;
   const data = useMemo(() => (events && places ? withMap(events, places) : events), [events, places]);
   const [masks, untrimmed] = useMemo(() => {
@@ -843,10 +858,10 @@ export function FlowViewer({
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
+      <header className={`sticky ${local ? "top-14" : "top-0"} z-20 flex flex-wrap items-center gap-x-6 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur sm:px-6`}>
         <div className="flex min-w-0 items-center gap-2">
           {back}
-          {author ? (
+          {author && !local ? (
             <input
               value={work.title}
               onChange={(e) => editCase({ title: e.target.value })}
@@ -873,7 +888,7 @@ export function FlowViewer({
             </TabsList>
           </Tabs>
         )}
-        {author && work.tubes.length > 1 && (
+        {author && !local && work.tubes.length > 1 && (
           <Button
             variant="ghost"
             size="icon"
@@ -887,7 +902,7 @@ export function FlowViewer({
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {dirty && (
+          {dirty && !local && (
             <Button variant="ghost" size="sm" onClick={() => setDiscarding(true)}>
               Discard changes
             </Button>
@@ -911,6 +926,7 @@ export function FlowViewer({
               Gates
             </Button>
           )}
+          {!local && (
           <Button
             variant="outline"
             size="sm"
@@ -925,7 +941,8 @@ export function FlowViewer({
           >
             Edit
           </Button>
-          {(author || dirty) && (
+          )}
+          {(author || dirty) && !local && (
             <Button size="sm" onClick={() => save()} disabled={saving || version === undefined}>
               {saving ? "Saving…" : "Save"}
             </Button>
@@ -934,7 +951,9 @@ export function FlowViewer({
       </header>
 
       <div className="grid flex-1 content-start gap-4 p-4 pb-10 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className="space-y-3 lg:sticky lg:top-[76px] lg:max-h-[calc(100dvh-92px)] lg:self-start lg:overflow-y-auto">
+        <aside
+          className={`space-y-3 lg:sticky lg:self-start lg:overflow-y-auto ${local ? "lg:top-[132px] lg:max-h-[calc(100dvh-148px)]" : "lg:top-[76px] lg:max-h-[calc(100dvh-92px)]"}`}
+        >
           <Card className="p-2">
             <h2 className="flex items-center gap-2 px-2 pt-1 pb-2 text-base font-semibold">
               <Layers className="h-4 w-4" /> Populations

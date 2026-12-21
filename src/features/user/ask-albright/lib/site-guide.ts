@@ -396,7 +396,7 @@ export const SITE_GUIDE: GuideEntry[] = [
       "tiff",
     ],
     answer:
-      "Free tools, no sign-in needed:\n- [Virtual Slide Search](/tools/virtual-slides) and the [Image Gallery](/tools/images).\n- [IHC Panel Builder](/tools/ihc) and the [Cell Counter](/tools/cell-counter).\n- [Cell Identification Quiz](/tools/cell-quiz) for blood and marrow cells.\n- [Lupus Anticoagulant Interpreter](/tools/lupus-anticoagulant).\n- [MILAN](/tools/milan) gene lookup and [GENOVA](/tools/genova) variant classification (AMP/ASCO/CAP 2017).\n- [ABPath Content Specifications](/tools/abpath).\n- [Citation Generator](/tools/citations) and [Image Converter](/tools/image-converter) (TIFF to PNG/JPEG/WebP).",
+      "Free tools, no sign-in needed:\n- [Virtual Slide Search](/tools/virtual-slides) and the [Image Gallery](/tools/images).\n- [IHC Panel Builder](/tools/ihc) and the [Cell Counter](/tools/cell-counter).\n- [Cell Identification Quiz](/tools/cell-quiz) for blood and marrow cells.\n- [Lupus Anticoagulant Interpreter](/tools/lupus-anticoagulant).\n- [Flow Cytometry Viewer](/tools/flow): open your own FCS files and gate them; they are read only in the browser.\n- [MILAN](/tools/milan) gene lookup and [GENOVA](/tools/genova) variant classification (AMP/ASCO/CAP 2017).\n- [ABPath Content Specifications](/tools/abpath).\n- [Citation Generator](/tools/citations) and [Image Converter](/tools/image-converter) (TIFF to PNG/JPEG/WebP).",
     related: ["ihc-panel", "cell-counter"],
   },
   {
