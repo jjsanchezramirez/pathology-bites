@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoPopulations, liveGate, living } from "./auto-groups";
+import { autoGating, autoPopulations, liveGate } from "./auto-groups";
 import { computeMasks, count } from "./gate-math";
 import { freeName, groupName, tellApart, type GroupLook } from "./group-names";
 import { MAP_AXES, withMap } from "./map-file";
@@ -62,24 +62,26 @@ describe("autoPopulations", () => {
     expect(autoPopulations(d, null, [first, ...rest])).toEqual([]);
   });
 
-  it("cuts low side scatter strays off the granulocytes", () => {
+  it("leaves low side scatter strays out of the granulocytes", () => {
     const mixed = tube([CD4, GRANS, { n: 60, at: GRANS.at, ssc: 0.07, on: ["CD45"] }]);
     const made = autoPopulations(mixed, null, []);
     const grans = made.find((p) => p.name === "Granulocytes")!;
-    expect(grans.gates).toHaveLength(2);
     const n = count(computeMasks(mixed, made)[grans.id]);
     expect(n).toBeGreaterThan(1980);
     expect(n).toBeLessThanOrEqual(2000);
   });
 
-  it("takes dead cells out first, and puts the rest inside Live cells", () => {
+  it("finds the dead cells a viability dye stains", () => {
     const some = tube([CD4, CD8, B, GRANS, DEAD]);
-    expect(count(living(some, null)!)).toBe(3700);
-    const made = autoPopulations(some, null, []);
-    expect(made[0].name).toBe("Live cells");
-    expect(made.slice(1).every((p) => p.parent === made[0].id)).toBe(true);
-    expect(made).toHaveLength(5);
+    const gate = liveGate(some, null)!;
+    expect(count(computeMasks(some, [{ id: "live", name: "", color: "", gates: [gate] }]).live)).toBe(3700);
     expect(liveGate(d, null)).toBeNull();
+  });
+
+  it("makes no Live cells population: dead cells are the cleanup's", () => {
+    const made = autoPopulations(tube([CD4, CD8, B, GRANS, DEAD]), null, []);
+    expect(made.map((p) => p.name)).not.toContain("Live cells");
+    expect(made.every((p) => !p.parent)).toBe(true);
   });
 
   it("makes one population of islands that look the same", () => {
@@ -94,8 +96,13 @@ describe("autoPopulations", () => {
     expect(autoPopulations(d, clean, []).map((p) => p.name)).not.toContain("CD4+ T cells");
   });
 
-  it("draws every group on the map", () => {
-    for (const p of autoPopulations(d, null, [])) expect([p.gates[0].x, p.gates[0].y]).toEqual([...MAP_AXES]);
+  it("gates every group on ordinary plots, never on the map", () => {
+    const { pops, match } = autoGating(d, null, []);
+    for (const p of pops) {
+      expect(p.gates.length).toBeGreaterThan(0);
+      expect(p.gates.every((g) => !MAP_AXES.includes(g.x as never) && !MAP_AXES.includes(g.y as never))).toBe(true);
+      expect(match[p.id]).toBeGreaterThan(0.9);
+    }
   });
 });
 
