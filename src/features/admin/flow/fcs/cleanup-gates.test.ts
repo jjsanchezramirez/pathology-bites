@@ -67,4 +67,31 @@ describe("cleanup gates for an uploaded tube", () => {
     const { Time: _t, "FSC-H": _h, ...rest } = d;
     expect(cleanupGates(rest).map((p) => p.id)).toEqual(["cleanup-cells"]);
   });
+
+  it("adds a live cells gate when the tube has a viability dye", () => {
+    // A tenth of the cells are dead: bright for 7-AAD.
+    const dye = Float64Array.from(
+      kind,
+      (k) => (k === "cell" && rng() < 0.1 ? 0.75 : 0.1) + 0.02 * gauss()
+    );
+    const all = cleanupGates({ ...d, "7-AAD": dye });
+    expect(all.map((p) => p.id)).toEqual([
+      "cleanup-time",
+      "cleanup-singlets",
+      "cleanup-cells",
+      "cleanup-live",
+    ]);
+    const g = all[3].gates[0];
+    expect([g.x, g.y]).toEqual(["7-AAD", "SSC-A"]);
+    const kept = (e: number) => inPoly(g.poly, dye[e], d["SSC-A"][e]);
+    const cells = kind.map((k, e) => (k === "cell" ? e : -1)).filter((e) => e >= 0);
+    expect(cells.filter((e) => dye[e] > 0.5).every((e) => !kept(e))).toBe(true);
+    expect(
+      cells.filter((e) => dye[e] < 0.3 && kept(e)).length / cells.filter((e) => dye[e] < 0.3).length
+    ).toBeGreaterThan(0.99);
+  });
+
+  it("adds no live cells gate without a viability dye", () => {
+    expect(cleanupGates(d).map((p) => p.id)).not.toContain("cleanup-live");
+  });
 });

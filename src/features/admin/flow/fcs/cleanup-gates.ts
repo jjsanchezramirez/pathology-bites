@@ -1,8 +1,11 @@
-import type { PopDef } from "@/features/public/flow-sim/types";
+import { liveGate } from "@/features/public/flow-sim/auto-groups";
+import { cleanMask } from "@/features/public/flow-sim/gate-math";
+import type { EventData, PopDef } from "@/features/public/flow-sim/types";
 
 /**
- * Hidden cleanup gates drafted for a new tube: time (the steady stretch of the run), singlets (along
- * the FSC-H/FSC-A ridge) and debris (small events dimmer for CD45 than the smallest lymphocytes).
+ * Cleanup gates drafted for a new tube: time (the steady stretch of the run, kept out of sight),
+ * singlets (along the FSC-H/FSC-A ridge), debris (small events dimmer for CD45 than the smallest
+ * lymphocytes) and, with a viability dye, live cells (those it leaves unstained).
  * A port of dev/resources/flow-sim/cleanup_gates.py, which drafted them for the first cases; drafts
  * for the owner to adjust, never population gates. Values are stored positions, 0..1.
  */
@@ -288,7 +291,28 @@ export function cleanupGates(d: Data): PopDef[] {
       ])
     );
   }
+  const live = liveCells(d, out);
+  if (live) out.push(live);
   return out;
+}
+
+/** Cells a viability dye left unstained, among those the other cleanup gates keep; null without a dye or a clear split. */
+function liveCells(d: Data, before: PopDef[]): PopDef | null {
+  const ids = Object.keys(d);
+  const n = ids.length ? d[ids[0]].length : 0;
+  if (!n) return null;
+  const a = new Uint16Array(n * ids.length);
+  ids.forEach((id, c) => {
+    for (let e = 0; e < n; e++)
+      a[e * ids.length + c] = Math.round(Math.min(1, Math.max(0, d[id][e])) * 65535);
+  });
+  const ev: EventData = {
+    n,
+    channels: ids.map((id) => ({ id, scatter: /^[FS]SC/.test(id), ticks: [] })),
+    a,
+  };
+  const g = liveGate(ev, cleanMask(ev, before));
+  return g ? gate("cleanup-live", "Live cells", "#7c3aed", g.x, g.y, g.poly) : null;
 }
 
 /** The channels of a made tube (see make-tube.ts), as stored positions. */

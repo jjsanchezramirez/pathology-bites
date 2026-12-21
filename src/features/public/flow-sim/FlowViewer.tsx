@@ -25,7 +25,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { toast } from "@/shared/utils/ui/toast";
-import { autoPopulations, living } from "./auto-groups";
+import { autoSteps, type AutoGating } from "./auto-groups";
 import { CleanupList } from "./CleanupList";
 import { flowDataUrl } from "./data-url";
 import { keysTaken } from "./edit-gate";
@@ -249,8 +249,11 @@ export function FlowViewer({
   const onMap = useMemo(() => pops.filter((p) => p.gates.some(isMap)), [pops]);
   /** The tube waiting for its map, to be gated automatically. */
   const [auto, setAuto] = useState<string | null>(null);
-  const alive = useMemo(() => (events ? living(events, clean) : null), [events, clean]);
-  const map = useMap(tube, hasMap || onMap.length > 0 || auto === tube.id, events, alive);
+  /** How far Auto has got, while it gates the groups it found. */
+  const [gating, setGating] = useState<{ done: number; of: number } | null>(null);
+  const tubeNow = useRef(tube.id);
+  tubeNow.current = tube.id;
+  const map = useMap(tube, hasMap || onMap.length > 0 || auto === tube.id, events, clean);
   const places = map.state.status === "ready" ? map.state.map : null;
   const data = useMemo(() => (events && places ? withMap(events, places) : events), [events, places]);
   const masks = useMemo(
@@ -450,27 +453,50 @@ export function FlowViewer({
     select(pop.id, pop.gates.length ? 0 : undefined);
   };
 
-  const runAuto = () => {
+  /** Auto, group by group, letting the page draw in between: it takes a few seconds. */
+  const runAuto = async () => {
+    if (!data) return setAuto(null);
+    const from = tube.id;
+    const steps = autoSteps(data, clean, pops);
+    let result: AutoGating;
+    for (;;) {
+      const r = steps.next();
+      if (r.done) {
+        result = r.value;
+        break;
+      }
+      setGating(r.value as { done: number; of: number });
+      await new Promise((go) => setTimeout(go, 0));
+      if (tubeNow.current !== from) {
+        setGating(null);
+        return setAuto(null);
+      }
+    }
+    setGating(null);
     setAuto(null);
-    if (!data) return;
-    const made = autoPopulations(data, clean, pops);
-    if (!made.length) return void toast.info("Every group on the UMAP already has a population.");
+    const { pops: made, match, missed } = result;
+    const poor = missed.length
+      ? ` Not added, as no ordinary plots find ${missed.length > 1 ? "them" : "it"}: ${missed.map((m) => `${m.name} (${Math.round(100 * m.match)}%)`).join(", ")}.`
+      : "";
+    if (!made.length)
+      return void (missed.length ? toast.info(poor.trim()) : toast.info("Every group on the UMAP already has a population."));
     const ids = new Set(made.map((p) => p.id));
-    const addMap = !hasMap;
-    edit((t) => ({
-      ...t,
-      populations: [...t.populations, ...made],
-      panels: addMap ? [...t.panels, MAP_PANEL] : t.panels,
-    }));
+    // Each gate needs a plot of all events with its two channels.
+    const added: PanelDef[] = [];
+    for (const g of made.flatMap((p) => p.gates))
+      if (![...panels, ...added].some((pl) => !pl.source && samePlot(g, pl))) added.push({ x: g.x, y: g.y });
+    edit((t) => ({ ...t, populations: [...t.populations, ...made], panels: [...t.panels, ...added] }));
     setShow((s) => ({ ...s, [tube.id]: [...(s[tube.id] ?? []), ...ids] }));
-    offerUndo(made.length > 1 ? `Added ${made.length} populations. Check them before saving.` : "Added 1 population. Check it before saving.", () =>
+    const worst = Math.min(...made.map((p) => match[p.id]));
+    const what = made.length > 1 ? `Added ${made.length} populations` : "Added 1 population";
+    offerUndo(`${what}, matching their UMAP groups ${Math.round(100 * worst)}% or better.${poor} Check before saving.`, () =>
       edit((t) => {
         const gone = new Set([...ids].flatMap((id) => [...subtree(t.populations, id)]));
         return {
           ...t,
           populations: t.populations.filter((p) => !gone.has(p.id)),
           panels: t.panels
-            .filter((pl) => !(addMap && isMap(pl)))
+            .filter((pl) => !added.includes(pl))
             .map((pl) => (pl.source && gone.has(pl.source) ? { ...pl, source: undefined } : pl)),
         };
       })
@@ -876,13 +902,15 @@ export function FlowViewer({
                         setAuto(tube.id);
                       }}
                       disabled={auto === tube.id}
-                      title="Gate and name every group on the UMAP. Populations you have already stay as they are."
+                      title="Find the groups on a UMAP, then name each and gate it on ordinary plots. Populations you have already stay as they are."
                       className={HEAD}
                     >
                       <WandSparkles className="h-3.5 w-3.5" />
                       {auto !== tube.id
                         ? "Auto"
-                        : `Working${map.state.status === "working" && map.state.progress ? ` ${Math.round(map.state.progress * 100)}%` : ""}…`}
+                        : gating
+                          ? `Gating ${gating.done} of ${gating.of}…`
+                          : `Working${map.state.status === "working" && map.state.progress ? ` ${Math.round(map.state.progress * 100)}%` : ""}…`}
                     </button>
                   )}
                   {pops.length > 0 && (
