@@ -1,3 +1,4 @@
+import { isLocal, localEvents } from "./local-tubes";
 import { flowDataUrl } from "./data-url";
 import { unpackEvents } from "./packed-events";
 import { trimsOf, waysIn } from "./gate-groups";
@@ -154,6 +155,7 @@ export function ownerOf(n: number, masks: Record<string, Uint8Array>, shown: Pop
 }
 
 export async function loadEvents(dataUrl: string): Promise<EventData> {
+  if (isLocal(dataUrl)) return localEvents(dataUrl);
   const get = async (file: string) => {
     const r = await fetch(flowDataUrl(`${dataUrl}/${file}`));
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
