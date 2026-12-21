@@ -32,7 +32,9 @@ import { keysTaken } from "./edit-gate";
 import { History, undoKey } from "./history";
 import { comboParent, newId, pickFor, placeCombos } from "./combine";
 import { ComboForm, comboName, type ComboDraft } from "./ComboForm";
-import { ancestors, removeGate, widen } from "./gate-groups";
+import { addTrim, ancestors, flipTrim, removeGate, widen } from "./gate-groups";
+import { gateWords, logicLine } from "./gate-words";
+import { cutoffs, median } from "./phenotype";
 import { NameGate, type Pending } from "./NameGate";
 import { suggestNames } from "./gate-names";
 import { deleteFlowTube, FlowConflict, tubeNumber } from "./library";
@@ -48,7 +50,7 @@ import { moveKeyed, movePlot } from "./plot-order";
 import { fitDraft, readSavedCase } from "./saved-case";
 import { extent, nextView, type AxisView } from "./scale";
 import { cleanMask, computeMasks, count, loadEvents, ownerOf, subtree, treeOrder } from "./gate-math";
-import type { CaseDef, Combo, EventData, PanelDef, PopDef, Pt, TubeDef } from "./types";
+import type { CaseDef, Combo, EventData, Gate, PanelDef, PopDef, Pt, TubeDef } from "./types";
 import { isMap, MAP_PANEL, withMap } from "./map-file";
 import { useMap } from "./use-map";
 
@@ -256,17 +258,18 @@ export function FlowViewer({
   const map = useMap(tube, hasMap || onMap.length > 0 || auto === tube.id, events, clean);
   const places = map.state.status === "ready" ? map.state.map : null;
   const data = useMemo(() => (events && places ? withMap(events, places) : events), [events, places]);
-  const masks = useMemo(
-    () =>
-      data
-        ? {
-            ...computeMasks(data, pops, clean),
-            ...computeMasks(data, cleanup),
-            ...(clean ? { [REMOVED.id]: clean.map((v) => 1 - v) } : {}),
-          }
-        : null,
-    [data, pops, cleanup, clean]
-  );
+  const [masks, untrimmed] = useMemo(() => {
+    if (!data) return [null, {} as Record<string, Uint8Array>];
+    const before: Record<string, Uint8Array> = {};
+    const all = {
+      ...computeMasks(data, pops, clean, before),
+      ...computeMasks(data, cleanup),
+      ...(clean ? { [REMOVED.id]: clean.map((v) => 1 - v) } : {}),
+    };
+    return [all, before];
+  }, [data, pops, cleanup, clean]);
+  /** What a plot of a population shows: its cells before its trims, so they can be seen and moved. */
+  const shownOf = (id: string) => untrimmed[id] ?? masks?.[id] ?? null;
   /** Events that count: those the cleanup gates leave. */
   const total = useMemo(() => (clean ? count(clean) : (data?.n ?? 0)), [clean, data]);
   const opened = showCleanup && listed.length > 0;
@@ -300,7 +303,9 @@ export function FlowViewer({
       const pl = axes[`${tube.id}:${i}`] ?? saved;
       const fitted = [pl.x, pl.y].filter((id) => views[id] === "fit");
       if (!fitted.length) return null;
-      const own = pops.filter((p) => p.parent === pl.source).flatMap((p) => p.gates);
+      const own = pops.flatMap((p) =>
+        p.gates.filter((g) => (g.trim ? p.id === pl.source : p.parent === pl.source))
+      );
       return Object.fromEntries(
         fitted.flatMap((id) => {
           const key = JSON.stringify([id, tube.id, pl.x, pl.y, pl.source]);
@@ -311,14 +316,30 @@ export function FlowViewer({
           const corners = own.flatMap((g) =>
             g.poly.flatMap(([u, v]) => [...(g.x === id ? [u] : []), ...(g.y === id ? [v] : [])])
           );
-          const mask = pl.source ? (masks[pl.source] ?? null) : null;
+          const mask = pl.source ? (untrimmed[pl.source] ?? masks[pl.source] ?? null) : null;
           const range = extent(data.a, data.channels.length, ci, corners, mask);
           held.current.set(key, range);
           return [[id, range]];
         })
       );
     });
-  }, [data, masks, views, pops, tube.id, panels, axes]);
+  }, [data, masks, untrimmed, views, pops, tube.id, panels, axes]);
+  /** Where each axis divides its events, for naming gates: a marker's cutoff, a scatter channel's middle. */
+  const dividers = useMemo(() => {
+    if (!data) return null;
+    const cuts = cutoffs(data, clean);
+    return Object.fromEntries(
+      data.channels.map((c, i) => [c.id, c.scatter ? median(data, i, clean) : (cuts[c.id]?.at ?? null)])
+    ) as Record<string, number | null>;
+  }, [data, clean]);
+  const logic = useMemo(() => {
+    if (!dividers || !data) return {};
+    const scatter = new Set(data.channels.filter((c) => c.scatter).map((c) => c.id));
+    const words = (g: Gate) => gateWords(g, (id) => dividers[id] ?? null, (id) => scatter.has(id));
+    return Object.fromEntries(
+      pops.filter((p) => p.gates.length > 1).map((p) => [p.id, logicLine(p.gates, p.gates.map(words))])
+    );
+  }, [pops, dividers, data]);
   const tubeShow = useMemo(() => show[tube.id] ?? [], [show, tube.id]);
   const tubeBright = useMemo(() => bright[tube.id] ?? [], [bright, tube.id]);
   /** Too small to see among the rest, so drawn with big dots whenever shown (unless set not to be). */
@@ -447,6 +468,19 @@ export function FlowViewer({
   const onGatePoly = (id: string, gi: number, poly: Pt[]) =>
     editPop(id, (q) => ({ ...q, gates: q.gates.map((g, k) => (k === gi ? { ...g, poly } : g)) }), `drag:${grabs.current}`);
 
+  /** Clean a population: a gate every one of its cells must also pass. */
+  const trim = (id: string, gate: Gate) => {
+    const pop = pops.find((p) => p.id === id);
+    if (!pop || pop.combo || !data) return;
+    const next = { ...pop, gates: addTrim(pop.gates, gate) };
+    const after = count(computeMasks(data, pops.map((p) => (p.id === id ? next : p)), clean)[id] ?? new Uint8Array());
+    editPop(id, () => next);
+    select(id, next.gates.length - 1);
+    offerUndo(`Cleaned ${pop.name}: ${(counts[id] ?? 0).toLocaleString()} → ${after.toLocaleString()}`, () =>
+      editPop(id, (p) => ({ ...p, gates: p.gates.slice(0, -1) }))
+    );
+  };
+
   const addPop = (pop: PopDef) => {
     edit((t) => ({ ...t, populations: [...t.populations, pop] }));
     setShow((s) => ({ ...s, [tube.id]: [...(s[tube.id] ?? []), pop.id] }));
@@ -481,10 +515,14 @@ export function FlowViewer({
     if (!made.length)
       return void (missed.length ? toast.info(poor.trim()) : toast.info("Every group on the UMAP already has a population."));
     const ids = new Set(made.map((p) => p.id));
-    // Each gate needs a plot of all events with its two channels.
+    // Each gate needs a plot with its two channels, of the events it is drawn on.
     const added: PanelDef[] = [];
-    for (const g of made.flatMap((p) => p.gates))
-      if (![...panels, ...added].some((pl) => !pl.source && samePlot(g, pl))) added.push({ x: g.x, y: g.y });
+    for (const p of made)
+      for (const g of p.gates) {
+        const source = home(p, g);
+        if (![...panels, ...added].some((pl) => pl.source === source && samePlot(g, pl)))
+          added.push({ x: g.x, y: g.y, ...(source ? { source } : {}) });
+      }
     edit((t) => ({ ...t, populations: [...t.populations, ...made], panels: [...t.panels, ...added] }));
     setShow((s) => ({ ...s, [tube.id]: [...(s[tube.id] ?? []), ...ids] }));
     const worst = Math.min(...made.map((p) => match[p.id]));
@@ -593,6 +631,8 @@ export function FlowViewer({
     const pop = gateSel && pops.find((p) => p.id === gateSel.popId);
     if (!pop || shownNow.source === np.source || !samePlot(np, shownNow)) return false;
     if (!pop.gates[gateSel.gi] || !samePlot(pop.gates[gateSel.gi], np) || pop.parent === np.source) return false;
+    // A trim belongs to its own population's plot.
+    if (pop.gates[gateSel.gi].trim) return false;
     // Showing the population itself, or one inside it, is only looking.
     if (np.source && subtree(pops, pop.id).has(np.source)) return false;
     const before = { parent: pop.parent, panels: tube.panels };
@@ -767,10 +807,10 @@ export function FlowViewer({
   };
 
   /** A plot shows this gate's axes with its parent's events. */
-  const hasPlot = (pop: PopDef, gate: { x: string; y: string }) =>
+  const hasPlot = (pop: PopDef, gate: Gate) =>
     panels.some((p, i) => {
       const pl = axes[`${tube.id}:${i}`] ?? p;
-      return pl.source === (pop.parent ?? undefined) && samePlot(gate, pl);
+      return pl.source === home(pop, gate) && samePlot(gate, pl);
     });
   const panelGates = (pl: PanelDef): PlotGate[] => {
     const out: PlotGate[] = [];
@@ -785,10 +825,15 @@ export function FlowViewer({
       if (!author && !tubeShow.includes(pop.id) && pop.id !== selected) continue;
       pop.gates.forEach((gate, gi) => {
         if (samePlot(gate, pl)) {
-          if (!author && (pop.parent ?? undefined) !== pl.source && hasPlot(pop, gate)) return;
-          const par = pop.parent ? counts[pop.parent] : total;
-          // Its % is of its parent, so it only belongs where the parent is on view.
-          const here = (pop.parent ?? undefined) === pl.source;
+          if (!author && home(pop, gate) !== pl.source && hasPlot(pop, gate)) return;
+          // A trim's % is of the population before its trims; any other gate's, of its parent.
+          const par = gate.trim
+            ? count(untrimmed[pop.id] ?? new Uint8Array())
+            : pop.parent
+              ? counts[pop.parent]
+              : total;
+          // So it only belongs where those events are on view.
+          const here = home(pop, gate) === pl.source;
           out.push({ pop, gate, gi, pct: !here ? null : par ? (100 * (counts[pop.id] ?? 0)) / par : 0 });
         }
       });
@@ -945,6 +990,8 @@ export function FlowViewer({
                 })
               }
               onCycle={cycle}
+              logic={logic}
+              onFlip={(id, gi) => editPop(id, (p) => ({ ...p, gates: flipTrim(p.gates, gi) }))}
               tiny={tinyIds}
               bright={tubeBright}
               onSelect={pick}
@@ -1073,7 +1120,7 @@ export function FlowViewer({
                   panel={pl}
                   pops={pops}
                   sourcePop={pops.find((p) => p.id === pl.source)}
-                  sourceMask={pl.source ? (masks[pl.source] ?? null) : opened ? null : clean}
+                  sourceMask={pl.source ? shownOf(pl.source) : opened ? null : clean}
                   sourceCount={pl.source ? (counts[pl.source] ?? 0) : opened ? data.n : total}
                   owner={owner}
                   colours={colours}
@@ -1105,6 +1152,10 @@ export function FlowViewer({
                               ideas={ideas}
                               onCreate={(pop) => {
                                 addPop(pop);
+                                setPending(null);
+                              }}
+                              onTrim={(id) => {
+                                trim(id, pending.gate);
                                 setPending(null);
                               }}
                               onWiden={(id) => {
@@ -1241,6 +1292,9 @@ export function FlowViewer({
 const tubeMarkers = (t: TubeDef) => t.label.replace(/^Tube \d+\s*·\s*/, "");
 
 /** A gate and a plot on the same two channels, either way round. */
+/** The plot a gate is drawn on shows these events: its population's own for a trim, else its parent's. */
+const home = (pop: PopDef, gate: Gate) => (gate.trim ? pop.id : (pop.parent ?? undefined));
+
 const samePlot = (g: { x: string; y: string }, pl: PanelDef) =>
   (g.x === pl.x && g.y === pl.y) || (g.x === pl.y && g.y === pl.x);
 

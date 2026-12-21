@@ -1,6 +1,6 @@
 import { flowDataUrl } from "./data-url";
 import { unpackEvents } from "./packed-events";
-import { waysIn } from "./gate-groups";
+import { trimsOf, waysIn } from "./gate-groups";
 import type { EventData, Gate, PopDef, Pt } from "./types";
 
 export function inPoly(p: Pt[], x: number, y: number): boolean {
@@ -78,11 +78,15 @@ export function cleanMask(d: EventData, cleanup: PopDef[] = []): Uint8Array | nu
   return Uint8Array.from({ length: d.n }, (_, e) => (tests.every((t) => t(e)) ? 1 : 0));
 }
 
-/** Membership of every population: inside its parent and its gates (or combination), among the `clean` events. */
+/**
+ * Membership of every population: inside its parent and its gates (or combination), among the `clean`
+ * events. With `untrimmed`, the populations with trims are also filled in there as they are before them.
+ */
 export function computeMasks(
   d: EventData,
   pops: PopDef[],
-  clean: Uint8Array | null = null
+  clean: Uint8Array | null = null,
+  untrimmed?: Record<string, Uint8Array>
 ): Record<string, Uint8Array> {
   const byId = new Map(pops.map((p) => [p.id, p]));
   const out: Record<string, Uint8Array> = {};
@@ -105,13 +109,17 @@ export function computeMasks(
       return m;
     }
     // A gate on a channel this tube lacks matches nothing, rather than silently everything.
-    const ways = waysIn(pop.gates)
-      .map((gates) => gates.map((g) => gateTest(d, g)))
-      .filter((tests) => tests.every((t) => t !== null));
-    if (pop.gates.length && !ways.length) return m;
+    const own = waysIn(pop.gates);
+    const ways = own.map((gates) => gates.map((g) => gateTest(d, g))).filter((tests) => tests.every((t) => t !== null));
+    if (own.length && !ways.length) return m;
+    const trims = trimsOf(pop.gates).map((g) => gateTest(d, g));
+    if (trims.some((t) => t === null)) return m;
+    const before = trims.length && untrimmed ? (untrimmed[id] = new Uint8Array(d.n)) : null;
     for (let e = 0; e < d.n; e++) {
       if ((clean && !clean[e]) || (par && !par[e])) continue;
-      if (!ways.length || ways.some((tests) => tests.every((t) => t(e)))) m[e] = 1;
+      if (ways.length && !ways.some((tests) => tests.every((t) => t(e)))) continue;
+      if (before) before[e] = 1;
+      if (trims.every((t) => t!(e))) m[e] = 1;
     }
     return m;
   };
