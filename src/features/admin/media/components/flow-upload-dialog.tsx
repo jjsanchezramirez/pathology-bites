@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldCheck, Upload } from "lucide-react";
+import { FileUp, Loader2, ShieldCheck, Upload, X } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -59,16 +59,25 @@ export function FlowUploadDialog() {
   const [picked, setPicked] = useState<Picked[] | null>(null);
   const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
-  const choose = async (list: FileList | null) => {
-    if (!list?.length) return;
+  /** Files picked or dropped join those already chosen, so tubes can be added a few at a time. */
+  const choose = async (list: FileList | File[] | null) => {
+    const files = [...(list ?? [])].filter((f) => /\.fcs$/i.test(f.name));
+    if (!files.length) {
+      if (list?.length) toast.error("Only .fcs files can be added");
+      return;
+    }
     setReading(true);
-    const files = [...list].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { numeric: true })
+    const fresh = await Promise.all(files.map(read));
+    setPicked((had) =>
+      [...(had ?? []).filter((p) => !fresh.some((q) => q.name === p.name)), ...fresh].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true })
+      )
     );
-    setPicked(await Promise.all(files.map(read)));
     setReading(false);
   };
+  const drop = (name: string) => setPicked((all) => all!.filter((p) => p.name !== name));
 
   /** A typed name: empty leaves the channel out; anything else must be a name the library allows. */
   const rename = (file: number, index: number, value: string) =>
@@ -149,7 +158,8 @@ export function FlowUploadDialog() {
           <DialogHeader>
             <DialogTitle>Upload a flow case</DialogTitle>
             <DialogDescription>
-              Choose the FCS files of one case, one file per tube. They are read on this computer.
+              The FCS files of one case, one file per tube. Add them all at once or a few at a time.
+              They are read on this computer.
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
@@ -161,15 +171,53 @@ export function FlowUploadDialog() {
               instrument or operator.
             </p>
           </div>
-          <Input
-            type="file"
-            accept=".fcs,.FCS"
-            multiple
-            aria-label="FCS files"
-            disabled={reading || !!progress}
-            onChange={(e) => choose(e.target.files)}
-          />
-          {reading && <p className="text-sm text-muted-foreground">Reading the files…</p>}
+          <div
+            onDragEnter={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              if (!reading && !progress) choose([...e.dataTransfer.files]);
+            }}
+            className={`relative flex h-32 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors ${dragging ? "border-primary bg-primary/5" : "border-muted hover:bg-muted/50"}`}
+          >
+            <input
+              type="file"
+              accept=".fcs,.FCS"
+              multiple
+              aria-label="FCS files"
+              disabled={reading || !!progress}
+              onChange={(e) => {
+                choose(e.target.files);
+                e.target.value = "";
+              }}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+            {reading ? (
+              <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" />
+            ) : (
+              <>
+                <FileUp className="mb-2 h-7 w-7 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground">
+                  {dragging
+                    ? "Drop the FCS files here"
+                    : picked?.length
+                      ? "Drag & drop more tubes, or click to add them"
+                      : "Drag & drop the FCS files, or click to choose them"}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  One file per tube, all from one case
+                </p>
+              </>
+            )}
+          </div>
           <datalist id="flow-marker-names">
             {["FSC-A", "FSC-H", "FSC-W", "SSC-A", "SSC-H", "SSC-W", "Time", ...OTHER_MARKERS].map(
               (n) => (
@@ -186,12 +234,24 @@ export function FlowUploadDialog() {
                   <span className="truncate text-xs text-muted-foreground" title="Not uploaded">
                     {p.name}
                   </span>
-                  {p.fcs && (
-                    <span className="ml-auto text-xs text-muted-foreground">
-                      {p.fcs.tot.toLocaleString()} events
-                      {p.fcs.tot > MAX_EVENTS && ` → ${MAX_EVENTS.toLocaleString()}`}
-                    </span>
-                  )}
+                  <span className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                    {p.fcs && (
+                      <span>
+                        {p.fcs.tot.toLocaleString()} events
+                        {p.fcs.tot > MAX_EVENTS && ` → ${MAX_EVENTS.toLocaleString()}`}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${p.name}`}
+                      title="Remove"
+                      disabled={!!progress}
+                      onClick={() => drop(p.name)}
+                      className="rounded p-0.5 hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
                 </div>
                 {p.error && <p className="text-xs text-destructive">{p.error}</p>}
                 {usable(p) && (
