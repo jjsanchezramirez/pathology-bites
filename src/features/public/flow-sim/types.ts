@@ -8,8 +8,8 @@ export interface Gate {
   /** Another way into the population, rather than a further condition (gate-groups.ts). */
   or?: boolean;
   /**
-   * A trim: every cell of the population must also pass it, whichever way it came in. Drawn on a plot
-   * of the population's own cells, which is where it shows.
+   * A trim: every cell of the population must also pass it, whichever way it came in. It can be
+   * drawn on any plot; one of the population's own cells shows them as they are before their trims.
    */
   trim?: boolean;
 }

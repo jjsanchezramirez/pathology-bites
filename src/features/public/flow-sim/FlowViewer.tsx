@@ -483,7 +483,7 @@ export function FlowViewer({
   const onGatePoly = (id: string, gi: number, poly: Pt[]) =>
     editPop(id, (q) => ({ ...q, gates: q.gates.map((g, k) => (k === gi ? { ...g, poly } : g)) }), `drag:${grabs.current}`);
 
-  /** Clean a population: a gate every one of its cells must also pass. */
+  /** Refine a population: a gate every one of its cells must also pass. */
   const trim = (id: string, gate: Gate) => {
     const pop = pops.find((p) => p.id === id);
     if (!pop || pop.combo || !data) return;
@@ -491,7 +491,7 @@ export function FlowViewer({
     const after = count(computeMasks(data, pops.map((p) => (p.id === id ? next : p)), clean)[id] ?? new Uint8Array());
     editPop(id, () => next);
     select(id, next.gates.length - 1);
-    offerUndo(`Cleaned ${pop.name}: ${(counts[id] ?? 0).toLocaleString()} → ${after.toLocaleString()}`, () =>
+    offerUndo(`Refined ${pop.name}: ${(counts[id] ?? 0).toLocaleString()} → ${after.toLocaleString()}`, () =>
       editPop(id, (p) => ({ ...p, gates: p.gates.slice(0, -1) }))
     );
   };
