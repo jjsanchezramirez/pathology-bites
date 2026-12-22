@@ -2,8 +2,8 @@ import type { Gate, PopDef } from "./types";
 
 /**
  * A population with several gates: every gate marked "or" starts another way in, and the gates after
- * it up to the next "or" narrow that way. New gates are always "or"; narrowing is done by drawing
- * inside the population instead. Gates without "or" come from cases saved before Dec 18, 2026.
+ * it up to the next "or" narrow that way. A new gate either starts another way in or is a trim, which
+ * narrows them all. Gates without "or" come from cases saved before Dec 18, 2026.
  */
 export function waysIn(gates: Gate[]): Gate[][] {
   const out: Gate[][] = [];
