@@ -3,14 +3,25 @@ import { notFound } from "next/navigation";
 
 import { MarkerReview } from "@/features/public/knowledge/review/marker-review";
 import { MARKER_PILOTS } from "@/features/public/knowledge/review/pilots";
-import { markerPage } from "@/features/public/knowledge/lib/queries";
+import { markerPage, sitemapSlugs } from "@/features/public/knowledge/lib/queries";
 import { KNOWLEDGE_PAGES_ENABLED } from "@/features/public/knowledge/lib/enabled";
 import { sharePreview } from "@/shared/utils/seo";
 import { markerHasContent } from "@/features/public/knowledge/lib/indexing";
 
-/* Rendered on request and cached on Vercel's CDN and Cloudflare, not in Vercel's ISR cache, so
- * crawlers don't use up the free ISR writes (see the note on `dynamic` in e/[slug]/page.tsx). */
-export const dynamic = "force-dynamic";
+/* Built once per deploy as static HTML, for the marker pages the sitemap lists. A crawler then
+ * reads a file from Vercel's CDN and runs no function, so it costs no Fluid Active CPU. Any other
+ * slug is a 404 (dynamicParams = false): nothing is rendered or written on demand, so the ISR
+ * allowance is untouched. Content reaches the site with the next deploy, which is why deploys are
+ * batched. Cloudflare's copy is purged after each production deploy by purge-kb-cache.yml. */
+export async function generateStaticParams() {
+  if (!KNOWLEDGE_PAGES_ENABLED) return [];
+  // Fail closed: if the list cannot be read, the build fails and the previous deployment stays live.
+  const lists = await sitemapSlugs();
+  const slugs = lists?.markers ?? [];
+  if (slugs.length === 0) throw new Error("m: no listed pages from the knowledge base; not building");
+  return slugs.map((slug) => ({ slug }));
+}
+export const dynamicParams = false;
 /* A render takes 2 to 3 s, so 10 s is plenty. Kept short on purpose: with Fluid Compute off,
  * Vercel bills Function Duration (memory x wall time) for every second a render waits. When the
  * knowledge base is overloaded (a crawler pulling hundreds of cold pages at once) its reads hit
