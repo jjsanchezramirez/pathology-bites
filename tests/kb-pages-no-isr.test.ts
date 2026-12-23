@@ -16,23 +16,15 @@ import { describe, expect, it } from "vitest";
 import nextConfig from "../next.config";
 
 const ROOT = path.resolve(__dirname, "..");
-// /e stays on request rendering. /m and /g are prerendered at build for the pages the sitemap
-// lists (owner, 2026-12-22), and every other slug is a 404 with nothing written to ISR.
-const ON_REQUEST = ["e/[slug]"];
-const PRERENDERED = ["m/[slug]", "g/[symbol]"];
+// Prerendered at build (owner, 2026-12-22): /e for the reviewed diagnoses, /m and /g for the pages
+// the sitemap lists. Every other slug is a 404, with nothing rendered or written to ISR on demand.
+const PRERENDERED = ["e/[slug]", "m/[slug]", "g/[symbol]"];
 
 function pageSource(page: string) {
   return readFileSync(path.join(ROOT, "src", "app", "(public)", page, "page.tsx"), "utf8");
 }
 
 describe("knowledge base pages", () => {
-  it.each(ON_REQUEST)("%s renders on request, not as ISR", (page) => {
-    const source = pageSource(page);
-    expect(source).toMatch(/export const dynamic = "force-dynamic";/);
-    expect(source).not.toMatch(/export const revalidate\b/);
-    expect(source).not.toMatch(/export (async )?function generateStaticParams\b/);
-  });
-
   it.each(PRERENDERED)("%s is prerendered for listed pages, with no ISR and no on-demand render", (page) => {
     const source = pageSource(page);
     expect(source).not.toMatch(/export const dynamic = "force-dynamic";/);
